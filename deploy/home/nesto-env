@@ -235,6 +235,7 @@ set_staging_auth() {
 # by deploy.sh). Prints names only.
 required_have_values() {
   local missing=0 name
+  # shellcheck disable=SC2016 # the pattern matches a literal ${NAME:? in the compose files
   while IFS= read -r name; do
     [[ "$name" == IMAGE_TAG ]] && continue
     if ! grep -Eq "^(export[[:space:]]+)?$name=[[:space:]]*[^[:space:]'\"#]" "$NESTO_ENV_FILE" &&

@@ -1,0 +1,94 @@
+name: Staging pin
+
+# Spec 9c.4 (decisions 103, 113): the remote rollback of the home staging. Moves :staging of
+# ghcr.io/assaf43/nesto-{app,caddy,backup} to an older (or any) commit of main that CI already published; the home
+# computer's nesto-pull deploys it within about 3 minutes. Refuses a sha that is not exactly 40 lowercase hex, is not
+# an ancestor of main, or lacks any of the three images. Moves caddy, backup, then app last, as ci.yml does.
+# The next push to main moves :staging forward again (ci.yml, job staging).
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full commit sha on main to put on staging (40 lowercase hex characters)
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: staging-pin
+  cancel-in-progress: false
+
+jobs:
+  pin:
+    permissions:
+      contents: read
+      packages: write
+    # The same group as the pointer move in ci.yml (job staging): a pin and a merge's move never interleave. A queued
+    # pin that a newer merge's move replaces shows as cancelled (that merge moves :staging forward anyway).
+    concurrency:
+      group: staging-pointer
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      # The input reaches the shell only through env (never interpolated into a script) and is not echoed before it
+      # has passed the check.
+      - name: Check the sha format
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::the sha must be exactly 40 lowercase hex characters"
+            exit 1
+          fi
+      # Full history of main, whatever branch the run was started from.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Refuse a sha that is not on main
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          if ! git cat-file -e "$SHA^{commit}" 2> /dev/null; then
+            echo "::error::$SHA is not a commit of this repository"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$SHA" refs/remotes/origin/main; then
+            echo "::error::$SHA is not an ancestor of main; refused"
+            exit 1
+          fi
+          echo "$SHA is on main"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Refuse a sha without all three images
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in nesto-app nesto-caddy nesto-backup; do
+            if ! docker buildx imagetools inspect --raw "ghcr.io/assaf43/$name:$SHA" > /dev/null 2>&1; then
+              echo "::error::ghcr.io/assaf43/$name:$SHA does not exist"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then exit 1; fi
+      - name: Move :staging (caddy, backup, then app)
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          for name in nesto-caddy nesto-backup nesto-app; do
+            docker buildx imagetools create --prefer-index=false --tag "ghcr.io/assaf43/$name:staging" "ghcr.io/assaf43/$name:$SHA"
+            want="$(docker buildx imagetools inspect --raw "ghcr.io/assaf43/$name:$SHA" | sha256sum)"
+            got="$(docker buildx imagetools inspect --raw "ghcr.io/assaf43/$name:staging" | sha256sum)"
+            test "$want" = "$got"
+            echo "$name:staging -> $SHA"
+          done

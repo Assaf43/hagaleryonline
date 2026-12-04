@@ -4,9 +4,16 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Spec 9c.4: a manual run publishes nesto-*:<sha> from any branch; it never moves :staging (only a push to main does).
+  workflow_dispatch:
+
+# Nothing by default: every job declares the least it needs.
+permissions: {}
 
 jobs:
   check:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -43,7 +50,7 @@ jobs:
       - run: |
           docker run -d --name minio -p 9000:9000 -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin-ci-test-only \
             --entrypoint minio bitnamilegacy/minio:2025.7.23-debian-12-r5@sha256:6dabb4a2088c9a79908de3bc05f4586c23ad2182c8908e7e3acbf61c1467fb20 server /tmp/data
-          for i in $(seq 1 30); do curl -fs http://localhost:9000/minio/health/live && break; sleep 1; done
+          for _ in $(seq 1 30); do curl -fs http://localhost:9000/minio/health/live && break; sleep 1; done
           curl -fsS http://localhost:9000/minio/health/live
       # e2e creates, migrates and seeds its own <db>_test database (apps/api/test/e2e-global-setup.ts)
       - run: npm run test:e2e
@@ -131,7 +138,7 @@ jobs:
             -e CF_TRUSTED_RANGES=127.0.0.1/32 \
             nesto-caddy:ci
           ready=0
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             if docker exec "$name" sh -c 'wget -qO- http://127.0.0.1:2019/config/ > /dev/null'; then ready=1; break; fi
             sleep 1
           done
@@ -148,3 +155,150 @@ jobs:
           docker run --rm nesto-app:ci node -e "import('./apps/api/dist/generated/prisma/client.js').then((m) => { if (typeof m.PrismaClient !== 'function') process.exit(1); })"
           docker run --rm nesto-app:ci npx tsx --version
           docker run --rm nesto-backup:ci sh -c 'test "$(id -u)" != 0 && pg_dump --version | grep -q " 18\." && age --version'
+
+  # Spec 9c.4: shellcheck over every shell script in deploy/ (the *.sh files plus the extension-less scripts with a shell
+  # shebang, e.g. deploy/home/nesto-pull) and actionlint over the workflows. Pinned images by tag and digest, run with
+  # no network and the checkout mounted read-only.
+  lint-deploy:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: shellcheck (deploy scripts)
+        run: |
+          files=()
+          while IFS= read -r f; do
+            case "$f" in
+              *.sh) files+=("$f") ;;
+              *) if head -n 1 "$f" | grep -Eq '^#!(/usr/bin/env |/bin/)(ba)?sh([[:space:]]|$)'; then files+=("$f"); fi ;;
+            esac
+          done < <(find deploy -type f | sort)
+          printf 'shellcheck: %s\n' "${files[@]}"
+          test "${#files[@]}" -ge 13
+          docker run --rm --network none -v "$PWD:/mnt:ro" -w /mnt \
+            koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 \
+            -x "${files[@]}"
+      - name: actionlint (workflows)
+        run: |
+          docker run --rm --network none -v "$PWD:/repo:ro" -w /repo \
+            rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+
+  # Spec 9c.4 (decisions 103, 113): push ghcr.io/assaf43/nesto-{app,caddy,backup}:<sha>, each labelled
+  # org.opencontainers.image.revision=<sha> and built with APP_VERSION=<sha>, on a push to main or a manual run from any
+  # branch. Never a `latest` tag. Single-platform linux/amd64 manifests: provenance and SBOM attestations are off, so a
+  # tag is one plain image manifest (deploy/home/nesto-pull would also skip an index's unknown/unknown attestation
+  # entries, it reads only the linux/amd64 one). This job sees the GITHUB_TOKEN with packages: write, so every action is
+  # pinned by commit SHA.
+  publish:
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    needs: [check, docker, lint-deploy]
+    permissions:
+      contents: read
+      packages: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push nesto-app:<sha>
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: app
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          sbom: false
+          build-args: APP_VERSION=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          tags: ghcr.io/assaf43/nesto-app:${{ github.sha }}
+          cache-from: type=gha,scope=nesto-app
+          cache-to: type=gha,mode=max,scope=nesto-app
+      - name: Push nesto-caddy:<sha>
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: caddy
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          sbom: false
+          build-args: APP_VERSION=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          tags: ghcr.io/assaf43/nesto-caddy:${{ github.sha }}
+          cache-from: type=gha,scope=nesto-caddy
+          cache-to: type=gha,mode=max,scope=nesto-caddy
+      - name: Push nesto-backup:<sha>
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: backup
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          sbom: false
+          build-args: APP_VERSION=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          tags: ghcr.io/assaf43/nesto-backup:${{ github.sha }}
+          cache-from: type=gha,scope=nesto-backup
+          cache-to: type=gha,mode=max,scope=nesto-backup
+
+  # Moves :staging to this sha, only on a push to main, after all three :<sha> exist: caddy, backup, then app LAST
+  # (deploy/home/nesto-pull keys on the app pointer). Ordering between merges: runs of this job are serialised by the
+  # concurrency group (cancel-in-progress false; a newer queued run replaces an older queued one), and the job moves
+  # the pointer only while this sha is still the head of main (read anonymously from the public repo inside the group).
+  # An older run that finishes its build after a newer merge therefore does nothing, and :staging never goes backwards;
+  # going back on purpose is .github/workflows/staging-pin.yml. Each tag is a carbon copy (--prefer-index=false), so
+  # :staging has the digest of :<sha>, checked after the move.
+  staging:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: publish
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: staging-pointer
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Move :staging (caddy, backup, then app)
+        env:
+          SHA: ${{ github.sha }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+        run: |
+          set -euo pipefail
+          head="$(git ls-remote "$REPO_URL" refs/heads/main | cut -f 1)"
+          if [ "$head" != "$SHA" ]; then
+            echo "::notice::main is now at ${head:-unknown}, not $SHA: that run moves :staging; this one leaves it"
+            exit 0
+          fi
+          for name in nesto-app nesto-caddy nesto-backup; do
+            docker buildx imagetools inspect --raw "ghcr.io/assaf43/$name:$SHA" > /dev/null
+          done
+          for name in nesto-caddy nesto-backup nesto-app; do
+            docker buildx imagetools create --prefer-index=false --tag "ghcr.io/assaf43/$name:staging" "ghcr.io/assaf43/$name:$SHA"
+            want="$(docker buildx imagetools inspect --raw "ghcr.io/assaf43/$name:$SHA" | sha256sum)"
+            got="$(docker buildx imagetools inspect --raw "ghcr.io/assaf43/$name:staging" | sha256sum)"
+            test "$want" = "$got"
+            echo "$name:staging -> $SHA"
+          done

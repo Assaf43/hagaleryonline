@@ -75,6 +75,13 @@ the tools below, never into a chat or a file.
 - [ ] From another device on the home network: `http://<home computer>/` and `https://<home computer>/` fail.
 - [ ] `https://staging.hagaleryonline.co.il/` asks for the staging login, then shows the store.
 
+## Remote rollback (Staging pin)
+
+- [ ] `main`'s CI run has finished (a run still in progress can move `:staging` forward over the pin).
+- [ ] Run the `Staging pin` workflow with the full 40-character sha -> the run finishes green, not "cancelled" (a
+      pending pin is cancelled without notice when a merge's pointer move queues behind it; run it again).
+- [ ] `nesto-staging status` -> the pinned sha is current within about 5 minutes.
+
 ## After every change on this computer, and after the reboot drill
 
 - [ ] Plex plays a file.

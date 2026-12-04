@@ -68,6 +68,18 @@ itself: `nesto-pull` checks the `:staging` image on GHCR every 3 minutes and run
 `deploy/home/docker-compose.home.yml` overlay. Setup, helpers and checks: [home/README.md](home/README.md) and
 [home/checklist.md](home/checklist.md).
 
+**Images and the pointer (spec 9c.4):** CI (`.github/workflows/ci.yml`, job `publish`) pushes
+`ghcr.io/assaf43/nesto-{app,caddy,backup}:<sha>` on every push to `main` and on a manual run from any branch, never
+`latest`. Only a push to `main` moves `:staging` (job `staging`: caddy, backup, then app; only while that sha is still
+the head of `main`, so an older run never moves it back). **Remote rollback:** run the `Staging pin` workflow
+(`.github/workflows/staging-pin.yml`) with a full 40-character sha of `main` that CI already published; it refuses
+anything else, and the home computer deploys it within about 3 minutes. The next push to `main` moves `:staging`
+forward again, and so can a CI run of `main` that is still in progress: wait for `main`'s run to finish before pinning.
+If the newest merge's CI fails, `:staging` stays on the last sha it moved to; use the pin workflow to move it by hand.
+After a pin, confirm two things: the `Staging pin` run finished green, not "cancelled" (GitHub keeps one pending run
+per concurrency group, so a merge's pointer move that queues behind it can cancel a pending pin without notice), and
+`nesto-staging status` on the home computer shows the pinned sha within about 5 minutes.
+
 ## CLI inside the image
 
 `npm run admin` does not exist in the pruned image. Run the compiled CLI in a one-off container:

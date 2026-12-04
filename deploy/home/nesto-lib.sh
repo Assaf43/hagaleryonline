@@ -15,8 +15,10 @@ NESTO_CA_DIR="$NESTO_ROOT/env/caddy-ca"
 NESTO_STATE="$NESTO_ROOT/state"
 NESTO_LOG_DIR="$NESTO_ROOT/log"
 NESTO_LOG="$NESTO_LOG_DIR/pull.log"
-NESTO_REPO_URL="https://github.com/Assaf43/hagaleryonline.git"
+# Read by nesto-pull and nesto-staging, which source this file (shellcheck checks this file on its own).
+# shellcheck disable=SC2034
 NESTO_REGISTRY="ghcr.io"
+# shellcheck disable=SC2034
 NESTO_IMAGE_OWNER="assaf43"
 NESTO_IMAGES=(nesto-app nesto-caddy nesto-backup)
 NESTO_SITE_HOST="staging.hagaleryonline.co.il"
