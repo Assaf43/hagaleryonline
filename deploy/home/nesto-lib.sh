@@ -245,6 +245,12 @@ nesto_deploy_sha() {
     nesto_log "deploy: $sha is live"
     return 0
   fi
+  if [[ "$sha" == "$before" ]]; then
+    # A redeploy of the running version: rollback.sh would go to the older previous, not back to this one. The running
+    # sha is not marked failed (it is what serves); look at the logs.
+    nesto_log "deploy: smoke failed on $sha, which is the running version; no rollback (rollback.sh would leave it for the older previous)"
+    return 2
+  fi
   nesto_mark_failed "$sha"
   if [[ -z "$before" ]]; then
     nesto_log "deploy: smoke failed for $sha and there is no previous version to go back to"

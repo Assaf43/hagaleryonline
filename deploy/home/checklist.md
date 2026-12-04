@@ -78,7 +78,7 @@ command. Without `-t` the tools refuse (your own terminal would echo what you ty
 - [ ] `nesto-staging deploy <sha> --allow-unmerged --first` (the 9c-2 branch only) -> "smoke test skipped" and
       "next: nesto-staging seed, then nesto-staging smoke". Without `--first` the smoke test fails on the empty
       database (no product) and there is nothing to roll back to; the timer does nothing until this first deploy.
-- [ ] `nesto-staging seed` -> "seed: done (catalog and localities)".
+- [ ] `nesto-staging seed` -> waits about 65 s (the API catalog cache), then "seed: done (catalog and localities)".
 - [ ] `nesto-staging smoke` -> "smoke: ok".
 - [ ] `nesto-env check` -> `nesto-env check: ok`.
 - [ ] `docker inspect -f '{{.Config.User}}' nesto-cloudflared-1` -> not `0` / `root` (the image's own user), and
@@ -106,5 +106,5 @@ command. Without `-t` the tools refuse (your own terminal would echo what you ty
 - [ ] After any `wsl --terminate nesto` / `wsl --shutdown`:
       In Windows: `Start-ScheduledTask -TaskName 'NESTO staging keepalive'`, then
       `(Get-ScheduledTask 'NESTO staging keepalive').State` -> `Running`.
-- [ ] After a Windows or Microsoft-account password change: run `setup-windows.ps1` again (the keepalive task stores
+- [ ] After a Windows or Microsoft-account password change: run `setup-windows.ps1 -ResetTaskPassword` (or `schtasks /Change /TN "NESTO staging keepalive" /RP *`; the keepalive task stores
       the password).

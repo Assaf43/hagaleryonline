@@ -27,6 +27,9 @@
 .PARAMETER AuthorizedKey
     The dev computer's SSH PUBLIC key line (the nesto_staging_admin key: "ssh-ed25519 AAAA... comment").
 
+.PARAMETER ResetTaskPassword
+    Register the keepalive task again so Windows asks for the password (after a Windows password change).
+
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\setup-windows.ps1 -AuthorizedKey 'ssh-ed25519 AAAA... nesto_staging_admin'
 #>
@@ -34,7 +37,10 @@
 param(
     [Parameter(Mandatory = $true)]
     [ValidatePattern('^ssh-ed25519 [A-Za-z0-9+/]{68}(==)?( [A-Za-z0-9._@-]{1,64})?$')]
-    [string] $AuthorizedKey
+    [string] $AuthorizedKey,
+
+    # Register the keepalive task again so Windows asks for the password (after a Windows password change).
+    [switch] $ResetTaskPassword
 )
 
 Set-StrictMode -Version Latest
@@ -189,6 +195,7 @@ if ($null -ne $task) {
         $task.Principal.UserId -like "*$env:USERNAME" -and $task.Principal.LogonType -eq 'Password' -and
         ($task.Triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' }))
 }
+if ($taskOk -and $ResetTaskPassword) { $taskOk = $false }
 if ($taskOk) { Write-Check OK "scheduled task '$TaskName' (at startup, as $user, signed in or not)" }
 else {
     $xml = @"

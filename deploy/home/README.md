@@ -176,8 +176,8 @@ Then close the shell (the values leave with it) and delete the tmpfs folder.
 `bash /opt/nesto/app/deploy/home/setup-wsl.sh` again (the deployer never replaces itself).
 
 **Windows password change:** the keepalive task stores the Windows user's password (it runs with no one signed in).
-After a Windows or Microsoft-account password change, run `setup-windows.ps1` again (it re-registers the task and
-Windows asks for the new password); otherwise staging does not come back after the next restart.
+After a Windows or Microsoft-account password change, run `setup-windows.ps1 -ResetTaskPassword` (it re-registers the task and
+Windows asks for the new password; or `schtasks /Change /TN "NESTO staging keepalive" /RP *`); otherwise staging does not come back after the next restart.
 
 ## Teardown
 

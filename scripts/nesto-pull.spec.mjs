@@ -198,6 +198,18 @@ describe.skipIf(!hasBash)('nesto-pull', { timeout: 300_000 }, () => {
     expect(firstRollbackUp).toBeGreaterThan(back);
   });
 
+  it('a smoke failure on a redeploy of the running sha does not roll back or mark it failed', () => {
+    box.setState('previous', H(9));
+    box.registry(registryFor(S0, [S0], { smoke: { '/cart': 502 } }));
+    const r = box.run('nesto-staging', ['deploy', S0]);
+    expect(r.code).toBe(2);
+    expect(pullLog()).toContain(`smoke failed on ${S0}, which is the running version`);
+    expect(pullLog()).not.toContain('rolling back');
+    expect(box.lines(box.files.seqLog).some((l) => l.includes('rollback'))).toBe(false);
+    expect([box.state('current'), box.state('previous')]).toEqual([S0, H(9)]);
+    expect(box.state('failed-shas')).toBeNull();
+  });
+
   it('nesto-staging rollback checks the previous sha out before its rollback.sh', () => {
     box.setState('current', S1);
     box.setState('previous', S0);

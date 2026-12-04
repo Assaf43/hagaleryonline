@@ -127,6 +127,11 @@ case "$cmd" in
       nesto_log "seed: failed"
       exit 1
     fi
+    # The API caches the catalog for 60 s and the web health check keeps the empty snapshot warm, so a smoke test
+    # right now would fail. NESTO_SEED_SETTLE_SECONDS is for the specs only.
+    settle="${NESTO_SEED_SETTLE_SECONDS:-65}"
+    nesto_log "seed: waiting ${settle}s for the API catalog cache (60 s) to refresh"
+    sleep "$settle"
     nesto_log "seed: done (catalog and localities); next: nesto-staging smoke"
     ;;
 

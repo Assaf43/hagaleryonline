@@ -142,6 +142,7 @@ export function sandbox() {
 
   const env = {
     ...process.env,
+    NESTO_SEED_SETTLE_SECONDS: '0',
     PATH: `${bin}${delimiter}${process.env.PATH}`,
     NESTO_ROOT: nestoRoot,
     NESTO_LOCK_WAIT: '30',
