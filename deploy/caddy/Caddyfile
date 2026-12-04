@@ -2,9 +2,11 @@
 #   {$SITE_HOST}  - the storefront: /api -> api:3000, /media -> the public S3 bucket, the rest -> web:4000
 #   {$ADMIN_HOST} - the admin: /api -> api:3000, /media -> the public S3 bucket, the rest -> /srv/admin
 # Env: SITE_HOST, ADMIN_HOST, S3_PUBLIC_BUCKET, S3_PUBLIC_UPSTREAM (path-style S3 endpoint),
-# CADDY_GLOBAL_OPTIONS (the rehearsal sets local_certs), CF_TRUSTED_RANGES (space-separated CIDRs: Cloudflare's
-# ranges from deploy/cloudflare-ips.txt; the rehearsal sets a range that trusts nothing real),
-# CADDY_ENV (production | staging | rehearsal -> env-<name>.caddy), CADDY_TLS (origin | auto -> tls-<name>.caddy),
+# CADDY_GLOBAL_OPTIONS (the rehearsal sets local_certs, the tunnel staging skip_install_trust), CF_TRUSTED_RANGES
+# (space-separated CIDRs: Cloudflare's ranges from deploy/cloudflare-ips.txt; behind Cloudflare Tunnel only the
+# cloudflared container's fixed address as a /32; the rehearsal sets a range that trusts nothing real),
+# CADDY_ENV (production | staging | rehearsal -> env-<name>.caddy), CADDY_TLS (origin | auto | internal ->
+# tls-<name>.caddy),
 # STAGING_AUTH_USER / STAGING_AUTH_HASH (staging gate only, a bcrypt hash from `caddy hash-password`).
 # The snippets admin_headers and webhook_limits come from admin-headers.caddy and api-limits.caddy.
 {
@@ -12,7 +14,7 @@
 	order rate_limit before basic_auth
 
 	# Behind Cloudflare (decision 106): the client IP is CF-Connecting-IP, but only when the connection comes
-	# from one of Cloudflare's ranges. From any other source the header is ignored and the peer address is the
+	# from one of Cloudflare's ranges (behind Cloudflare Tunnel, decision 113: only from the cloudflared container). From any other source the header is ignored and the peer address is the
 	# client, so nobody can pick their own IP (throttles, logs) by sending the header. {client_ip} below is the
 	# result; it goes to the upstreams as X-Forwarded-For and keys the webhook rate limit.
 	servers {

@@ -1,0 +1,6 @@
+# CADDY_TLS=internal (EDGE_MODE=tunnel, decision 113): Caddy's own local CA. Behind Cloudflare Tunnel the only TLS
+# client is the cloudflared container, which verifies this certificate against Caddy's root (caPool, read-only from
+# the caddy_data volume) with originServerName set to the host. The overlay sets CADDY_GLOBAL_OPTIONS to
+# skip_install_trust, so Caddy never tries to add its root to the container's trust store.
+# Imported inside both site blocks of the Caddyfile.
+tls internal

@@ -2,7 +2,8 @@
 # Deploys a built tag: env file -> images -> env check -> infrastructure -> migrate gate -> health gate -> state swap.
 # Env: DEPLOY_COMPOSE_ARGS (default "-f docker-compose.prod.yml"), DEPLOY_ENV_FILE (default: the --env-file given in
 # DEPLOY_COMPOSE_ARGS; one of the two is required), DEPLOY_INFRA_SERVICES (default "postgres"), DEPLOY_SETUP_SERVICES
-# (one-shot services run once before migrate, default none), DEPLOY_STATE_DIR (default deploy/state).
+# (one-shot services run once before migrate, default none), DEPLOY_STATE_DIR (default deploy/state), EDGE_MODE
+# (optional: cloudflare-ip or tunnel; the env file decides, and the env check refuses a caller's EDGE_MODE that differs).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -19,8 +20,25 @@ state="${DEPLOY_STATE_DIR:-deploy/state}"
 
 # 0. the env file (checked in step 1b by deploy/check-env.mjs, inside the image, before anything changes)
 env_file="${DEPLOY_ENV_FILE:-}"
+read -ra words <<< "$compose_args"
+# The compose files (-f / --file, in order): the env check reads them all, merged as Compose merges them.
+compose_files=()
+for ((i = 0; i < ${#words[@]}; i++)); do
+  case "${words[i]}" in
+    -f | --file) compose_files+=("${words[i + 1]:-}"); i=$((i + 1)) ;;
+    --file=*) compose_files+=("${words[i]#--file=}") ;;
+    -f=*) compose_files+=("${words[i]#-f=}") ;;
+    -f?*) compose_files+=("${words[i]#-f}") ;;
+  esac
+done
+if ((${#compose_files[@]} == 0)); then compose_files=(docker-compose.prod.yml); fi
+for f in "${compose_files[@]}"; do
+  if [[ -z "$f" || ! -f "$f" ]]; then
+    echo "Compose file not found (a -f / --file of DEPLOY_COMPOSE_ARGS)" >&2
+    exit 1
+  fi
+done
 if [[ -z "$env_file" ]]; then
-  read -ra words <<< "$compose_args"
   found=0
   for ((i = 0; i < ${#words[@]}; i++)); do
     case "${words[i]}" in
@@ -44,7 +62,20 @@ if [[ ! -f "$env_file" ]]; then
 fi
 # An absolute host path for `docker run -v` (Git Bash: pwd -W gives C:/..., which Docker Desktop reads).
 here="$(pwd -W 2>/dev/null || pwd)"
-if [[ "$env_file" != /* && ! "$env_file" =~ ^[A-Za-z]: ]]; then env_file="$here/$env_file"; fi
+abs_path() {
+  if [[ "$1" != /* && ! "$1" =~ ^[A-Za-z]: ]]; then printf '%s\n' "$here/$1"; else printf '%s\n' "$1"; fi
+}
+env_file="$(abs_path "$env_file")"
+# The first compose file at /compose.yml, the others at /compose-2.yml, ... (check-env takes them after the list).
+compose_mounts=()
+compose_more=()
+for ((i = 0; i < ${#compose_files[@]}; i++)); do
+  if ((i == 0)); then target=/compose.yml; else target="/compose-$((i + 1)).yml"; compose_more+=("$target"); fi
+  compose_mounts+=(-v "$(abs_path "${compose_files[i]}"):$target:ro")
+done
+# The caller's EDGE_MODE goes in by name only (docker reads the value from this environment).
+edge_mode_arg=()
+if [[ -n "${EDGE_MODE:-}" ]]; then edge_mode_arg=(-e EDGE_MODE); fi
 
 mkdir -p "$state"
 if ! mkdir "$state/.lock" 2>/dev/null; then
@@ -65,14 +96,15 @@ if ! docker image inspect "nesto-app:$tag" "nesto-caddy:$tag" "nesto-backup:$tag
   exit 1
 fi
 
-# 1b. env check: the hosts agree, TRUST_PROXY is the edge network, the Caddy mode fits APP_ENV / SEO_INDEXING.
+# 1b. env check: the hosts agree, TRUST_PROXY is the edge network, the Caddy mode fits APP_ENV / SEO_INDEXING, and with
+# EDGE_MODE=tunnel the compose files give cloudflared its fixed address and caddy no published port.
 # Names only in its output, never a value. It runs as the caller's uid (the env file is chmod 600), with no network,
 # capabilities or writable root, and never pulls. MSYS_NO_PATHCONV keeps Git Bash from rewriting the container paths.
 if ! MSYS_NO_PATHCONV=1 docker run --rm -i --pull never --network none --read-only --cap-drop ALL \
   --user "$(id -u):$(id -g)" \
-  -v "$env_file:/env:ro" -v "$here/docker-compose.prod.yml:/compose.yml:ro" \
-  -v "$here/deploy/cloudflare-ips.txt:/cloudflare-ips.txt:ro" \
-  "nesto-app:$tag" node - /env /compose.yml /cloudflare-ips.txt < deploy/check-env.mjs; then
+  -v "$env_file:/env:ro" "${compose_mounts[@]}" \
+  -v "$here/deploy/cloudflare-ips.txt:/cloudflare-ips.txt:ro" "${edge_mode_arg[@]}" \
+  "nesto-app:$tag" node - /env /compose.yml /cloudflare-ips.txt "${compose_more[@]}" < deploy/check-env.mjs; then
   echo "The env file failed the checks above; still running $running" >&2
   exit 1
 fi

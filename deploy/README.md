@@ -22,16 +22,27 @@ two):
 - `DEPLOY_STATE_DIR` - current / previous tag and the lock, default `deploy/state`.
 
 Env check (before anything changes): `deploy.sh` runs `deploy/check-env.mjs` in the new `nesto-app` image (no network,
-no capabilities, read-only root, the caller's uid; the env file, `docker-compose.prod.yml` and
-`deploy/cloudflare-ips.txt` mounted read-only). It lists every problem at once and refuses when:
+no capabilities, read-only root, the caller's uid; the env file, every `-f` / `--file` compose file of
+`DEPLOY_COMPOSE_ARGS` in order (default `docker-compose.prod.yml`; a missing one stops the deploy) and
+`deploy/cloudflare-ips.txt` mounted read-only; the caller's `EDGE_MODE`, when set, passed by name). It lists every
+problem at once and refuses when:
 
 - `SITE_HOST`, `SITE_URL`, `STOREFRONT_URL` and `NG_ALLOWED_HOSTS` disagree, or `ADMIN_HOST` and `ADMIN_URL` do (any
   of them missing counts too);
 - `TRUST_PROXY` is not the compose file's edge subnet (`networks.edge`);
 - `CADDY_ENV` is missing or not production / staging / rehearsal, or does not match `APP_ENV` (production on both or
   on neither; an empty `APP_ENV` is production), or `SEO_INDEXING` is not `true` exactly when `APP_ENV` is production;
-- `CADDY_TLS` is set to anything but `origin` or `auto`;
-- on staging and production: `CF_TRUSTED_RANGES` is not exactly the set of `deploy/cloudflare-ips.txt` (an extra or a
+- `CADDY_TLS` is set to anything but `origin`, `auto` or `internal`;
+- `EDGE_MODE` is not `cloudflare-ip` (the default) or `tunnel`, or the caller's `EDGE_MODE` differs from the env
+  file's (the env file decides);
+- with `EDGE_MODE=tunnel` (decision 113, staging only; refused on production until 9f and on the rehearsal):
+  `CADDY_TLS` is not `internal`, `CF_TRUSTED_RANGES` is not exactly one `/32` equal to the `cloudflared`
+  `ipv4_address` on the edge network in the compose files (inside the edge subnet), `CLOUDFLARED_TOKEN` is empty, or
+  the merged `caddy` service still publishes a port (only `ports: !reset []` / `!override` in an overlay removes the
+  production ports; what the check cannot read counts as published); the Origin CA and `cloudflare-ips.txt` rules
+  below are skipped;
+- an overlay gives `networks.edge` another subnet;
+- on staging and production (`EDGE_MODE=cloudflare-ip`): `CF_TRUSTED_RANGES` is not exactly the set of `deploy/cloudflare-ips.txt` (an extra or a
   missing range is refused; order and spacing are free), `CADDY_TLS` is not `origin`, or `CADDY_ORIGIN_DIR` is empty or
   the repo's `no-origin` folder;
 - on the rehearsal: `SITE_HOST` or `ADMIN_HOST` is not `localhost` / `*.localhost`, or `CADDY_TLS` is not `auto` (or

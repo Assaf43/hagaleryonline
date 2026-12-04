@@ -65,27 +65,32 @@ jobs:
           for target in app caddy backup; do
             docker build --target "$target" --build-arg APP_VERSION=${{ github.sha }} -t "nesto-$target:ci" .
           done
-      # Every CADDY_ENV x CADDY_TLS combination. origin: a throwaway self-signed pair stands in for the Cloudflare
-      # Origin CA certificate (only so --validate can load it); staging: a dummy user and the hash of a random
-      # password made here and thrown away, so no hash is ever committed.
-      - name: Caddyfile adapts (production|staging|rehearsal x origin|auto)
+      # Every CADDY_ENV x CADDY_TLS combination, plus internal (Cloudflare Tunnel, decision 113) on staging and the
+      # rehearsal: 8 in all. origin: a throwaway self-signed pair stands in for the Cloudflare Origin CA certificate
+      # (only so --validate can load it); staging: a dummy user and the hash of a random password made here and thrown
+      # away, so no hash is ever committed; internal: skip_install_trust, as the home overlay sets it.
+      - name: Caddyfile adapts (production|staging|rehearsal x origin|auto, staging|rehearsal x internal)
         run: |
           origin="$(mktemp -d)"
           openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=origin.example.test \
             -keyout "$origin/key.pem" -out "$origin/cert.pem" 2> /dev/null
           gate_hash="$(docker run --rm nesto-caddy:ci caddy hash-password --plaintext "$(openssl rand -hex 24)")"
           ranges="$(grep -v '^#' deploy/cloudflare-ips.txt | tr '\n' ' ')"
-          for env in production staging rehearsal; do
-            for tls in origin auto; do
-              echo "caddy adapt: CADDY_ENV=$env CADDY_TLS=$tls"
-              docker run --rm -v "$origin:/etc/caddy/origin:ro" \
-                -e SITE_HOST=shop.example.test -e ADMIN_HOST=admin.example.test \
-                -e S3_PUBLIC_BUCKET=nesto-media-public -e S3_PUBLIC_UPSTREAM=http://minio:9000 \
-                -e CADDY_GLOBAL_OPTIONS=local_certs -e CADDY_ENV="$env" -e CADDY_TLS="$tls" \
-                -e CF_TRUSTED_RANGES="$ranges" -e STAGING_AUTH_USER=ci-dummy \
-                -e STAGING_AUTH_HASH="$gate_hash" \
-                nesto-caddy:ci caddy adapt --validate --config /etc/caddy/Caddyfile > /dev/null
-            done
+          combos="production:origin production:auto staging:origin staging:auto staging:internal"
+          combos="$combos rehearsal:origin rehearsal:auto rehearsal:internal"
+          for combo in $combos; do
+            env="${combo%%:*}"
+            tls="${combo#*:}"
+            options=local_certs
+            if [ "$tls" = internal ]; then options=skip_install_trust; fi
+            echo "caddy adapt: CADDY_ENV=$env CADDY_TLS=$tls"
+            docker run --rm -v "$origin:/etc/caddy/origin:ro" \
+              -e SITE_HOST=shop.example.test -e ADMIN_HOST=admin.example.test \
+              -e S3_PUBLIC_BUCKET=nesto-media-public -e S3_PUBLIC_UPSTREAM=http://minio:9000 \
+              -e CADDY_GLOBAL_OPTIONS="$options" -e CADDY_ENV="$env" -e CADDY_TLS="$tls" \
+              -e CF_TRUSTED_RANGES="$ranges" -e STAGING_AUTH_USER=ci-dummy \
+              -e STAGING_AUTH_HASH="$gate_hash" \
+              nesto-caddy:ci caddy adapt --validate --config /etc/caddy/Caddyfile > /dev/null
           done
           rm -rf "$origin"
       - uses: actions/setup-node@v7
@@ -94,7 +99,7 @@ jobs:
           cache: npm
       - run: npm ci
       # Real Caddy (the image built above) behind a fake Cloudflare on a throwaway network: client IP, staging gate,
-      # HSTS, body limits (scripts/caddy-proxy.spec.mjs).
+      # HSTS, body limits, tunnel mode: internal TLS and one trusted cloudflared address (scripts/caddy-proxy.spec.mjs).
       - name: Caddy proxy spec
         run: npx vitest run scripts/caddy-proxy.spec.mjs
         env:

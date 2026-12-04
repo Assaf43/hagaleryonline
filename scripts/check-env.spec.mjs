@@ -29,9 +29,12 @@ function check(pairs, { compose = COMPOSE, file } = {}) {
   const envFile = file ?? join(tempDir(), 'env');
   if (!file) writeFileSync(envFile, formatEnv(Object.entries(pairs)));
   const args = compose === null ? [envFile] : [envFile, compose];
-  const r = spawnSync(process.execPath, ['-', ...args], { input: SCRIPT, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['-', ...args], { input: SCRIPT, encoding: 'utf8', env: cleanEnv() });
   return { code: r.status, out: `${r.stdout}${r.stderr}`, stdout: r.stdout, stderr: r.stderr };
 }
+
+/** The test process environment without EDGE_MODE (check-env compares the deploy's EDGE_MODE with the file). */
+const cleanEnv = (extra = {}) => ({ ...process.env, EDGE_MODE: undefined, ...extra });
 
 const CF_LIST = join(root, 'deploy', 'cloudflare-ips.txt');
 const CF_RANGES = readFileSync(CF_LIST, 'utf8')
@@ -43,7 +46,11 @@ const CF_RANGES = readFileSync(CF_LIST, 'utf8')
 function checkWithList(pairs) {
   const file = join(tempDir(), 'env');
   writeFileSync(file, formatEnv(Object.entries(pairs)));
-  const r = spawnSync(process.execPath, ['-', file, COMPOSE, CF_LIST], { input: SCRIPT, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['-', file, COMPOSE, CF_LIST], {
+    input: SCRIPT,
+    encoding: 'utf8',
+    env: cleanEnv(),
+  });
   return { code: r.status, out: `${r.stdout}${r.stderr}`, stdout: r.stdout, stderr: r.stderr };
 }
 
@@ -200,7 +207,7 @@ describe('deploy/check-env.mjs', () => {
       expect(check({ ...staging(), CF_TRUSTED_RANGES: bad }).stderr, bad).toContain('every entry must be a CIDR');
     // The rehearsal has no Cloudflare in front: the variable is only needed by compose.
     expect(check({ ...rehearsal(), CF_TRUSTED_RANGES: '' }).code).toBe(0);
-    expect(check({ ...staging(), CADDY_TLS: 'both' }).stderr).toContain('CADDY_TLS: must be origin or auto');
+    expect(check({ ...staging(), CADDY_TLS: 'both' }).stderr).toContain('CADDY_TLS: must be origin, auto or internal');
   });
 
   it('check-env wants the Origin CA certificate on staging and production', () => {
@@ -353,5 +360,235 @@ describe('deploy/check-env.mjs', () => {
     );
     expect(check(staging(), { compose: other }).code).toBe(1);
     expect(check({ ...staging(), TRUST_PROXY: '10.9.8.0/24' }, { compose: other }).code).toBe(0);
+  });
+});
+
+// EDGE_MODE=tunnel (decision 113): staging on the home computer behind Cloudflare Tunnel. Caddy sees every request
+// from the cloudflared container, so it trusts exactly that container's fixed edge address, serves its own internal
+// certificate (cloudflared verifies it) and publishes no port. The overlay (deploy/home/docker-compose.home.yml in
+// Task 8) is stood in for by fixture files here.
+describe('deploy/check-env.mjs with EDGE_MODE=tunnel', () => {
+  const CLOUDFLARED = '172.31.240.250';
+  const TOKEN = 'test-tunnel-token-not-real';
+  const OVERLAY = [
+    'services:',
+    '  caddy:',
+    '    ports: !reset []',
+    '  cloudflared:',
+    '    image: cloudflare/cloudflared:test',
+    '    environment:',
+    '      TUNNEL_TOKEN: ${CLOUDFLARED_TOKEN:?CLOUDFLARED_TOKEN is required}',
+    '    networks:',
+    '      edge:',
+    `        ipv4_address: ${CLOUDFLARED} # fixed: CF_TRUSTED_RANGES`,
+    '',
+  ].join('\n');
+
+  const tunnel = () => ({
+    ...staging(),
+    EDGE_MODE: 'tunnel',
+    CADDY_TLS: 'internal',
+    CADDY_ORIGIN_DIR: '',
+    CF_TRUSTED_RANGES: `${CLOUDFLARED}/32`,
+    CLOUDFLARED_TOKEN: TOKEN,
+  });
+
+  /** Writes the overlay texts to files and runs the check the way deploy.sh does (list third, overlays after). */
+  function checkOverlays(pairs, overlays = [OVERLAY], { env = {} } = {}) {
+    const dir = tempDir();
+    const file = join(dir, 'env');
+    writeFileSync(file, formatEnv(Object.entries(pairs)));
+    const paths = overlays.map((text, i) => {
+      const path = join(dir, `overlay-${i}.yml`);
+      writeFileSync(path, text);
+      return path;
+    });
+    const r = spawnSync(process.execPath, ['-', file, COMPOSE, CF_LIST, ...paths], {
+      input: SCRIPT,
+      encoding: 'utf8',
+      env: cleanEnv(env),
+    });
+    return { code: r.status, out: `${r.stdout}${r.stderr}`, stdout: r.stdout, stderr: r.stderr };
+  }
+
+  it('check-env passes a tunnel staging env with the overlay (no Origin CA, no Cloudflare list)', () => {
+    const r = checkOverlays(tunnel());
+    expect(r.code, r.out).toBe(0);
+    expect(r.stdout).toContain('check-env: ok');
+    // The Origin CA folder is not needed, and may still be set.
+    expect(checkOverlays({ ...tunnel(), CADDY_ORIGIN_DIR: '/etc/nesto/origin' }).code).toBe(0);
+    // The deploy may say the same mode.
+    expect(checkOverlays(tunnel(), [OVERLAY], { env: { EDGE_MODE: 'tunnel' } }).code).toBe(0);
+    // !override [] removes the ports too, and a quoted address is read.
+    const quoted = OVERLAY.replace('!reset []', '!override []').replace(
+      `ipv4_address: ${CLOUDFLARED}`,
+      `ipv4_address: '${CLOUDFLARED}'`,
+    );
+    expect(checkOverlays(tunnel(), [quoted]).code).toBe(0);
+  });
+
+  it('check-env tunnel: wrong range', () => {
+    for (const ranges of [
+      '172.31.240.251/32',
+      `${CLOUDFLARED}/24`,
+      '172.31.240.0/24',
+      `${CLOUDFLARED}/32 10.0.0.1/32`,
+      CF_RANGES.join(' '),
+      `${CLOUDFLARED}`,
+    ]) {
+      const r = checkOverlays({ ...tunnel(), CF_TRUSTED_RANGES: ranges });
+      expect(r.code, ranges).toBe(1);
+      expect(r.stderr, ranges).toMatch(/CF_TRUSTED_RANGES: (must be exactly|every entry must be a CIDR)/);
+      expect(r.out).not.toContain('172.31.240');
+    }
+    expect(checkOverlays({ ...tunnel(), CF_TRUSTED_RANGES: '' }).stderr).toContain('CF_TRUSTED_RANGES: missing');
+  });
+
+  it('check-env tunnel: the cloudflared address must come from the compose files, inside the edge subnet', () => {
+    // No overlay: no cloudflared service at all (and the production ports are still published).
+    const none = checkOverlays(tunnel(), []);
+    expect(none.code).toBe(1);
+    expect(none.stderr).toContain('services.cloudflared: needs a fixed ipv4_address on the edge network');
+    // The short network list gives no fixed address.
+    const short = checkOverlays(tunnel(), [
+      'services:\n  caddy:\n    ports: !reset []\n  cloudflared:\n    image: x\n    networks: [edge]\n',
+    ]);
+    expect(short.stderr).toContain('services.cloudflared: needs a fixed ipv4_address on the edge network');
+    const outside = checkOverlays({ ...tunnel(), CF_TRUSTED_RANGES: '10.9.9.250/32' }, [
+      OVERLAY.replace(`ipv4_address: ${CLOUDFLARED}`, 'ipv4_address: 10.9.9.250'),
+    ]);
+    expect(outside.code).toBe(1);
+    expect(outside.stderr).toContain('services.cloudflared: ipv4_address must be inside the edge subnet');
+    // A later file moves the address: the last one counts.
+    const moved = OVERLAY.replace(`ipv4_address: ${CLOUDFLARED}`, 'ipv4_address: 172.31.240.249');
+    expect(checkOverlays(tunnel(), [OVERLAY, moved]).stderr).toContain('CF_TRUSTED_RANGES: must be exactly');
+    expect(checkOverlays({ ...tunnel(), CF_TRUSTED_RANGES: '172.31.240.249/32' }, [OVERLAY, moved]).code).toBe(0);
+    // An overlay that moves the edge subnet is refused (TRUST_PROXY is checked against the first file).
+    const subnet = `${OVERLAY}networks:\n  edge:\n    ipam:\n      config:\n        - subnet: 10.1.2.0/24\n`;
+    expect(checkOverlays(tunnel(), [subnet]).stderr).toContain('networks.edge: the compose files disagree');
+  });
+
+  it('check-env tunnel: missing token', () => {
+    for (const token of ['', '   ']) {
+      const r = checkOverlays({ ...tunnel(), CLOUDFLARED_TOKEN: token });
+      expect(r.code).toBe(1);
+      expect(r.stderr).toContain('CLOUDFLARED_TOKEN: required when EDGE_MODE=tunnel');
+    }
+    const { CLOUDFLARED_TOKEN: _, ...without } = tunnel();
+    expect(checkOverlays(without).stderr).toContain('CLOUDFLARED_TOKEN: required when EDGE_MODE=tunnel');
+  });
+
+  it('check-env tunnel: published port', () => {
+    const published = 'services.caddy: publishes ports; EDGE_MODE=tunnel needs none';
+    // A later plain `ports:` list is appended by Compose, so it cannot clear the production ports.
+    for (const ports of ['ports: []', '', "ports:\n      - '127.0.0.1:8443:443'"]) {
+      const r = checkOverlays(tunnel(), [OVERLAY.replace('ports: !reset []', ports)]);
+      expect(r.code, ports).toBe(1);
+      expect(r.stderr, ports).toContain(published);
+    }
+    // Reset, then a third file publishes one again.
+    for (const again of [
+      "services:\n  caddy:\n    ports: ['8443:443']\n",
+      'services:\n  caddy:\n    ports:\n      - target: 443\n        published: 8443\n',
+      "services:\n  caddy:\n    ports: !override\n      - '8443:443'\n",
+    ]) {
+      const r = checkOverlays(tunnel(), [OVERLAY, again]);
+      expect(r.code, again).toBe(1);
+      expect(r.stderr, again).toContain(published);
+    }
+    // What the check cannot read safely is a problem, never a pass.
+    for (const odd of [
+      'ports: *noports',
+      'ports: !customtag []',
+      'ports: none',
+      "ports: !reset ['8443:443'",
+      'ports:',
+      '<<: *caddy-base\n    ports: !reset []',
+      'extends: base\n    ports: !reset []',
+    ]) {
+      const r = checkOverlays(tunnel(), [OVERLAY.replace('ports: !reset []', odd)]);
+      expect(r.code, odd).toBe(1);
+      expect(r.stderr, odd).toMatch(/services\.caddy: (publishes ports|cannot read)/);
+    }
+  });
+
+  it('check-env tunnel: CADDY_TLS must be internal', () => {
+    for (const tls of ['origin', 'auto', '']) {
+      const r = checkOverlays({ ...tunnel(), CADDY_TLS: tls });
+      expect(r.code, tls).toBe(1);
+      expect(r.stderr, tls).toContain('CADDY_TLS: must be internal when EDGE_MODE=tunnel');
+    }
+    // Without the tunnel, internal is not enough for staging (Cloudflare connects to a public origin there).
+    const ip = check({ ...staging(), CADDY_TLS: 'internal' });
+    expect(ip.code).toBe(1);
+    expect(ip.stderr).toContain('CADDY_TLS: must be origin when CADDY_ENV=staging');
+  });
+
+  it('check-env tunnel: production refused, and only staging takes a tunnel', () => {
+    const prod = {
+      ...tunnel(),
+      APP_ENV: 'production',
+      CADDY_ENV: 'production',
+      SEO_INDEXING: 'true',
+      STAGING_AUTH_USER: '',
+      STAGING_AUTH_HASH: '',
+    };
+    const r = checkOverlays(prod);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('EDGE_MODE: tunnel is refused with CADDY_ENV=production');
+    const rehearsalTunnel = checkOverlays({ ...rehearsal(), EDGE_MODE: 'tunnel', CLOUDFLARED_TOKEN: TOKEN });
+    expect(rehearsalTunnel.code).toBe(1);
+    expect(rehearsalTunnel.stderr).toContain('EDGE_MODE: tunnel only with CADDY_ENV=staging');
+  });
+
+  it('check-env EDGE_MODE: a known value, and the deploy agrees with the env file', () => {
+    const bad = checkOverlays({ ...tunnel(), EDGE_MODE: 'tunel' });
+    expect(bad.code).toBe(1);
+    expect(bad.stderr).toContain('EDGE_MODE: must be cloudflare-ip or tunnel');
+    expect(bad.out).not.toContain('tunel');
+    // The env file is the source of truth; a deploy that says otherwise stops.
+    const differs = checkOverlays(tunnel(), [OVERLAY], { env: { EDGE_MODE: 'cloudflare-ip' } });
+    expect(differs.code).toBe(1);
+    expect(differs.stderr).toContain("EDGE_MODE: the deploy's EDGE_MODE differs from the env file");
+    const notInFile = check(staging(), {});
+    expect(notInFile.code).toBe(0);
+    const file = join(tempDir(), 'env');
+    writeFileSync(file, formatEnv(Object.entries(staging())));
+    const asked = spawnSync(process.execPath, ['-', file, COMPOSE], {
+      input: SCRIPT,
+      encoding: 'utf8',
+      env: cleanEnv({ EDGE_MODE: 'tunnel' }),
+    });
+    expect(asked.status).toBe(1);
+    expect(asked.stderr).toContain("EDGE_MODE: the deploy's EDGE_MODE differs from the env file");
+    // The default is cloudflare-ip, written or not.
+    expect(check({ ...staging(), EDGE_MODE: 'cloudflare-ip' }).code).toBe(0);
+  });
+
+  it('check-env tunnel never prints values', () => {
+    const sentinel = 'SENTINEL-check-env-value';
+    const env = {};
+    for (const name of Object.keys(tunnel())) env[name] = `${sentinel}-${name}`;
+    env.EDGE_MODE = 'tunnel';
+    env.CADDY_ENV = 'staging';
+    const r = checkOverlays(env, [OVERLAY.replace(`ipv4_address: ${CLOUDFLARED}`, `ipv4_address: ${sentinel}`)], {
+      env: { EDGE_MODE: `${sentinel}-process` },
+    });
+    expect(r.code).toBe(1);
+    expect(r.stdout + r.stderr).not.toMatch(/sentinel/i);
+    expect(r.stdout + r.stderr).not.toContain(TOKEN);
+    expect(r.stderr).toMatch(/^- [A-Za-z_., ]+: /m);
+  });
+
+  it('check-env fails clearly when an overlay cannot be read', () => {
+    const file = join(tempDir(), 'env');
+    writeFileSync(file, formatEnv(Object.entries(tunnel())));
+    const r = spawnSync(process.execPath, ['-', file, COMPOSE, CF_LIST, join(tempDir(), 'nope.yml')], {
+      input: SCRIPT,
+      encoding: 'utf8',
+      env: cleanEnv(),
+    });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('cannot read the compose file');
   });
 });

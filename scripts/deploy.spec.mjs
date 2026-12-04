@@ -116,6 +116,54 @@ describe.skipIf(!hasBash)('deploy scripts', () => {
     }
   });
 
+  it('step 1b: mounts every compose file of DEPLOY_COMPOSE_ARGS in order and passes them all to check-env', () => {
+    const overlay = `${dir}/home-overlay.yml`;
+    writeFileSync(overlay, 'services: {}\n');
+    for (const files of [
+      `-f docker-compose.prod.yml -f deploy/rehearsal/docker-compose.rehearsal.yml -f ${overlay}`,
+      `--file docker-compose.prod.yml --file=deploy/rehearsal/docker-compose.rehearsal.yml -f=${overlay}`,
+    ]) {
+      writeFileSync(logFile, '');
+      const r = run('deploy.sh', ['v2'], { DEPLOY_COMPOSE_ARGS: `-p nesto ${files} --env-file ${envFile}` });
+      expect(r.code, r.out).toBe(0);
+      const check = calls().find((l) => / run --rm -i /.test(l));
+      expect(check).toContain(`-v ${root}/docker-compose.prod.yml:/compose.yml:ro`);
+      expect(check).toContain(`-v ${root}/deploy/rehearsal/docker-compose.rehearsal.yml:/compose-2.yml:ro`);
+      expect(check).toContain(`-v ${overlay}:/compose-3.yml:ro`);
+      expect(check).toMatch(
+        /nesto-app:v2 node - \/env \/compose\.yml \/cloudflare-ips\.txt \/compose-2\.yml \/compose-3\.yml$/,
+      );
+      expect(check).not.toContain('EDGE_MODE');
+    }
+  });
+
+  it('step 1b: the default compose file alone, and a missing compose file stops before docker', () => {
+    const r = run('deploy.sh', ['v2'], { DEPLOY_COMPOSE_ARGS: '' });
+    expect(r.code, r.out).toBe(0);
+    const check = calls().find((l) => / run --rm -i /.test(l));
+    expect(check).toContain(`-v ${root}/docker-compose.prod.yml:/compose.yml:ro`);
+    expect(check).not.toContain('/compose-2.yml');
+    expect(check).toMatch(/node - \/env \/compose\.yml \/cloudflare-ips\.txt$/);
+    writeFileSync(logFile, '');
+    const gone = run('deploy.sh', ['v2'], {
+      DEPLOY_COMPOSE_ARGS: '-f docker-compose.prod.yml -f deploy/home/no-such-overlay.yml',
+    });
+    expect(gone.code).toBe(1);
+    expect(gone.out).toContain('Compose file not found');
+    expect(calls()).toEqual([]);
+    const empty = run('deploy.sh', ['v2'], { DEPLOY_COMPOSE_ARGS: '-f docker-compose.prod.yml -f' });
+    expect(empty.code).toBe(1);
+    expect(calls()).toEqual([]);
+  });
+
+  it('step 1b: forwards the caller EDGE_MODE to check-env by name, never by value', () => {
+    const r = run('deploy.sh', ['v2'], { EDGE_MODE: 'tunnel' });
+    expect(r.code, r.out).toBe(0);
+    const check = calls().find((l) => / run --rm -i /.test(l));
+    expect(check).toContain(' -e EDGE_MODE ');
+    expect(check).not.toContain('tunnel');
+  });
+
   it('a failed env check changes nothing', () => {
     setState('v1', 'v0');
     const r = run('deploy.sh', ['v2'], { FAKE_FAIL: 'check-env' });

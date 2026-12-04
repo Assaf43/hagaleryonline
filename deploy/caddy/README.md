@@ -55,7 +55,7 @@ so an encoded path such as `/x/..%2fapi/support/damaged` (forwarded raw) keeps 1
 
 Env read: `SITE_HOST`, `ADMIN_HOST`, `S3_PUBLIC_BUCKET`, `S3_PUBLIC_UPSTREAM`
 (e.g. `http://minio:9000` in the rehearsal), `CADDY_GLOBAL_OPTIONS` (`local_certs` in
-the rehearsal; empty is allowed), `CF_TRUSTED_RANGES`, `CADDY_ENV`, `CADDY_TLS`,
+the rehearsal, `skip_install_trust` behind Cloudflare Tunnel; empty is allowed), `CF_TRUSTED_RANGES`, `CADDY_ENV`, `CADDY_TLS`,
 `STAGING_AUTH_USER`, `STAGING_AUTH_HASH`. `scripts/caddyfile.spec.mjs` and
 `scripts/caddy-snippets.spec.mjs` check the text; `scripts/caddy-proxy.spec.mjs` runs it.
 
@@ -117,17 +117,51 @@ the rehearsal; empty is allowed), `CF_TRUSTED_RANGES`, `CADDY_ENV`, `CADDY_TLS`,
     to start. Never set it to a glob character such as `*`.
 - **TLS switch** `import tls-{$CADDY_TLS}.caddy`: `origin` loads the Cloudflare Origin CA
   certificate from `/etc/caddy/origin/cert.pem` and `key.pem`; `auto` adds nothing (Caddy's
-  own certificates, or `local_certs` from `CADDY_GLOBAL_OPTIONS` in the rehearsal). Empty
+  own certificates, or `local_certs` from `CADDY_GLOBAL_OPTIONS` in the rehearsal);
+  `internal` is `tls internal` (Caddy's own local CA, for Cloudflare Tunnel below). Empty
   fails like `CADDY_ENV`.
+
+## Behind Cloudflare Tunnel (decision 113, staging on the home computer)
+
+`EDGE_MODE=tunnel` in the env file. A `cloudflared` container in the staging overlay
+(`deploy/home/docker-compose.home.yml`) connects out to Cloudflare and forwards both
+staging hosts to `https://caddy:443` on the `edge` network. There is no public origin, so
+the Origin CA certificate, "Full (strict)" and `deploy/cloudflare-ips.txt` do not apply.
+
+- **Client IP.** `cloudflared` has a fixed address on `edge` (`172.31.240.250`) and
+  `CF_TRUSTED_RANGES` is exactly that address as one `/32`. Caddy believes
+  `CF-Connecting-IP` from `cloudflared` only; any other container on `edge` that sends it
+  is its own client (`trusted_proxies_strict` stays). The rest is unchanged:
+  `X-Forwarded-For` is `{client_ip}`, `TRUST_PROXY` stays the edge subnet, the limiter key
+  stays `{client_ip}`.
+- **TLS.** `CADDY_TLS=internal` and `CADDY_GLOBAL_OPTIONS=skip_install_trust` (Caddy never
+  tries to add its root to the container's trust store). `cloudflared` verifies the
+  certificate: the tunnel route sets `originServerName` to the host and `caPool` to
+  Caddy's root (`/data/caddy/pki/authorities/local/root.crt` in the `caddy_data` volume,
+  mounted read-only); `noTLSVerify` is never used.
+- **No published port.** The overlay sets `ports: !reset []` on `caddy`, so nothing listens
+  on the computer's network. (A plain `ports: []` in a later compose file is appended to
+  the production ports by Compose and clears nothing.)
+- **`deploy/check-env.mjs`** reads every `-f` file of `DEPLOY_COMPOSE_ARGS` (deploy.sh
+  mounts them) and, with `EDGE_MODE=tunnel` on `CADDY_ENV=staging`, wants `CADDY_TLS=internal`,
+  `CF_TRUSTED_RANGES` equal to `services.cloudflared.networks.edge.ipv4_address` as a `/32`
+  (inside the edge subnet), `CLOUDFLARED_TOKEN` set, and no port left on the merged `caddy`
+  service; it skips the Origin CA and Cloudflare list rules. A tunnel on
+  `CADDY_ENV=production` is refused for now (9f decides), and so is any other `CADDY_ENV`.
 
 ### Proxy spec
 
 `npx vitest run scripts/caddy-proxy.spec.mjs` starts real Caddy on a throwaway Docker
 network (every container and network named `nesto9c1-cp-<pid>-…`, removed afterwards; no
 host port published) with `scripts/fixtures/echo-upstream.mjs` as `api` and `web`, and two
-client containers: one listed in `CF_TRUSTED_RANGES` (a Cloudflare edge) and one not. It
+client containers: one listed in `CF_TRUSTED_RANGES` (a Cloudflare edge) and one not. A
+third Caddy runs in tunnel mode (`CADDY_TLS=internal`, staging gate) and trusts only a
+`cloudflared` stand-in at a fixed address on the test network (subnet `172.31.251.0/24`,
+next to the compose edge subnet); the stand-in connects to the `caddy` alias with the host
+as SNI and verifies against Caddy's root, as `cloudflared` does. It
 covers the client IP (untrusted, trusted, overwritten `X-Forwarded-For`, one rate-limit
-bucket per real client), the staging gate and its exemptions, production without gate or
+bucket per real client; behind the tunnel only `cloudflared`'s header counts), internal TLS
+by SNI for both hosts, the staging gate and its exemptions, production without gate or
 `X-Robots-Tag`, HSTS, the body limits and the refusal to start without `CADDY_ENV`,
 `CADDY_TLS` or the staging credentials. It is opt-in: it runs only with Docker and `CADDY_TEST_IMAGE` set or
 `CADDY_PROXY_SPEC=1`, so a plain `npm test` skips it. CI passes
