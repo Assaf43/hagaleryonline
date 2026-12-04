@@ -135,10 +135,14 @@ the Origin CA certificate, "Full (strict)" and `deploy/cloudflare-ips.txt` do no
   `X-Forwarded-For` is `{client_ip}`, `TRUST_PROXY` stays the edge subnet, the limiter key
   stays `{client_ip}`.
 - **TLS.** `CADDY_TLS=internal` and `CADDY_GLOBAL_OPTIONS=skip_install_trust` (Caddy never
-  tries to add its root to the container's trust store). `cloudflared` verifies the
-  certificate: the tunnel route sets `originServerName` to the host and `caPool` to
-  Caddy's root (`/data/caddy/pki/authorities/local/root.crt` in the `caddy_data` volume,
-  mounted read-only); `noTLSVerify` is never used.
+  tries to add its root to the container's trust store). The Caddyfile's global options
+  import `pki-{$CADDY_TLS}.caddy`: only `pki-internal.caddy` holds anything, the `pki`
+  option that roots Caddy's local CA in the pre-generated staging root at
+  `/etc/nesto-ca/root.crt` + `root.key` (made by `nesto-env init-ca`, mounted read-only
+  into `caddy` only; `--validate` loads them, so CI mounts a throwaway pair). `cloudflared`
+  gets only `root.crt` and verifies the certificate: the tunnel route sets
+  `originServerName` to the host and `caPool` to `/etc/nesto-ca/root.crt`; `noTLSVerify` is
+  never used.
 - **No published port.** The overlay sets `ports: !reset []` on `caddy`, so nothing listens
   on the computer's network. (A plain `ports: []` in a later compose file is appended to
   the production ports by Compose and clears nothing.)

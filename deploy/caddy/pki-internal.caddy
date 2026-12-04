@@ -1,0 +1,13 @@
+# CADDY_TLS=internal (EDGE_MODE=tunnel, decision 113): the root of Caddy's local CA is the pre-generated staging root
+# (nesto-env init / init-ca on the home server writes /opt/nesto/env/caddy-ca), not one Caddy makes itself, so the
+# cloudflared container needs only that public root.crt (its caPool) and never sees a key. The overlay mounts
+# root.crt and root.key read-only into caddy only; Caddy keeps making its own intermediate under /data.
+# Imported inside the global options block of the Caddyfile (pki-<CADDY_TLS>.caddy).
+pki {
+	ca local {
+		root {
+			cert /etc/nesto-ca/root.crt
+			key /etc/nesto-ca/root.key
+		}
+	}
+}

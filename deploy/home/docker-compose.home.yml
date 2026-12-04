@@ -1,0 +1,161 @@
+# Home staging overlay (spec 9c.1, NFR-12, decision 113): docker-compose.prod.yml on the owner's home computer, inside
+# the WSL2 distro `nesto`, reached only through Cloudflare Tunnel. Used by nesto-pull / nesto-staging as
+#
+#   DEPLOY_COMPOSE_ARGS="-p nesto -f docker-compose.prod.yml -f deploy/home/docker-compose.home.yml \
+#     --env-file /opt/nesto/env/staging.env"
+#   DEPLOY_INFRA_SERVICES="postgres minio cloudflared" DEPLOY_SETUP_SERVICES=minio-setup EDGE_MODE=tunnel \
+#     deploy/deploy.sh <sha>
+#
+# What it changes (deploy/home/README.md):
+#   - caddy publishes NO port (`ports: !reset []`, Compose >= 2.24): nothing listens on the LAN or the router.
+#     It serves an internal certificate (CADDY_TLS=internal) to its only client, cloudflared, issued under the
+#     pre-generated staging root in /opt/nesto/env/caddy-ca (nesto-env init / init-ca): root.key is mounted into
+#     caddy only, root.crt (public) into cloudflared only.
+#   - cloudflared connects out to Cloudflare and forwards both staging hosts to https://caddy:443. It has the fixed
+#     address 172.31.240.250 on `edge`, the only address Caddy believes CF-Connecting-IP from (CF_TRUSTED_RANGES).
+#     The `edge` ip_range keeps Docker from handing that address to another container.
+#   - MinIO is the object store (a deliberate staging-only exception to "MinIO is a test double": this machine
+#     holds test data only). Never in docker-compose.prod.yml and never on production.
+# deploy/check-env.mjs reads this file too: keep the caddy entry free of `<<` / `extends`, the cloudflared address in
+# block form, and the edge subnet equal to docker-compose.prod.yml's.
+
+networks:
+  edge:
+    ipam:
+      config:
+        # Same subnet as docker-compose.prod.yml (Compose merges the entry by subnet). Dynamic addresses come only
+        # from .0-.127, so 172.31.240.250 stays free for cloudflared.
+        - subnet: 172.31.240.0/24
+          ip_range: 172.31.240.0/25
+
+volumes:
+  minio_data: {}
+
+services:
+  caddy:
+    ports: !reset []
+    environment:
+      CADDY_TLS: internal
+      # The root comes from the files below (pki-internal.caddy); Caddy never tries the container's trust store.
+      CADDY_GLOBAL_OPTIONS: skip_install_trust
+      S3_PUBLIC_UPSTREAM: http://minio:9000
+    # The staging root (key 0600 root: Caddy runs as root, without CAP_DAC_OVERRIDE it reads only root's own files).
+    # create_host_path false: a missing file fails the start instead of Docker making an empty folder there.
+    volumes:
+      - type: bind
+        source: /opt/nesto/env/caddy-ca/root.crt
+        target: /etc/nesto-ca/root.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /opt/nesto/env/caddy-ca/root.key
+        target: /etc/nesto-ca/root.key
+        read_only: true
+        bind:
+          create_host_path: false
+
+  api:
+    environment:
+      S3_ENDPOINT: http://minio:9000
+    depends_on:
+      minio-setup:
+        condition: service_completed_successfully
+
+  backup:
+    environment:
+      S3_ENDPOINT: http://minio:9000
+      BACKUP_S3_ENDPOINT: http://minio:9000
+    depends_on:
+      minio-setup:
+        condition: service_completed_successfully
+
+  # The rehearsal's pinned MinIO (bitnamilegacy, frozen: the official images are no longer published). No port is
+  # published, not even the console: use `docker compose exec` / the mc container for checks.
+  minio:
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5@sha256:6dabb4a2088c9a79908de3bc05f4586c23ad2182c8908e7e3acbf61c1467fb20
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '5'
+    security_opt: ['no-new-privileges:true']
+    entrypoint: ['minio']
+    command: ['server', '/bitnami/minio/data', '--console-address', ':9001']
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required}
+    volumes:
+      - minio_data:/bitnami/minio/data
+    # internal: the API and backup. edge: Caddy proxies /media to it.
+    networks: [internal, edge]
+    healthcheck:
+      test: ['CMD', 'curl', '-fs', 'http://localhost:9000/minio/health/live']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  # One-shot, idempotent: the nesto-stg-* buckets, their rules and the three users (deploy/home/minio-staging-setup.sh).
+  minio-setup:
+    image: bitnamilegacy/minio-client:2025.7.21-debian-12-r3@sha256:73bd39f7899a0cef12b8dd5df13aa93a3ed1aaa44236542442e9ac76819ac158
+    restart: 'no'
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '5'
+    security_opt: ['no-new-privileges:true']
+    entrypoint: ['sh']
+    command: ['/setup/minio-staging-setup.sh']
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required}
+      S3_PUBLIC_BUCKET: ${S3_PUBLIC_BUCKET:?S3_PUBLIC_BUCKET is required}
+      S3_PRIVATE_BUCKET: ${S3_PRIVATE_BUCKET:?S3_PRIVATE_BUCKET is required}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:?BACKUP_S3_BUCKET is required}
+      APP_ACCESS_KEY: ${S3_ACCESS_KEY_ID:?S3_ACCESS_KEY_ID is required}
+      APP_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:?S3_SECRET_ACCESS_KEY is required}
+      BACKUP_WRITER_ACCESS_KEY: ${BACKUP_S3_ACCESS_KEY_ID:?BACKUP_S3_ACCESS_KEY_ID is required}
+      BACKUP_WRITER_SECRET_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:?BACKUP_S3_SECRET_ACCESS_KEY is required}
+      BACKUP_READER_ACCESS_KEY: ${BACKUP_READ_ACCESS_KEY_ID:?BACKUP_READ_ACCESS_KEY_ID is required}
+      BACKUP_READER_SECRET_KEY: ${BACKUP_READ_SECRET_ACCESS_KEY:?BACKUP_READ_SECRET_ACCESS_KEY is required}
+    volumes:
+      - ./deploy/home/minio-staging-setup.sh:/setup/minio-staging-setup.sh:ro
+    networks: [internal]
+    depends_on:
+      minio:
+        condition: service_healthy
+
+  # Cloudflare Tunnel connector (token-run tunnel created in the Cloudflare dashboard). Outbound only. The tunnel
+  # routes both staging hosts to https://caddy:443 with originServerName = the host and caPool =
+  # /etc/nesto-ca/root.crt (the staging root's public certificate, the only CA file it gets); noTLSVerify is never
+  # used.
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '5'
+    command: ['tunnel', '--no-autoupdate', 'run']
+    environment:
+      # Read by cloudflared from its environment, so the token is never on a command line.
+      TUNNEL_TOKEN: ${CLOUDFLARED_TOKEN:?CLOUDFLARED_TOKEN is required}
+    # The image's own unprivileged user, no capability, root filesystem read-only, no privilege gain. No Caddy
+    # volume: root.crt (0644) is all it reads.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    volumes:
+      - type: bind
+        source: /opt/nesto/env/caddy-ca/root.crt
+        target: /etc/nesto-ca/root.crt
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      edge:
+        ipv4_address: 172.31.240.250

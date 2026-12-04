@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# The home staging deployer (decision 113, owner condition 4: pull-based, no inbound access, no GitHub token).
+# Run every 3 minutes by nesto-pull.timer (systemd oneshot, as root). Each run:
+#   - exits doing nothing when state/pause exists, when the :staging digest of nesto-app equals state/last-seen, or when
+#     that digest is in state/failed-digests (a failed digest is not retried until the pointer moves to another one);
+#   - otherwise reads the org.opencontainers.image.revision label (the sha), refuses a sha that is not an ancestor of
+#     origin/main (fetched from the public repo) or whose nesto-caddy / nesto-backup :<sha> images are missing, pulls
+#     all three by digest, retags them nesto-*:<sha>, checks the sha out in app/, runs deploy/deploy.sh and the smoke
+#     test (a failed smoke test rolls back), prunes old image sets and writes state/last-seen.
+# A refusal (no label, not on main, images missing) is logged once per digest; a deploy failure records the digest in
+# state/failed-digests. The registry is read anonymously (the packages are public): a pull token from ghcr.io/token,
+# sent to curl on stdin (-K -), never on a command line. Log: /opt/nesto/log/pull.log, shas and digests only.
+#   nesto-pull            one run (what the timer does)
+#   nesto-pull pointer    prints the current :staging digest of nesto-app
+set -euo pipefail
+
+bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=deploy/home/nesto-lib.sh
+. "$bin_dir/nesto-lib.sh"
+
+ACCEPT='application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json'
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+# reg_get <repo> <path under /v2/<owner>/<repo>/> <out file> [curl options]: an authenticated GET.
+token_repo=''
+token=''
+reg_get() {
+  local repo="$1" path="$2" out="$3"
+  shift 3
+  if [[ "$token_repo" != "$repo" ]]; then
+    curl -fsS --max-time 30 -o "$work/token.json" \
+      "https://$NESTO_REGISTRY/token?scope=repository:$NESTO_IMAGE_OWNER/$repo:pull" || return 1
+    token="$(nesto_json token <"$work/token.json")" || return 1
+    rm -f "$work/token.json"
+    token_repo="$repo"
+  fi
+  printf 'header = "Authorization: Bearer %s"\n' "$token" |
+    curl -fsSL --max-time 60 -K - -o "$out" "$@" "https://$NESTO_REGISTRY/v2/$NESTO_IMAGE_OWNER/$repo/$path"
+}
+
+# manifest <repo> <tag|digest> <out>: the manifest (or index) body; prints its digest (sha256 of the body; for a
+# digest reference it must equal the reference, so a wrong body is refused).
+manifest() {
+  local repo="$1" ref="$2" out="$3" digest
+  reg_get "$repo" "manifests/$ref" "$out" -H "Accept: $ACCEPT" || return 1
+  digest="sha256:$(sha256sum "$out" | cut -d ' ' -f 1)"
+  if [[ "$ref" == sha256:* && "$ref" != "$digest" ]]; then
+    nesto_log "registry: $repo@$ref came back with another digest"
+    return 1
+  fi
+  printf '%s\n' "$digest"
+}
+
+# revision <repo> <digest>: the org.opencontainers.image.revision label of the linux/amd64 image behind the digest.
+revision() {
+  local repo="$1" digest="$2" image config
+  manifest "$repo" "$digest" "$work/m.json" >/dev/null || return 1
+  if nesto_json manifests 0 digest <"$work/m.json" >/dev/null 2>&1; then
+    image="$(python3 -c '
+import json, sys
+d = json.loads(sys.stdin.buffer.read())
+for m in d.get("manifests", []):
+    p = m.get("platform") or {}
+    if p.get("os") == "linux" and p.get("architecture") == "amd64":
+        sys.stdout.write(m["digest"])
+        break
+else:
+    sys.exit(1)
+' <"$work/m.json")" || return 1
+    nesto_is_digest "$image" || return 1
+    manifest "$repo" "$image" "$work/m.json" >/dev/null || return 1
+  fi
+  config="$(nesto_json config digest <"$work/m.json")" || return 1
+  nesto_is_digest "$config" || return 1
+  reg_get "$repo" "blobs/$config" "$work/config.json" || return 1
+  if [[ "sha256:$(sha256sum "$work/config.json" | cut -d ' ' -f 1)" != "$config" ]]; then
+    nesto_log "registry: the config blob of $repo does not match its digest"
+    return 1
+  fi
+  nesto_json config Labels org.opencontainers.image.revision <"$work/config.json"
+}
+
+pointer() {
+  manifest nesto-app staging "$work/pointer.json"
+}
+
+if [[ "${1:-}" == pointer ]]; then
+  pointer
+  exit 0
+elif [[ $# -gt 0 ]]; then
+  echo "Usage: nesto-pull [pointer]" >&2
+  exit 2
+fi
+
+# refuse <message>: a refusal of this digest. The same refusal of the same digest is logged once (the timer repeats
+# it every 3 minutes until the pointer moves); the run still exits 1.
+refuse() {
+  local key
+  key="$digest $1"
+  if [[ "$(nesto_state_get last-refusal)" != "$key" ]]; then
+    nesto_log "$1"
+    nesto_state_put last-refusal "$key"
+  fi
+  exit 1
+}
+
+nesto_lock
+
+if [[ -e "$NESTO_STATE/pause" ]]; then
+  exit 0
+fi
+
+if ! digest="$(pointer)" || ! nesto_is_digest "$digest"; then
+  nesto_log "pull: cannot read the :staging pointer of nesto-app; nothing changed"
+  exit 1
+fi
+if [[ "$digest" == "$(nesto_state_get last-seen)" ]]; then
+  exit 0
+fi
+if [[ -f "$NESTO_STATE/failed-digests" ]] && grep -qxF "$digest" "$NESTO_STATE/failed-digests"; then
+  exit 0
+fi
+
+current="$(nesto_state_get current)"
+if ! sha="$(revision nesto-app "$digest")" || ! nesto_is_sha "$sha"; then
+  refuse "pull: $digest has no readable revision label; refused, still running ${current:-none}"
+fi
+if [[ "$(nesto_state_get last-refusal)" != "$digest "* ]]; then nesto_log "pull: :staging is $digest ($sha)"; fi
+
+if ! nesto_fetch; then
+  nesto_log "pull: git fetch failed; still running ${current:-none}"
+  exit 1
+fi
+if ! nesto_on_main "$sha"; then
+  refuse "pull: $sha is not on main; refused, still running ${current:-none}"
+fi
+
+# The other two images of the same sha (CI moves :staging on nesto-app last), each with the same revision label.
+declare -A digests=([nesto-app]="$digest")
+for name in nesto-caddy nesto-backup; do
+  if ! d="$(manifest "$name" "$sha" "$work/other.json")" || ! nesto_is_digest "$d"; then
+    refuse "pull: $name:$sha is missing; refused, still running ${current:-none}"
+  fi
+  if [[ "$(revision "$name" "$d" || true)" != "$sha" ]]; then
+    refuse "pull: $name:$sha has another revision label; refused, still running ${current:-none}"
+  fi
+  digests[$name]="$d"
+done
+
+for name in "${NESTO_IMAGES[@]}"; do
+  ref="$NESTO_REGISTRY/$NESTO_IMAGE_OWNER/$name@${digests[$name]}"
+  if ! docker pull --quiet "$ref" >/dev/null || ! nesto_retag "$ref" "$name" "$sha"; then
+    nesto_log "pull: pulling $name@${digests[$name]} failed; still running ${current:-none}"
+    exit 1
+  fi
+done
+
+rc=0
+nesto_deploy_sha "$sha" || rc=$?
+if ((rc != 0)); then
+  printf '%s\n' "$digest" >>"$NESTO_STATE/failed-digests"
+  nesto_log "pull: $digest recorded as failed; it is not retried until :staging moves"
+  exit 1
+fi
+
+nesto_history_add "$sha"
+nesto_prune
+nesto_state_put last-seen "$digest"
+rm -f "$NESTO_STATE/last-refusal"
+nesto_log "pull: done, running $sha"

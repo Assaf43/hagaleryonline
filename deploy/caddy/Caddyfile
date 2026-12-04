@@ -6,7 +6,7 @@
 # (space-separated CIDRs: Cloudflare's ranges from deploy/cloudflare-ips.txt; behind Cloudflare Tunnel only the
 # cloudflared container's fixed address as a /32; the rehearsal sets a range that trusts nothing real),
 # CADDY_ENV (production | staging | rehearsal -> env-<name>.caddy), CADDY_TLS (origin | auto | internal ->
-# tls-<name>.caddy),
+# tls-<name>.caddy, and pki-<name>.caddy in the global options),
 # STAGING_AUTH_USER / STAGING_AUTH_HASH (staging gate only, a bcrypt hash from `caddy hash-password`).
 # The snippets admin_headers and webhook_limits come from admin-headers.caddy and api-limits.caddy.
 {
@@ -40,10 +40,14 @@
 	}
 
 	{$CADDY_GLOBAL_OPTIONS}
+
+	# pki-<CADDY_TLS>.caddy: only pki-internal.caddy holds an option (the pre-generated staging root for tls
+	# internal, decision 113); the origin and auto files are empty.
+	import pki-{$CADDY_TLS}.caddy
 }
 
 # Only the two snippet files: env-*.caddy and tls-*.caddy hold plain directives and are imported inside
-# the site blocks below, never at the top level.
+# the site blocks below, never at the top level (pki-*.caddy goes inside the global options block above).
 import admin-headers.caddy
 import api-limits.caddy
 

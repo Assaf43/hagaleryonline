@@ -1,0 +1,2 @@
+# CADDY_TLS=auto: no PKI setting. Imported inside the global options block of the Caddyfile
+# (pki-<CADDY_TLS>.caddy); intentionally holds no option (only pki-internal.caddy does).

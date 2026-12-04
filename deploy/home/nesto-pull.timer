@@ -1,0 +1,13 @@
+# Every 3 minutes (owner condition 4: pull-based deploys, nothing inbound).
+[Unit]
+Description=NESTO staging: check GHCR for a new :staging image every 3 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=3min
+RandomizedDelaySec=30
+AccuracySec=10s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

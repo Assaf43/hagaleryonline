@@ -61,6 +61,13 @@ Failed migration (Prisma P3009): Prisma does not wrap a migration in a transacti
 migration already applied, then mark it with `npx prisma migrate resolve --rolled-back <name>` (the deploy output
 prints the full command). Until then every later migrate refuses to run; the old version keeps serving.
 
+## Home staging (decision 113)
+
+Staging runs on the owner's home computer (WSL2 distro `nesto`, Cloudflare Tunnel, no published port) and deploys
+itself: `nesto-pull` checks the `:staging` image on GHCR every 3 minutes and runs `deploy.sh` with the
+`deploy/home/docker-compose.home.yml` overlay. Setup, helpers and checks: [home/README.md](home/README.md) and
+[home/checklist.md](home/checklist.md).
+
 ## CLI inside the image
 
 `npm run admin` does not exist in the pruned image. Run the compiled CLI in a one-off container:

@@ -1,0 +1,263 @@
+# shellcheck shell=bash
+# Shared by nesto-pull, nesto-staging, nesto-env and nesto-restore (home staging, decision 113). Sourced, never run.
+# Installed next to them in /opt/nesto/bin by setup-wsl.sh. No `set -x` anywhere: nothing here may print a value of
+# the env file, the tunnel token, the staging password or a registry token.
+#
+# NESTO_ROOT (default /opt/nesto) is the only switch; the specs point it at a temporary folder.
+
+NESTO_ROOT="${NESTO_ROOT:-/opt/nesto}"
+NESTO_APP="$NESTO_ROOT/app"
+NESTO_ENV_FILE="$NESTO_ROOT/env/staging.env"
+NESTO_SMOKE_AUTH="$NESTO_ROOT/env/smoke-auth"
+# The staging root Caddy signs its internal certificates with (nesto-env init / init-ca): root.key is mounted only into
+# caddy, root.crt into cloudflared and used here by the smoke test.
+NESTO_CA_DIR="$NESTO_ROOT/env/caddy-ca"
+NESTO_STATE="$NESTO_ROOT/state"
+NESTO_LOG_DIR="$NESTO_ROOT/log"
+NESTO_LOG="$NESTO_LOG_DIR/pull.log"
+NESTO_REPO_URL="https://github.com/Assaf43/hagaleryonline.git"
+NESTO_REGISTRY="ghcr.io"
+NESTO_IMAGE_OWNER="assaf43"
+NESTO_IMAGES=(nesto-app nesto-caddy nesto-backup)
+NESTO_SITE_HOST="staging.hagaleryonline.co.il"
+NESTO_ADMIN_HOST="admin-staging.hagaleryonline.co.il"
+NESTO_COMPOSE_ARGS="-p nesto -f docker-compose.prod.yml -f deploy/home/docker-compose.home.yml --env-file $NESTO_ENV_FILE"
+# Image sets kept besides current and previous (each set is about 2.6 GB of the 40 GB disk).
+NESTO_KEEP_RECENT=3
+
+# One line to stderr and the log file (UTC time). Callers pass names, shas and digests only, never a value.
+nesto_log() {
+  local line
+  line="$(date -u +%Y-%m-%dT%H:%M:%SZ) $*"
+  printf '%s\n' "$line" >&2
+  if [[ -d "$NESTO_LOG_DIR" ]]; then printf '%s\n' "$line" >>"$NESTO_LOG"; fi
+}
+
+nesto_is_sha() { [[ "${1:-}" =~ ^[0-9a-f]{40}$ ]]; }
+nesto_is_digest() { [[ "${1:-}" =~ ^sha256:[0-9a-f]{64}$ ]]; }
+
+nesto_state_get() { cat "$NESTO_STATE/$1" 2>/dev/null || true; }
+nesto_state_put() { printf '%s\n' "$2" >"$NESTO_STATE/.$1.tmp" && mv -f "$NESTO_STATE/.$1.tmp" "$NESTO_STATE/$1"; }
+
+# The pull lock (state/.pull.lock), shared by the timer and the manual commands: a second run waits for the first
+# (up to NESTO_LOCK_WAIT seconds, default 30 minutes), then gives up. The kernel drops it when the process ends.
+# Every deploy.sh / rollback.sh on this computer runs under this lock, so once it is held a leftover deploy lock
+# (state/.lock, a mkdir lock that survives a hard stop such as `wsl --shutdown` mid-deploy) is stale: remove it, or
+# every later deploy.sh would refuse and every new digest would be recorded as failed.
+nesto_lock() {
+  mkdir -p "$NESTO_STATE" "$NESTO_LOG_DIR"
+  exec 9>"$NESTO_STATE/.pull.lock"
+  if ! flock -w "${NESTO_LOCK_WAIT:-1800}" 9; then
+    nesto_log "another nesto-pull / nesto-staging run still holds the lock; giving up"
+    exit 1
+  fi
+  if rmdir "$NESTO_STATE/.lock" 2>/dev/null; then
+    nesto_log "removed a stale deploy lock (state/.lock) left by an interrupted deploy"
+  fi
+}
+
+# docker compose for the staging project at an image tag, from the checked-out app.
+nesto_dc() {
+  local tag="$1"
+  shift
+  # shellcheck disable=SC2086
+  (cd "$NESTO_APP" && IMAGE_TAG="$tag" docker compose $NESTO_COMPOSE_ARGS "$@")
+}
+
+# The deploy / rollback scripts of the checked-out app, with the home settings.
+nesto_deploy_env() {
+  (
+    cd "$NESTO_APP" &&
+      DEPLOY_COMPOSE_ARGS="$NESTO_COMPOSE_ARGS" \
+        DEPLOY_INFRA_SERVICES="postgres minio cloudflared" \
+        DEPLOY_SETUP_SERVICES="minio-setup" \
+        DEPLOY_STATE_DIR="$NESTO_STATE" \
+        DEPLOY_ENV_FILE="$NESTO_ENV_FILE" \
+        EDGE_MODE=tunnel \
+        bash "$@"
+  )
+}
+
+nesto_fetch() { git -C "$NESTO_APP" fetch --quiet origin '+refs/heads/main:refs/remotes/origin/main'; }
+nesto_on_main() { git -C "$NESTO_APP" merge-base --is-ancestor "$1" origin/main; }
+nesto_checkout() { git -C "$NESTO_APP" checkout --quiet --detach "$1"; }
+
+# Retag a pulled image as the local name deploy.sh runs (nesto-<name>:<sha>), then drop the registry reference: with
+# the containerd image store a digest (or :<sha>) reference keeps the image named, so nesto_prune would never reclaim
+# it. The image stays under its local tag.
+nesto_retag() {
+  local ref="$1" name="$2" sha="$3"
+  docker tag "$ref" "$name:$sha" || return 1
+  if ! docker image rm "$ref" >/dev/null 2>&1; then
+    nesto_log "pull: could not drop the reference $ref (the prune may not reclaim it)"
+  fi
+}
+
+# The smoke test against the running Caddy, from inside its network namespace (nsenter -n: the host's curl with
+# Caddy's own 127.0.0.1, so nothing is published), verified against the staging root (NESTO_CA_DIR), with the staging login
+# from the root-only curl config file (-K). Expected: 200 on /, a product page, /cart, /api/health ("db":"up") and the
+# admin /login, plus X-Robots-Tag on both hosts.
+nesto_smoke() {
+  local work rc=0
+  work="$(mktemp -d)"
+  _nesto_smoke "$work" || rc=$?
+  rm -rf "$work"
+  return "$rc"
+}
+
+_nesto_smoke() {
+  local work="$1" tag
+  tag="$(nesto_state_get current)"
+  if [[ -z "$tag" ]]; then
+    nesto_log "smoke: nothing deployed yet"
+    return 1
+  fi
+  if [[ ! -r "$NESTO_SMOKE_AUTH" ]]; then
+    nesto_log "smoke: $NESTO_SMOKE_AUTH is missing (nesto-env set-staging-auth writes it)"
+    return 1
+  fi
+  local cid pid
+  cid="$(nesto_dc "$tag" ps -q caddy 2>/dev/null | head -n 1)"
+  pid="$(docker inspect -f '{{.State.Pid}}' "$cid" 2>/dev/null || true)"
+  if [[ -z "$cid" || ! "$pid" =~ ^[1-9][0-9]*$ ]]; then
+    nesto_log "smoke: caddy is not running"
+    return 1
+  fi
+  local ca="$NESTO_CA_DIR/root.crt"
+  if ! grep -q 'BEGIN CERTIFICATE' "$ca" 2>/dev/null; then
+    nesto_log "smoke: $ca is missing (nesto-env init-ca writes it)"
+    return 1
+  fi
+
+  local failed=0 code
+  # _get <host> <path>: sets $code, body in $work/body, headers in $work/headers.
+  _get() {
+    code="$(nsenter -t "$pid" -n -- curl -sS --max-time 30 --resolve "$2:443:127.0.0.1" --cacert "$ca" \
+      -K "$NESTO_SMOKE_AUTH" -o "$work/body" -D "$work/headers" -w '%{http_code}' "https://$1$2" 2>/dev/null)" ||
+      code="000"
+  }
+  _expect() {
+    local name="$1" host="$2" path="$3"
+    _get "$host" "$path"
+    if [[ "$code" != 200 ]]; then
+      nesto_log "smoke: $name $path -> $code (expected 200)"
+      failed=1
+      return 1
+    fi
+  }
+  _robots() {
+    if ! grep -qi '^x-robots-tag:' "$work/headers"; then
+      nesto_log "smoke: $1 has no X-Robots-Tag"
+      failed=1
+    fi
+  }
+
+  if _expect site "$NESTO_SITE_HOST" /; then _robots site; fi
+  if _expect health "$NESTO_SITE_HOST" /api/health && ! grep -q '"db":"up"' "$work/body"; then
+    nesto_log 'smoke: /api/health does not say "db":"up"'
+    failed=1
+  fi
+  local slug=''
+  if _expect products "$NESTO_SITE_HOST" '/api/products?pageSize=1'; then
+    slug="$(nesto_json items 0 slug <"$work/body" || true)"
+  fi
+  if [[ "$slug" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+    _expect product "$NESTO_SITE_HOST" "/product/$slug" || true
+  else
+    nesto_log "smoke: no product to open"
+    failed=1
+  fi
+  _expect cart "$NESTO_SITE_HOST" /cart || true
+  if _expect admin "$NESTO_ADMIN_HOST" /login; then _robots admin; fi
+
+  if ((failed)); then
+    nesto_log "smoke: FAILED for $tag"
+    return 1
+  fi
+  nesto_log "smoke: ok for $tag"
+}
+
+# nesto_json <key|index>... < json: prints the value at that path (python3 is part of Ubuntu; no jq needed).
+nesto_json() {
+  python3 -c '
+import json, sys
+d = json.loads(sys.stdin.buffer.read())
+for k in sys.argv[1:]:
+    if isinstance(d, list) and k.isdigit() and int(k) < len(d):
+        d = d[int(k)]
+    elif isinstance(d, dict) and k in d:
+        d = d[k]
+    else:
+        sys.exit(1)
+if isinstance(d, (dict, list)) or d is None:
+    sys.exit(1)
+sys.stdout.write(str(d))
+' "$@"
+}
+
+# Checkout, deploy.sh, smoke test; a failed smoke test checks the previous sha out again and runs its rollback.sh (with
+# its own compose files). Returns 0 deployed, 1 deploy failed (the old version still serves), 2 smoke failed (rolled
+# back, or nothing to roll back to). Callers run it as `nesto_deploy_sha ... || rc=$?`, which turns errexit off in
+# here: every step checks its own result.
+nesto_deploy_sha() {
+  local sha="$1" before
+  before="$(nesto_state_get current)"
+  if ! nesto_checkout "$sha"; then
+    nesto_log "deploy: checkout of $sha failed; still running ${before:-none}"
+    return 1
+  fi
+  nesto_log "deploy: $sha (running ${before:-none})"
+  if ! nesto_deploy_env deploy/deploy.sh "$sha" 2>&1 | tee -a "$NESTO_LOG" >&2; then
+    nesto_log "deploy: deploy.sh failed for $sha; still running ${before:-none}"
+    if [[ -n "$before" ]] && ! nesto_checkout "$before"; then
+      nesto_log "deploy: checkout of $before failed; app/ is left on $sha"
+    fi
+    return 1
+  fi
+  if nesto_smoke; then
+    nesto_log "deploy: $sha is live"
+    return 0
+  fi
+  if [[ -z "$before" ]]; then
+    nesto_log "deploy: smoke failed for $sha and there is no previous version to go back to"
+    return 2
+  fi
+  nesto_log "deploy: smoke failed for $sha; rolling back to $before"
+  if ! nesto_checkout "$before"; then
+    nesto_log "deploy: checkout of $before failed; not rolling back, check the services by hand"
+    return 2
+  fi
+  if nesto_deploy_env deploy/rollback.sh 2>&1 | tee -a "$NESTO_LOG" >&2; then
+    nesto_log "deploy: back on $before"
+  else
+    nesto_log "deploy: rollback to $before FAILED; check the services by hand"
+  fi
+  return 2
+}
+
+# Remove image sets other than current, previous and the last NESTO_KEEP_RECENT deployed (state/history), then the
+# untagged leftovers of our images only (label org.opencontainers.image.revision).
+nesto_prune() {
+  local keep=() tag name
+  keep+=("$(nesto_state_get current)" "$(nesto_state_get previous)")
+  if [[ -f "$NESTO_STATE/history" ]]; then
+    while IFS= read -r tag; do keep+=("$tag"); done < <(tail -n "$NESTO_KEEP_RECENT" "$NESTO_STATE/history")
+  fi
+  for name in "${NESTO_IMAGES[@]}"; do
+    while IFS= read -r tag; do
+      nesto_is_sha "$tag" || continue
+      local kept=0 k
+      for k in "${keep[@]}"; do [[ "$k" == "$tag" ]] && kept=1; done
+      if ((!kept)); then
+        docker image rm "$name:$tag" >/dev/null 2>&1 && nesto_log "prune: removed $name:$tag"
+      fi
+    done < <(docker image ls --format '{{.Tag}}' "$name" 2>/dev/null)
+  done
+  docker image prune -f --filter 'label=org.opencontainers.image.revision' >/dev/null 2>&1 || true
+}
+
+nesto_history_add() {
+  printf '%s\n' "$1" >>"$NESTO_STATE/history"
+  # Keep the file short.
+  tail -n 50 "$NESTO_STATE/history" >"$NESTO_STATE/.history.tmp" && mv -f "$NESTO_STATE/.history.tmp" "$NESTO_STATE/history"
+}

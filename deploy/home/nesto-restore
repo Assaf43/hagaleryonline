@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+# Restore checks on home staging (NFR-09, decision 113). As root. The STAGING age identity comes on stdin, e.g.
+#   ssh nesto-home wsl -d nesto -u root -- /opt/nesto/bin/nesto-restore check < <local identity file>
+# (typed at a terminal: paste it, then Ctrl-D; nothing is echoed). It goes into a tmpfs folder
+# /dev/shm/nesto-restore-XXXX (0700, file 0400), is mounted read-only into a one-off backup container and is deleted
+# when the script ends, also on failure or Ctrl-C.
+#   nesto-restore check [--object <key>]               restore-db of the newest (or given) dump into a temporary
+#                                                      database, compare every table count, drop it, record restore_test
+#   nesto-restore drill [--object <key>] [--order <n>] the full disaster drill (plan Task 14): stop api / web, restore
+#                                                      into nesto_restored (--keep, owner nesto_owner), migrate it, start
+#                                                      api / web on it, smoke test (and find order <n>), switch back to
+#                                                      nesto, smoke test again, drop nesto_restored
+# The backup-reader key comes from the env file: a staging simplification (9f keeps the reader key off the server).
+# Every secret reaches docker by NAME only (-e NAME, or the environment Compose interpolates), never as a value.
+set -euo pipefail
+
+bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=deploy/home/nesto-lib.sh
+. "$bin_dir/nesto-lib.sh"
+umask 077
+
+die() {
+  nesto_log "restore: $*"
+  exit 1
+}
+
+cmd="${1:-}"
+shift || true
+object=''
+order=''
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --object) object="${2:-}"; shift 2 ;;
+    --order) order="${2:-}"; shift 2 ;;
+    *) cmd=usage; break ;;
+  esac
+done
+if [[ "$cmd" != check && "$cmd" != drill ]]; then
+  sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+fi
+if [[ -n "$object" && ! "$object" =~ ^db/[0-9]{4}-[0-9]{2}-[0-9]{2}/nesto-[0-9TZ:.-]+\.dump\.age$ ]]; then
+  echo "restore: --object must be a key like db/<date>/nesto-<ISO>.dump.age" >&2
+  exit 2
+fi
+if [[ -n "$order" && ! "$order" =~ ^[0-9]{1,12}$ ]]; then
+  echo "restore: --order must be an order number" >&2
+  exit 2
+fi
+
+# 1. The identity, into tmpfs only.
+shm="${NESTO_SHM:-/dev/shm}"
+secret_dir="$(mktemp -d "$shm/nesto-restore-XXXXXX")"
+cleanup() {
+  rm -rf "$secret_dir"
+  if [[ -t 0 ]]; then stty echo 2>/dev/null || true; fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+chmod 700 "$secret_dir"
+if [[ -t 0 ]]; then
+  echo "Paste the STAGING age identity, then press Ctrl-D (nothing is shown):" >&2
+  stty -echo
+  cat >"$secret_dir/identity" || true
+  stty echo
+else
+  cat >"$secret_dir/identity"
+fi
+grep -q '^AGE-SECRET-KEY-1' "$secret_dir/identity" || die "stdin did not hold an age identity (AGE-SECRET-KEY-1...)"
+# The backup image runs as `node` (uid 1000 in the node base image); only that uid may read it.
+chown 1000:1000 "$secret_dir/identity" 2>/dev/null || true
+chmod 400 "$secret_dir/identity"
+
+# 2. The env file values the one-off containers need, exported under their names (never printed).
+[[ -r "$NESTO_ENV_FILE" ]] || die "$NESTO_ENV_FILE is not readable"
+env_value() {
+  local line
+  line="$(grep -E "^$1=" "$NESTO_ENV_FILE" | tail -n 1)" || return 1
+  line="${line#*=}"
+  if [[ "$line" =~ ^\'(.*)\'$ || "$line" =~ ^\"(.*)\"$ ]]; then line="${BASH_REMATCH[1]}"; fi
+  printf '%s' "$line"
+}
+POSTGRES_PASSWORD="$(env_value POSTGRES_PASSWORD)" || die "POSTGRES_PASSWORD is missing"
+NESTO_OWNER_PASSWORD="$(env_value NESTO_OWNER_PASSWORD)" || die "NESTO_OWNER_PASSWORD is missing"
+NESTO_APP_PASSWORD="$(env_value NESTO_APP_PASSWORD)" || die "NESTO_APP_PASSWORD is missing"
+NESTO_BACKUP_PASSWORD="$(env_value NESTO_BACKUP_PASSWORD)" || die "NESTO_BACKUP_PASSWORD is missing"
+BACKUP_READ_ACCESS_KEY_ID="$(env_value BACKUP_READ_ACCESS_KEY_ID)" || die "BACKUP_READ_ACCESS_KEY_ID is missing"
+BACKUP_READ_SECRET_ACCESS_KEY="$(env_value BACKUP_READ_SECRET_ACCESS_KEY)" || die "BACKUP_READ_SECRET_ACCESS_KEY is missing"
+bucket="$(env_value BACKUP_S3_BUCKET)" || die "BACKUP_S3_BUCKET is missing"
+RESTORE_ADMIN_DATABASE_URL="postgresql://postgres:$POSTGRES_PASSWORD@postgres:5432/postgres"
+RESTORE_RECORD_DATABASE_URL="postgresql://nesto_backup:$NESTO_BACKUP_PASSWORD@postgres:5432/nesto"
+MC_HOST_r="http://$BACKUP_READ_ACCESS_KEY_ID:$BACKUP_READ_SECRET_ACCESS_KEY@minio:9000"
+export RESTORE_ADMIN_DATABASE_URL RESTORE_RECORD_DATABASE_URL BACKUP_READ_ACCESS_KEY_ID BACKUP_READ_SECRET_ACCESS_KEY
+export MC_HOST_r
+
+tag="$(nesto_state_get current)"
+[[ -n "$tag" ]] || die "nothing deployed yet"
+nesto_lock
+
+# 3. The newest dump, listed with the backup-reader key (the minio-client image of the overlay).
+if [[ -z "$object" ]]; then
+  object="$(nesto_dc "$tag" run --rm --no-deps -T -e MC_HOST_r --entrypoint mc minio-setup \
+    --quiet --no-color --config-dir /tmp/mc ls --recursive "r/$bucket/db/" |
+    grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}/nesto-[0-9TZ:.-]+\.dump\.age$' | sort | tail -n 1)" || true
+  [[ -n "$object" ]] || die "no dump found in $bucket/db/"
+  object="db/$object"
+fi
+nesto_log "restore: $cmd from $object"
+
+restore_db() {
+  # restore_db <target db> [extra args]
+  local target="$1"
+  shift
+  nesto_dc "$tag" run --rm --no-deps -T \
+    -e RESTORE_ADMIN_DATABASE_URL -e RESTORE_RECORD_DATABASE_URL \
+    -e BACKUP_READ_ACCESS_KEY_ID -e BACKUP_READ_SECRET_ACCESS_KEY \
+    -v "$secret_dir/identity:/run/identity.txt:ro" \
+    backup node apps/api/dist/backup/main.js restore-db \
+    --object "$object" --identity /run/identity.txt --target-db "$target" "$@"
+}
+
+if [[ "$cmd" == check ]]; then
+  restore_db nesto_restore_check || die "restore check FAILED (see above); the temporary database is dropped"
+  nesto_log "restore: check passed (every table count matched; temporary database dropped)"
+  exit 0
+fi
+
+# ---- drill ----
+psql_admin() { nesto_dc "$tag" exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -tAc "$1"; }
+back_on_nesto() {
+  # Whatever happened, api / web run on the real database again (the env file's DATABASE_URL).
+  unset DATABASE_URL
+  nesto_dc "$tag" up -d --no-deps --wait --wait-timeout 120 api web || nesto_log "restore: starting api / web on nesto FAILED"
+}
+drill_cleanup() {
+  local rc=$?
+  if ((rc != 0)); then
+    nesto_log "restore: drill FAILED; putting api / web back on nesto (nesto_restored is kept for a look; drop it by hand)"
+    back_on_nesto
+  fi
+  cleanup
+}
+trap drill_cleanup EXIT
+
+nesto_log "restore: drill 1/6 stop api and web"
+nesto_dc "$tag" stop api web
+nesto_log "restore: drill 2/6 restore into nesto_restored (--keep, owner nesto_owner)"
+restore_db nesto_restored --keep --owner nesto_owner
+nesto_log "restore: drill 3/6 migrate nesto_restored (grants re-applied)"
+MIGRATE_DATABASE_URL="postgresql://nesto_owner:$NESTO_OWNER_PASSWORD@postgres:5432/nesto_restored"
+export MIGRATE_DATABASE_URL
+nesto_dc "$tag" --profile deploy run --rm migrate
+unset MIGRATE_DATABASE_URL
+nesto_log "restore: drill 4/6 start api and web on nesto_restored"
+# The shell environment wins over --env-file in Compose interpolation: a one-off DATABASE_URL, never on a command line.
+DATABASE_URL="postgresql://nesto_app:$NESTO_APP_PASSWORD@postgres:5432/nesto_restored"
+export DATABASE_URL
+nesto_dc "$tag" up -d --no-deps --wait --wait-timeout 120 api web
+nesto_log "restore: drill 5/6 smoke test on nesto_restored"
+nesto_smoke
+if [[ -n "$order" ]]; then
+  found="$(nesto_dc "$tag" exec -T postgres psql -U postgres -d nesto_restored -v ON_ERROR_STOP=1 -tAc \
+    "SELECT count(*) FROM orders WHERE number = $order")"
+  [[ "$found" == 1 ]] || die "order $order is not in nesto_restored"
+  nesto_log "restore: order $order found in nesto_restored"
+fi
+nesto_log "restore: drill 6/6 back to nesto, smoke test, drop nesto_restored"
+back_on_nesto
+nesto_smoke
+psql_admin 'DROP DATABASE nesto_restored' >/dev/null
+nesto_log "restore: drill passed"

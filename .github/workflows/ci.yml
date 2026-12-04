@@ -68,12 +68,15 @@ jobs:
       # Every CADDY_ENV x CADDY_TLS combination, plus internal (Cloudflare Tunnel, decision 113) on staging and the
       # rehearsal: 8 in all. origin: a throwaway self-signed pair stands in for the Cloudflare Origin CA certificate
       # (only so --validate can load it); staging: a dummy user and the hash of a random password made here and thrown
-      # away, so no hash is ever committed; internal: skip_install_trust, as the home overlay sets it.
+      # away, so no hash is ever committed; internal: skip_install_trust, as the home overlay sets it, and a throwaway
+      # staging root from the real `nesto-env init-ca` at /etc/nesto-ca (pki-internal.caddy loads it in --validate).
       - name: Caddyfile adapts (production|staging|rehearsal x origin|auto, staging|rehearsal x internal)
         run: |
           origin="$(mktemp -d)"
           openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=origin.example.test \
             -keyout "$origin/key.pem" -out "$origin/cert.pem" 2> /dev/null
+          ca="$(mktemp -d)"
+          NESTO_ROOT="$ca" bash deploy/home/nesto-env init-ca > /dev/null
           gate_hash="$(docker run --rm nesto-caddy:ci caddy hash-password --plaintext "$(openssl rand -hex 24)")"
           ranges="$(grep -v '^#' deploy/cloudflare-ips.txt | tr '\n' ' ')"
           combos="production:origin production:auto staging:origin staging:auto staging:internal"
@@ -84,7 +87,7 @@ jobs:
             options=local_certs
             if [ "$tls" = internal ]; then options=skip_install_trust; fi
             echo "caddy adapt: CADDY_ENV=$env CADDY_TLS=$tls"
-            docker run --rm -v "$origin:/etc/caddy/origin:ro" \
+            docker run --rm -v "$origin:/etc/caddy/origin:ro" -v "$ca/env/caddy-ca:/etc/nesto-ca:ro" \
               -e SITE_HOST=shop.example.test -e ADMIN_HOST=admin.example.test \
               -e S3_PUBLIC_BUCKET=nesto-media-public -e S3_PUBLIC_UPSTREAM=http://minio:9000 \
               -e CADDY_GLOBAL_OPTIONS="$options" -e CADDY_ENV="$env" -e CADDY_TLS="$tls" \
@@ -92,7 +95,7 @@ jobs:
               -e STAGING_AUTH_HASH="$gate_hash" \
               nesto-caddy:ci caddy adapt --validate --config /etc/caddy/Caddyfile > /dev/null
           done
-          rm -rf "$origin"
+          rm -rf "$origin" "$ca"
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc

@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# The developer's and owner's staging command inside the WSL distro `nesto` (decision 113). As root (sudo).
+#   nesto-staging status                          current / previous, the :staging digest, paused or not, service health
+#   nesto-staging deploy <sha> [--allow-unmerged] manual deploy of a sha already published to GHCR (pulls nesto-*:<sha>
+#                                                 by tag, WITHOUT the revision-label / digest checks nesto-pull makes)
+#                                                 --allow-unmerged only for the first bring-up from the 9c-2 branch
+#   nesto-staging rollback [<sha>]                previous version (checks it out, then its rollback.sh), or redeploy an
+#                                                 older sha whose images are still on this computer
+#   nesto-staging pause | resume                  stop / restart the 3-minute puller (state/pause)
+#   nesto-staging clear-failed                    let the puller retry digests it recorded as failed
+#   nesto-staging smoke                           the smoke test against the running version
+#   nesto-staging logs [service|pull]             the last 200 lines of a service (all when empty) or of pull.log
+# It shares the pull lock with nesto-pull, so a manual deploy never runs alongside the timer.
+set -euo pipefail
+
+bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=deploy/home/nesto-lib.sh
+. "$bin_dir/nesto-lib.sh"
+
+usage() {
+  sed -n '3,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+}
+
+cmd="${1:-}"
+[[ -n "$cmd" ]] || usage
+shift
+
+case "$cmd" in
+  status)
+    current="$(nesto_state_get current)"
+    echo "current:   ${current:-none}"
+    echo "previous:  $(nesto_state_get previous)"
+    echo "last seen: $(nesto_state_get last-seen)"
+    echo "pointer:   $("$bin_dir/nesto-pull" pointer 2>/dev/null || echo 'unreadable')"
+    if [[ -e "$NESTO_STATE/pause" ]]; then echo "puller:    PAUSED"; else echo "puller:    active"; fi
+    if [[ -s "$NESTO_STATE/failed-digests" ]]; then
+      echo "failed:    $(wc -l <"$NESTO_STATE/failed-digests") digest(s) (nesto-staging clear-failed to retry)"
+    fi
+    if [[ -n "$current" ]]; then nesto_dc "$current" ps; fi
+    ;;
+
+  deploy)
+    sha="${1:-}"
+    allow_unmerged=0
+    if [[ "${2:-}" == --allow-unmerged ]]; then allow_unmerged=1; elif [[ -n "${2:-}" ]]; then usage; fi
+    nesto_is_sha "$sha" || {
+      echo "deploy: give the full 40-character sha" >&2
+      exit 2
+    }
+    nesto_lock
+    current="$(nesto_state_get current)"
+    nesto_fetch || {
+      nesto_log "deploy: git fetch failed"
+      exit 1
+    }
+    if ! git -C "$NESTO_APP" fetch --quiet origin "$sha" 2>/dev/null && ! git -C "$NESTO_APP" cat-file -e "$sha^{commit}"; then
+      nesto_log "deploy: $sha is not in the public repo"
+      exit 1
+    fi
+    if ! nesto_on_main "$sha"; then
+      if ((allow_unmerged)); then
+        nesto_log "deploy: $sha is not on main; deploying anyway (--allow-unmerged)"
+      else
+        nesto_log "deploy: $sha is not on main; refused (--allow-unmerged is only for the first bring-up)"
+        exit 1
+      fi
+    fi
+    for name in "${NESTO_IMAGES[@]}"; do
+      ref="$NESTO_REGISTRY/$NESTO_IMAGE_OWNER/$name:$sha"
+      if ! docker pull --quiet "$ref" >/dev/null || ! nesto_retag "$ref" "$name" "$sha"; then
+        nesto_log "deploy: pulling $name:$sha failed; still running ${current:-none}"
+        exit 1
+      fi
+    done
+    nesto_deploy_sha "$sha"
+    nesto_history_add "$sha"
+    nesto_prune
+    ;;
+
+  rollback)
+    nesto_lock
+    if [[ -n "${1:-}" ]]; then
+      sha="$1"
+      nesto_is_sha "$sha" || {
+        echo "rollback: give the full 40-character sha" >&2
+        exit 2
+      }
+      for name in "${NESTO_IMAGES[@]}"; do
+        docker image inspect "$name:$sha" >/dev/null 2>&1 || {
+          nesto_log "rollback: $name:$sha is not on this computer (nesto-staging deploy $sha pulls it)"
+          exit 1
+        }
+      done
+      nesto_deploy_sha "$sha"
+    else
+      # The previous sha is checked out first, so its own rollback.sh and compose files run.
+      before="$(nesto_state_get current)"
+      target="$(nesto_state_get previous)"
+      if [[ -z "$target" ]]; then
+        nesto_log "rollback: no previous version to roll back to; still running ${before:-none}"
+        exit 1
+      fi
+      if ! nesto_checkout "$target"; then
+        nesto_log "rollback: checkout of $target failed; still running ${before:-none}"
+        exit 1
+      fi
+      if ! nesto_deploy_env deploy/rollback.sh 2>&1 | tee -a "$NESTO_LOG" >&2; then
+        nesto_log "rollback: failed; still running ${before:-none}"
+        if [[ -n "$before" ]] && ! nesto_checkout "$before"; then
+          nesto_log "rollback: checkout of $before failed; app/ is left on $target"
+        fi
+        exit 1
+      fi
+      nesto_log "rollback: now running $(nesto_state_get current) (was ${before:-none})"
+      nesto_smoke
+    fi
+    ;;
+
+  pause)
+    mkdir -p "$NESTO_STATE"
+    touch "$NESTO_STATE/pause"
+    nesto_log "puller paused"
+    ;;
+
+  resume)
+    rm -f "$NESTO_STATE/pause"
+    nesto_log "puller resumed"
+    ;;
+
+  clear-failed)
+    nesto_lock
+    rm -f "$NESTO_STATE/failed-digests"
+    nesto_log "failed digests cleared; the puller retries the pointer"
+    ;;
+
+  smoke)
+    nesto_smoke
+    ;;
+
+  logs)
+    if [[ "${1:-}" == pull ]]; then
+      tail -n 200 "$NESTO_LOG"
+    else
+      current="$(nesto_state_get current)"
+      [[ -n "$current" ]] || {
+        echo "logs: nothing deployed yet" >&2
+        exit 1
+      }
+      # shellcheck disable=SC2086
+      nesto_dc "$current" logs --tail 200 ${1:+"$1"}
+    fi
+    ;;
+
+  *) usage ;;
+esac

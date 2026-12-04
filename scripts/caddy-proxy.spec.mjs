@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -10,7 +11,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // CF_TRUSTED_RANGES (it plays a Cloudflare edge), `direct` is not (a caller that reaches the origin directly).
 // Tunnel mode (decision 113): a third Caddy with CADDY_TLS=internal trusts only `cloudflared`, a stand-in container at
 // a fixed address on the test network (as cloudflared sits at a fixed edge address in the home overlay); it connects
-// to Caddy by its service name with the site host as SNI and checks the certificate against Caddy's own root.
+// to Caddy by its service name with the site host as SNI and checks the certificate against the pre-generated staging
+// root, made here by the real `nesto-env init-ca` (deploy/home/nesto-env) in a temp folder and mounted into that Caddy
+// at /etc/nesto-ca, as the home overlay does.
 //
 // Opt-in: runs only with docker and CADDY_TEST_IMAGE set or CADDY_PROXY_SPEC=1 (plain `npm test` skips it).
 // Image: CADDY_TEST_IMAGE (CI's docker job passes the nesto-caddy it built, with its own /etc/caddy files). Without
@@ -73,6 +76,18 @@ const MB = 1024 * 1024;
 let image;
 let mounts = [];
 const ip = {};
+// The staging root (nesto-env init-ca) and a second, unrelated one; both removed in afterAll.
+let caDir;
+const caRoot = (which) => readFileSync(join(caDir, which, 'env', 'caddy-ca', 'root.crt'), 'utf8');
+
+/** `nesto-env init-ca` with NESTO_ROOT=<caDir>/<which>: the real generator the home server runs. */
+function initCa(which) {
+  const r = spawnSync('bash', [join(root, 'deploy', 'home', 'nesto-env'), 'init-ca'], {
+    encoding: 'utf8',
+    env: { ...process.env, NESTO_ROOT: join(caDir, which).replaceAll('\\', '/') },
+  });
+  if (r.status !== 0) throw new Error(`nesto-env init-ca failed (${r.status}): ${r.stderr}`);
+}
 
 function caddyEnv(hosts, extra) {
   const env = {
@@ -269,7 +284,12 @@ describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
       image,
     ]);
 
-    // Tunnel mode: staging behind Cloudflare Tunnel. Only the cloudflared address is trusted, Caddy's own CA.
+    // Tunnel mode: staging behind Cloudflare Tunnel. Only the cloudflared address is trusted; Caddy's internal CA is
+    // rooted in the pre-generated staging root, mounted read-only like the overlay does (key and certificate).
+    caDir = mkdtempSync(join(tmpdir(), 'nesto9c1-ca-'));
+    initCa('staging');
+    initCa('other');
+    const ca = join(caDir, 'staging', 'env', 'caddy-ca');
     must([
       'run',
       '-d',
@@ -284,6 +304,10 @@ describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
       '--network-alias',
       TUNNEL.admin,
       ...mounts,
+      '-v',
+      `${join(ca, 'root.crt')}:/etc/nesto-ca/root.crt:ro`,
+      '-v',
+      `${join(ca, 'root.key')}:/etc/nesto-ca/root.key:ro`,
       ...caddyEnv(TUNNEL, {
         CADDY_ENV: 'staging',
         CADDY_TLS: 'internal',
@@ -309,6 +333,7 @@ describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
 
   afterAll(() => {
     cleanup();
+    if (caDir) rmSync(caDir, { recursive: true, force: true });
     if (!process.env.CADDY_TEST_KEEP_IMAGES) for (const name of builtImages.reverse()) docker(['rmi', name]);
   }, 120_000);
 
@@ -418,8 +443,8 @@ describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
     expect(echoed(signedIn).headers.authorization).toBeUndefined();
   }, 60_000);
 
-  /** Caddy's internal root certificate, as cloudflared reads it from the caddy_data volume (caPool). */
-  const tunnelRoot = () => must(['exec', names.tunnel, 'cat', '/data/caddy/pki/authorities/local/root.crt']);
+  /** The pre-generated staging root, the only CA file cloudflared gets (caPool /etc/nesto-ca/root.crt). */
+  const tunnelRoot = () => caRoot('staging');
   /** A request the way cloudflared makes it: to the caddy service, the host as SNI and Host, verified. */
   const viaTunnel = (url, options = {}) =>
     request('cloudflared', {
@@ -488,11 +513,17 @@ describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
       const res = viaTunnel(`https://${host}/api/health`);
       expect(res.error, host).toBeUndefined();
       expect(res.status, host).toBe(200);
-      // Verified against Caddy's own root, for the name cloudflared sends (originServerName), not the service name.
+      // Verified against the pre-generated staging root, for the name cloudflared sends (originServerName), not the
+      // service name. The leaf comes from Caddy's own intermediate under that root.
       expect(res.cert.authorized, host).toBe(true);
       expect(res.cert.san).toBe(`DNS:${host}`);
       expect(res.cert.issuer).toMatch(/Caddy Local Authority/);
     }
+    // Another root (a fresh init-ca) does not vouch for it: Caddy really chains to the mounted root.
+    expect(
+      request('cloudflared', { url: `https://${TUNNEL.site}/api/health`, connect: CADDY_SERVICE, ca: caRoot('other') })
+        .error,
+    ).toBeTruthy();
     // No certificate for a name Caddy does not serve, and the root does not vouch for the service name itself.
     expect(viaTunnel('https://other.example.test/api/health').error).toBeTruthy();
     expect(request('cloudflared', { url: `https://${CADDY_SERVICE}/api/health`, ca: tunnelRoot() }).error).toBeTruthy();
@@ -630,7 +661,8 @@ describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
 
   it('empty CADDY_ENV fails to start', () => {
     expect(start({ CADDY_ENV: '' })).toContain('env-.caddy');
-    expect(start({ CADDY_ENV: 'production', CADDY_TLS: '' })).toContain('tls-.caddy');
+    // The global options are read first, so an empty CADDY_TLS stops at pki-.caddy before tls-.caddy.
+    expect(start({ CADDY_ENV: 'production', CADDY_TLS: '' })).toContain('File to import not found: pki-.caddy');
   }, 150_000);
 
   it('staging without the gate credentials fails to start', () => {
