@@ -140,8 +140,8 @@ describe('ReturnPage (/returns, SRV-02)', () => {
   });
 
   it('lists the lines (model name in ltr isolation), the deadline from returnUntil and the closed reason list', async () => {
-    await openOrder(deliveredOrder({ returnUntil: '2026-12-01T10:00:00.000Z' }));
-    expect(text()).toContain('אפשר לבקש החזרה או החלפה עד 1.12.2026');
+    await openOrder(deliveredOrder({ returnUntil: '2099-12-01T10:00:00.000Z' }));
+    expect(text()).toContain('אפשר לבקש החזרה או החלפה עד 1.12.2099');
     const names = [...el().querySelectorAll('.line bdi[dir="ltr"]')].map((b) => b.textContent);
     expect(names).toEqual(['ALBA', 'LUNA']);
     const reasons = [...el().querySelectorAll('#rt-reason option')].map((o) => o.textContent?.trim());
