@@ -41,6 +41,21 @@ nesto_is_digest() { [[ "${1:-}" =~ ^sha256:[0-9a-f]{64}$ ]]; }
 nesto_state_get() { cat "$NESTO_STATE/$1" 2>/dev/null || true; }
 nesto_state_put() { printf '%s\n' "$2" >"$NESTO_STATE/.$1.tmp" && mv -f "$NESTO_STATE/.$1.tmp" "$NESTO_STATE/$1"; }
 
+# nesto_log_once <key> <message>: logs the message only when the last notice logged this way had another key
+# (state/last-notice), so a condition the timer meets every 3 minutes is logged once until something changes.
+nesto_log_once() {
+  if [[ "$(nesto_state_get last-notice)" != "$1" ]]; then
+    nesto_log "$2"
+    nesto_state_put last-notice "$1"
+  fi
+}
+
+# Shas whose deploy or smoke test failed (state/failed-shas): nesto-staging rollback refuses them without --force.
+nesto_mark_failed() {
+  if ! grep -qxF "$1" "$NESTO_STATE/failed-shas" 2>/dev/null; then printf '%s\n' "$1" >>"$NESTO_STATE/failed-shas"; fi
+}
+nesto_is_failed() { grep -qxF "$1" "$NESTO_STATE/failed-shas" 2>/dev/null; }
+
 # The pull lock (state/.pull.lock), shared by the timer and the manual commands: a second run waits for the first
 # (up to NESTO_LOCK_WAIT seconds, default 30 minutes), then gives up. The kernel drops it when the process ends.
 # Every deploy.sh / rollback.sh on this computer runs under this lock, so once it is held a leftover deploy lock
@@ -197,13 +212,18 @@ sys.stdout.write(str(d))
 ' "$@"
 }
 
-# Checkout, deploy.sh, smoke test; a failed smoke test checks the previous sha out again and runs its rollback.sh (with
-# its own compose files). Returns 0 deployed, 1 deploy failed (the old version still serves), 2 smoke failed (rolled
-# back, or nothing to roll back to). Callers run it as `nesto_deploy_sha ... || rc=$?`, which turns errexit off in
-# here: every step checks its own result.
+# nesto_deploy_sha <sha> [no-smoke]: checkout, deploy.sh, smoke test; a failed smoke test checks the previous sha out
+# again and runs its rollback.sh (with its own compose files). Returns 0 deployed, 1 deploy failed (the old version
+# still serves), 2 smoke failed (rolled back, or nothing to roll back to). A failed sha is recorded in
+# state/failed-shas. `no-smoke` is the first deploy on an empty database only (nesto-staging deploy --first): the smoke
+# test needs a product, which `nesto-staging seed` adds afterwards. Callers run it as `nesto_deploy_sha ... || rc=$?`,
+# which turns errexit off in here: every step checks its own result.
 nesto_deploy_sha() {
-  local sha="$1" before
+  local sha="$1" smoke="${2:-smoke}" before previous
   before="$(nesto_state_get current)"
+  # rollback.sh sets previous to the version it leaves (the failed one); the earlier previous is written back after a
+  # smoke-failure rollback, so a later `nesto-staging rollback` never goes to the failed sha.
+  previous="$(nesto_state_get previous)"
   if ! nesto_checkout "$sha"; then
     nesto_log "deploy: checkout of $sha failed; still running ${before:-none}"
     return 1
@@ -214,12 +234,18 @@ nesto_deploy_sha() {
     if [[ -n "$before" ]] && ! nesto_checkout "$before"; then
       nesto_log "deploy: checkout of $before failed; app/ is left on $sha"
     fi
+    nesto_mark_failed "$sha"
     return 1
+  fi
+  if [[ "$smoke" == no-smoke ]]; then
+    nesto_log "deploy: $sha is up (first deploy, smoke test skipped: run nesto-staging seed, then nesto-staging smoke)"
+    return 0
   fi
   if nesto_smoke; then
     nesto_log "deploy: $sha is live"
     return 0
   fi
+  nesto_mark_failed "$sha"
   if [[ -z "$before" ]]; then
     nesto_log "deploy: smoke failed for $sha and there is no previous version to go back to"
     return 2
@@ -230,7 +256,8 @@ nesto_deploy_sha() {
     return 2
   fi
   if nesto_deploy_env deploy/rollback.sh 2>&1 | tee -a "$NESTO_LOG" >&2; then
-    nesto_log "deploy: back on $before"
+    if [[ -n "$previous" ]]; then nesto_state_put previous "$previous"; else rm -f "$NESTO_STATE/previous"; fi
+    nesto_log "deploy: back on $before (previous ${previous:-none}; $sha is not kept as a rollback target)"
   else
     nesto_log "deploy: rollback to $before FAILED; check the services by hand"
   fi
@@ -243,7 +270,8 @@ nesto_prune() {
   local keep=() tag name
   keep+=("$(nesto_state_get current)" "$(nesto_state_get previous)")
   if [[ -f "$NESTO_STATE/history" ]]; then
-    while IFS= read -r tag; do keep+=("$tag"); done < <(tail -n "$NESTO_KEEP_RECENT" "$NESTO_STATE/history")
+    # A sha recorded as failed is not kept for history's sake (it is still kept while it is current or previous).
+    while IFS= read -r tag; do nesto_is_failed "$tag" || keep+=("$tag"); done < <(tail -n "$NESTO_KEEP_RECENT" "$NESTO_STATE/history")
   fi
   for name in "${NESTO_IMAGES[@]}"; do
     while IFS= read -r tag; do

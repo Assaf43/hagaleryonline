@@ -139,16 +139,17 @@ function scalar(text) {
   return quoted ? quoted[2] : value;
 }
 
-/** The subnet of `networks: edge: ... subnet:` (the first `subnet:` line under it), or null. */
-function edgeSubnet(lines) {
-  const edge = at(lines, ['networks', 'edge']);
-  if (!edge) return null;
-  for (let i = edge.from; i < edge.to; i++) {
+/** The subnet of `networks: <name>: ... subnet:` (the first `subnet:` line under it), or null. */
+function networkSubnet(lines, name) {
+  const network = at(lines, ['networks', name]);
+  if (!network) return null;
+  for (let i = network.from; i < network.to; i++) {
     const subnet = /^\s+(?:-\s+)?subnet:\s*['"]?([0-9A-Fa-f.:/]+)['"]?\s*$/.exec(lines[i]);
     if (subnet) return subnet[1];
   }
   return null;
 }
+const edgeSubnet = (lines) => networkSubnet(lines, 'edge');
 
 /**
  * One file's `services.caddy.ports`: null when the file does not set it, { error } when it cannot be read, else
@@ -188,16 +189,44 @@ function caddyPorts(lines) {
 }
 
 /**
- * `services.cloudflared.networks.edge.ipv4_address` of one file: undefined when the file does not touch cloudflared's
- * networks, null when it does but gives no readable fixed address, else the address.
+ * The network names of `services.<service>.networks` in one file (list, flow list or map form): null when the file
+ * does not set them, ['?'] when they cannot be read. Compose merges a service's networks over the files (a union).
+ */
+function serviceNetworks(lines, service) {
+  const networks = at(lines, ['services', service, 'networks']);
+  if (!networks) return null;
+  if (networks.rest) {
+    const flow = /^\[(.*)\]$/.exec(networks.rest);
+    if (!flow || /[[\]{}&*]/.test(flow[1])) return ['?'];
+    return flow[1]
+      .split(',')
+      .map((name) => scalar(name) ?? '?')
+      .filter((name) => name !== '');
+  }
+  const items = lines.slice(networks.from, networks.to).filter((line) => line.trim());
+  if (!items.length) return ['?'];
+  const childIndent = indentOf(items[0]);
+  return items
+    .filter((line) => indentOf(line) === childIndent)
+    .map((line) => {
+      const listed = /^\s*-\s+(\S+)$/.exec(line);
+      if (listed) return scalar(listed[1]) ?? '?';
+      const keyed = /^\s*(['"]?)([A-Za-z0-9_.-]+)\1\s*:/.exec(line);
+      return keyed ? keyed[2] : '?';
+    });
+}
+
+/**
+ * `services.cloudflared.networks.tunnel.ipv4_address` of one file: undefined when the file does not touch cloudflared's
+ * networks, null when it does but gives no readable fixed address on `tunnel`, else the address.
  */
 function cloudflaredAddress(lines) {
   const networks = at(lines, ['services', 'cloudflared', 'networks']);
   if (!networks) return undefined;
   if (networks.rest) return null;
-  const edge = entry(lines, networks.from, networks.to, 'edge');
-  if (!edge || edge.rest) return null;
-  const address = entry(lines, edge.from, edge.to, 'ipv4_address');
+  const tunnel = entry(lines, networks.from, networks.to, 'tunnel');
+  if (!tunnel || tunnel.rest) return null;
+  const address = entry(lines, tunnel.from, tunnel.to, 'ipv4_address');
   return address ? scalar(address.rest) : null;
 }
 
@@ -208,18 +237,27 @@ function readCompose(texts) {
   let ports = 0;
   let portsUnreadable = false;
   let cloudflared;
+  let tunnelSubnet = null;
+  const cloudflaredNetworks = new Set();
+  const caddyNetworks = new Set();
   for (const lines of files) {
     const own = caddyPorts(lines);
     if (own?.error) portsUnreadable = true;
     else if (own) ports = own.mode === 'replace' ? own.count : ports + own.count;
     const address = cloudflaredAddress(lines);
     if (address !== undefined) cloudflared = address;
+    tunnelSubnet = networkSubnet(lines, 'tunnel') ?? tunnelSubnet;
+    for (const name of serviceNetworks(lines, 'cloudflared') ?? []) cloudflaredNetworks.add(name);
+    for (const name of serviceNetworks(lines, 'caddy') ?? []) caddyNetworks.add(name);
   }
   return {
     subnet: subnets[0],
     subnetsAgree: subnets.every((subnet) => subnet === null || subnet === subnets[0]),
     caddyPorts: portsUnreadable ? null : ports,
     cloudflared: cloudflared ?? null,
+    tunnelSubnet,
+    cloudflaredNetworks: [...cloudflaredNetworks],
+    caddyNetworks: [...caddyNetworks],
   };
 }
 
@@ -239,6 +277,14 @@ function inSubnet(address, cidr) {
   if (ip === null || net === null || !(bits >= 0 && bits <= 32)) return false;
   const size = 2 ** (32 - bits);
   return Math.floor(ip / size) === Math.floor(net / size);
+}
+
+/** True when two IPv4 CIDRs share any address. */
+function overlaps(a, b) {
+  const [baseA, bitsA] = (a ?? '').split('/');
+  const [baseB, bitsB] = (b ?? '').split('/');
+  if (ipv4(baseA) === null || ipv4(baseB) === null) return false;
+  return Number(bitsA) <= Number(bitsB) ? inSubnet(baseB, a) : inSubnet(baseA, b);
 }
 
 /** The lower-case host name of an URL, or null. */
@@ -308,15 +354,25 @@ function check({ env, quotes }, compose, cloudflare, processEdgeMode) {
       // Behind the tunnel Caddy's only client is the cloudflared container: Caddy trusts its CF-Connecting-IP from
       // that one fixed address, serves its own internal certificate (cloudflared verifies it) and publishes nothing.
       const ranges = get('CF_TRUSTED_RANGES').split(/\s+/).filter(Boolean);
+      // cloudflared sits alone with Caddy on the `tunnel` network (never on `edge`, where it could reach the API, the
+      // storefront and MinIO directly); Caddy joins it too. TRUST_PROXY stays the edge subnet: the API sees Caddy there.
+      const tunnelNet = compose.tunnelSubnet;
+      if (!tunnelNet || !isCidr(tunnelNet) || ipv4(tunnelNet.split('/')[0]) === null)
+        problems.push('networks.tunnel: needs an IPv4 subnet (in the overlay)');
+      else if (overlaps(tunnelNet, subnet)) problems.push('networks.tunnel: its subnet overlaps the edge subnet');
       if (!compose.cloudflared || ipv4(compose.cloudflared) === null)
-        problems.push('services.cloudflared: needs a fixed ipv4_address on the edge network (in the overlay)');
-      else if (!inSubnet(compose.cloudflared, subnet))
-        problems.push('services.cloudflared: ipv4_address must be inside the edge subnet');
+        problems.push('services.cloudflared: needs a fixed ipv4_address on the tunnel network (in the overlay)');
+      else if (tunnelNet && !inSubnet(compose.cloudflared, tunnelNet))
+        problems.push('services.cloudflared: ipv4_address must be inside the tunnel subnet');
+      if (compose.cloudflaredNetworks.some((name) => name !== 'tunnel'))
+        problems.push('services.cloudflared: must be on the tunnel network only');
+      if (!compose.caddyNetworks.includes('tunnel'))
+        problems.push('services.caddy: must join the tunnel network (cloudflared reaches it there)');
       if (!ranges.length) problems.push('CF_TRUSTED_RANGES: missing');
       else if (ranges.some((range) => !isCidr(range))) problems.push('CF_TRUSTED_RANGES: every entry must be a CIDR');
       else if (ranges.length !== 1 || !compose.cloudflared || ranges[0] !== `${compose.cloudflared}/32`)
         problems.push(
-          'CF_TRUSTED_RANGES: must be exactly the cloudflared address as one /32 when EDGE_MODE=tunnel (services.cloudflared.networks.edge.ipv4_address)',
+          'CF_TRUSTED_RANGES: must be exactly the cloudflared address as one /32 when EDGE_MODE=tunnel (services.cloudflared.networks.tunnel.ipv4_address)',
         );
       if (get('CADDY_TLS') !== 'internal') problems.push('CADDY_TLS: must be internal when EDGE_MODE=tunnel');
       if (!get('CLOUDFLARED_TOKEN')) problems.push('CLOUDFLARED_TOKEN: required when EDGE_MODE=tunnel');

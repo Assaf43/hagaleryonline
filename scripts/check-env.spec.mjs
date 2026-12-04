@@ -364,22 +364,30 @@ describe('deploy/check-env.mjs', () => {
 });
 
 // EDGE_MODE=tunnel (decision 113): staging on the home computer behind Cloudflare Tunnel. Caddy sees every request
-// from the cloudflared container, so it trusts exactly that container's fixed edge address, serves its own internal
+// from the cloudflared container, which sits alone with Caddy on a dedicated `tunnel` network (never on `edge`), so
+// Caddy trusts exactly that container's fixed tunnel address, serves its own internal
 // certificate (cloudflared verifies it) and publishes no port. The overlay (deploy/home/docker-compose.home.yml in
 // Task 8) is stood in for by fixture files here.
 describe('deploy/check-env.mjs with EDGE_MODE=tunnel', () => {
-  const CLOUDFLARED = '172.31.240.250';
+  const CLOUDFLARED = '172.31.241.250';
   const TOKEN = 'test-tunnel-token-not-real';
   const OVERLAY = [
+    'networks:',
+    '  tunnel:',
+    '    ipam:',
+    '      config:',
+    '        - subnet: 172.31.241.0/24',
+    '          ip_range: 172.31.241.0/25',
     'services:',
     '  caddy:',
     '    ports: !reset []',
+    '    networks: [tunnel]',
     '  cloudflared:',
     '    image: cloudflare/cloudflared:test',
     '    environment:',
     '      TUNNEL_TOKEN: ${CLOUDFLARED_TOKEN:?CLOUDFLARED_TOKEN is required}',
     '    networks:',
-    '      edge:',
+    '      tunnel:',
     `        ipv4_address: ${CLOUDFLARED} # fixed: CF_TRUSTED_RANGES`,
     '',
   ].join('\n');
@@ -429,9 +437,10 @@ describe('deploy/check-env.mjs with EDGE_MODE=tunnel', () => {
 
   it('check-env tunnel: wrong range', () => {
     for (const ranges of [
-      '172.31.240.251/32',
+      '172.31.241.251/32',
       `${CLOUDFLARED}/24`,
-      '172.31.240.0/24',
+      '172.31.241.0/24',
+      '172.31.240.250/32',
       `${CLOUDFLARED}/32 10.0.0.1/32`,
       CF_RANGES.join(' '),
       `${CLOUDFLARED}`,
@@ -439,33 +448,63 @@ describe('deploy/check-env.mjs with EDGE_MODE=tunnel', () => {
       const r = checkOverlays({ ...tunnel(), CF_TRUSTED_RANGES: ranges });
       expect(r.code, ranges).toBe(1);
       expect(r.stderr, ranges).toMatch(/CF_TRUSTED_RANGES: (must be exactly|every entry must be a CIDR)/);
-      expect(r.out).not.toContain('172.31.240');
+      expect(r.out).not.toContain('172.31.24');
     }
     expect(checkOverlays({ ...tunnel(), CF_TRUSTED_RANGES: '' }).stderr).toContain('CF_TRUSTED_RANGES: missing');
   });
 
-  it('check-env tunnel: the cloudflared address must come from the compose files, inside the edge subnet', () => {
+  it('check-env tunnel: the cloudflared address must come from the compose files, inside the tunnel subnet', () => {
     // No overlay: no cloudflared service at all (and the production ports are still published).
     const none = checkOverlays(tunnel(), []);
     expect(none.code).toBe(1);
-    expect(none.stderr).toContain('services.cloudflared: needs a fixed ipv4_address on the edge network');
+    expect(none.stderr).toContain('services.cloudflared: needs a fixed ipv4_address on the tunnel network');
+    expect(none.stderr).toContain('networks.tunnel: needs an IPv4 subnet');
     // The short network list gives no fixed address.
     const short = checkOverlays(tunnel(), [
-      'services:\n  caddy:\n    ports: !reset []\n  cloudflared:\n    image: x\n    networks: [edge]\n',
+      OVERLAY.replace(/ {4}networks:\n {6}tunnel:\n {8}ipv4_address: [^\n]*\n/, '    networks: [tunnel]\n'),
     ]);
-    expect(short.stderr).toContain('services.cloudflared: needs a fixed ipv4_address on the edge network');
+    expect(short.stderr).toContain('services.cloudflared: needs a fixed ipv4_address on the tunnel network');
     const outside = checkOverlays({ ...tunnel(), CF_TRUSTED_RANGES: '10.9.9.250/32' }, [
       OVERLAY.replace(`ipv4_address: ${CLOUDFLARED}`, 'ipv4_address: 10.9.9.250'),
     ]);
     expect(outside.code).toBe(1);
-    expect(outside.stderr).toContain('services.cloudflared: ipv4_address must be inside the edge subnet');
+    expect(outside.stderr).toContain('services.cloudflared: ipv4_address must be inside the tunnel subnet');
     // A later file moves the address: the last one counts.
-    const moved = OVERLAY.replace(`ipv4_address: ${CLOUDFLARED}`, 'ipv4_address: 172.31.240.249');
+    const moved = OVERLAY.replace(`ipv4_address: ${CLOUDFLARED}`, 'ipv4_address: 172.31.241.249');
     expect(checkOverlays(tunnel(), [OVERLAY, moved]).stderr).toContain('CF_TRUSTED_RANGES: must be exactly');
-    expect(checkOverlays({ ...tunnel(), CF_TRUSTED_RANGES: '172.31.240.249/32' }, [OVERLAY, moved]).code).toBe(0);
+    expect(checkOverlays({ ...tunnel(), CF_TRUSTED_RANGES: '172.31.241.249/32' }, [OVERLAY, moved]).code).toBe(0);
     // An overlay that moves the edge subnet is refused (TRUST_PROXY is checked against the first file).
-    const subnet = `${OVERLAY}networks:\n  edge:\n    ipam:\n      config:\n        - subnet: 10.1.2.0/24\n`;
+    const subnet = OVERLAY.replace(
+      'networks:\n  tunnel:',
+      'networks:\n  edge:\n    ipam:\n      config:\n        - subnet: 10.1.2.0/24\n  tunnel:',
+    );
     expect(checkOverlays(tunnel(), [subnet]).stderr).toContain('networks.edge: the compose files disagree');
+  });
+
+  it('check-env tunnel: cloudflared on the tunnel network only, Caddy on it too, no overlap with edge', () => {
+    // cloudflared also on edge (where it could reach api, web and MinIO directly): refused, in either form.
+    const both = OVERLAY.replace(
+      '      tunnel:\n        ipv4_address',
+      '      edge: {}\n      tunnel:\n        ipv4_address',
+    );
+    expect(checkOverlays(tunnel(), [both]).stderr).toContain(
+      'services.cloudflared: must be on the tunnel network only',
+    );
+    const later = 'services:\n  cloudflared:\n    networks:\n      - edge\n';
+    expect(checkOverlays(tunnel(), [OVERLAY, later]).stderr).toContain(
+      'services.cloudflared: must be on the tunnel network only',
+    );
+    // Caddy must join the tunnel network.
+    const noCaddy = OVERLAY.replace('    networks: [tunnel]\n', '');
+    expect(checkOverlays(tunnel(), [noCaddy]).stderr).toContain('services.caddy: must join the tunnel network');
+    const caddyMap = OVERLAY.replace('    networks: [tunnel]\n', '    networks:\n      tunnel: {}\n');
+    expect(checkOverlays(tunnel(), [caddyMap]).code).toBe(0);
+    // A tunnel subnet that overlaps edge is refused.
+    const overlap = OVERLAY.replaceAll('172.31.241', '172.31.240');
+    const r = checkOverlays({ ...tunnel(), CF_TRUSTED_RANGES: '172.31.240.250/32' }, [overlap]);
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('networks.tunnel: its subnet overlaps the edge subnet');
+    expect(r.stderr).not.toContain('172.31');
   });
 
   it('check-env tunnel: missing token', () => {

@@ -39,10 +39,15 @@ function initFull() {
     ['CLOUDFLARED_TOKEN', SECRETS.tunnel],
     ['BACKUP_AGE_RECIPIENT', AGE],
   ]) {
-    const set = box.run('nesto-env', ['set', name], {}, `${value}\n`);
+    const set = box.run('nesto-env', ['set', name, '--stdin'], {}, `${value}\n`);
     expect(set.code, set.out).toBe(0);
   }
-  const auth = box.run('nesto-env', ['set-staging-auth'], {}, `stg-user\n${SECRETS.password}\n${SECRETS.password}\n`);
+  const auth = box.run(
+    'nesto-env',
+    ['set-staging-auth', '--stdin'],
+    {},
+    `stg-user\n${SECRETS.password}\n${SECRETS.password}\n`,
+  );
   expect(auth.code, auth.out).toBe(0);
   return init;
 }
@@ -64,15 +69,19 @@ async function merged(env) {
   ]);
   const [base, overlay] = [PROD, OVERLAY].map((f) => yaml.load(readFileSync(f, 'utf8'), { schema }));
   const config = structuredClone(base);
+  // Service networks as a map (Compose's normal form), merged over the files like Compose does.
+  const nets = (value) => (Array.isArray(value) ? Object.fromEntries(value.map((n) => [n, null])) : (value ?? {}));
+  for (const svc of Object.values(config.services)) if (svc.networks) svc.networks = nets(svc.networks);
   for (const [name, svc] of Object.entries(overlay.services)) {
     const into = (config.services[name] ??= {});
     for (const [key, value] of Object.entries(svc)) {
       if (value && value.reset) delete into[key];
       else if (key === 'environment') into.environment = { ...into.environment, ...value };
+      else if (key === 'networks') into.networks = { ...nets(into.networks), ...nets(value) };
       else into[key] = value;
     }
   }
-  config.networks.edge = overlay.networks.edge;
+  config.networks = { ...config.networks, ...overlay.networks };
   return { config, raw: null };
 }
 
@@ -90,8 +99,8 @@ describe.skipIf(!hasBash)('home staging kit', { timeout: 300_000 }, () => {
     expect(config.services.caddy.environment.S3_PUBLIC_UPSTREAM).toBe('http://minio:9000');
     for (const svc of ['api', 'backup']) expect(config.services[svc].environment.S3_ENDPOINT).toBe('http://minio:9000');
     expect(config.services.backup.environment.BACKUP_S3_ENDPOINT).toBe('http://minio:9000');
-    // The edge subnet is unchanged; dynamic addresses stay below .128, so .250 is cloudflared's alone.
-    expect(config.networks.edge.ipam.config).toEqual([{ subnet: '172.31.240.0/24', ip_range: '172.31.240.0/25' }]);
+    // The edge subnet is unchanged (the overlay leaves edge alone).
+    expect(config.networks.edge.ipam.config).toEqual([{ subnet: '172.31.240.0/24' }]);
     // The env check accepts the overlay and the generated env file in tunnel mode.
     const check = spawnSync(
       'node',
@@ -107,8 +116,18 @@ describe.skipIf(!hasBash)('home staging kit', { timeout: 300_000 }, () => {
     const cf = config.services.cloudflared;
     expect(cf.image).toMatch(/^cloudflare\/cloudflared:\d{4}\.\d+\.\d+@sha256:[0-9a-f]{64}$/);
     expect(cf.command).toEqual(['tunnel', '--no-autoupdate', 'run']);
-    expect(cf.networks.edge.ipv4_address).toBe('172.31.240.250');
-    expect(Object.keys(cf.networks)).toEqual(['edge']);
+    // Its own network with Caddy only: never on edge (api, web, MinIO), not on internal.
+    expect(cf.networks.tunnel.ipv4_address).toBe('172.31.241.250');
+    expect(Object.keys(cf.networks)).toEqual(['tunnel']);
+    expect(Object.keys(config.services.caddy.networks).sort()).toEqual(['edge', 'tunnel']);
+    const onTunnel = Object.entries(config.services)
+      .filter(([, svc]) => svc.networks && Object.keys(svc.networks).includes('tunnel'))
+      .map(([name]) => name)
+      .sort();
+    expect(onTunnel).toEqual(['caddy', 'cloudflared']);
+    const tunnelNet = config.networks.tunnel.ipam.config[0];
+    expect(tunnelNet).toMatchObject({ subnet: '172.31.241.0/24', ip_range: '172.31.241.0/25' });
+    expect(config.networks.edge.ipam.config[0].subnet).toBe('172.31.240.0/24');
     expect(cf.cap_drop).toEqual(['ALL']);
     expect(cf.cap_add).toBeUndefined();
     expect(cf.read_only).toBe(true);
@@ -162,7 +181,7 @@ describe.skipIf(!hasBash)('home staging kit', { timeout: 300_000 }, () => {
       'SITE_HOST=staging.hagaleryonline.co.il',
       'ADMIN_HOST=admin-staging.hagaleryonline.co.il',
       'TRUST_PROXY=172.31.240.0/24',
-      'CF_TRUSTED_RANGES=172.31.240.250/32',
+      'CF_TRUSTED_RANGES=172.31.241.250/32',
       'BACKUP_EXPECTED=true',
       'S3_PUBLIC_BUCKET=nesto-stg-media-public',
       'BACKUP_S3_BUCKET=nesto-stg-backups',
@@ -214,7 +233,7 @@ describe.skipIf(!hasBash)('home staging kit', { timeout: 300_000 }, () => {
     expect(source).toMatch(/IFS= read -rs /);
     expect(source).not.toMatch(/set -x/);
     const value = 'sentinel-alert-target@example.test';
-    const r = box.run('nesto-env', ['set', 'ALERT_EMAIL'], {}, `${value}\n`);
+    const r = box.run('nesto-env', ['set', 'ALERT_EMAIL', '--stdin'], {}, `${value}\n`);
     expect(r.code, r.out).toBe(0);
     expect(r.out).not.toContain(value);
     expect(
@@ -224,9 +243,21 @@ describe.skipIf(!hasBash)('home staging kit', { timeout: 300_000 }, () => {
     ).toEqual([`ALERT_EMAIL='${value}'`]);
     // A bad value changes nothing.
     const before = envText();
-    expect(box.run('nesto-env', ['set', 'ALERT_EMAIL'], {}, "it's\n").code).toBe(1);
-    expect(box.run('nesto-env', ['set', 'BACKUP_AGE_RECIPIENT'], {}, 'not-a-key\n').code).toBe(1);
+    expect(box.run('nesto-env', ['set', 'ALERT_EMAIL', '--stdin'], {}, "it's\n").code).toBe(1);
+    expect(box.run('nesto-env', ['set', 'BACKUP_AGE_RECIPIENT', '--stdin'], {}, 'not-a-key\n').code).toBe(1);
     expect(box.run('nesto-env', ['set', 'lower'], {}, 'x\n').code).toBe(1);
+    expect(envText()).toBe(before);
+    // Without a terminal (ssh without -t: the local side would echo the typing) and without --stdin: refused.
+    const noTty = box.run('nesto-env', ['set', 'ALERT_EMAIL'], {}, 'sentinel-other@example.test\n');
+    expect(noTty.code).toBe(1);
+    expect(noTty.out).toContain('no terminal: run it with ssh -t');
+    const authNoTty = box.run(
+      'nesto-env',
+      ['set-staging-auth'],
+      {},
+      `stg-user\n${SECRETS.password}\n${SECRETS.password}\n`,
+    );
+    expect(authNoTty.code).toBe(1);
     expect(envText()).toBe(before);
   });
 
@@ -263,7 +294,17 @@ describe.skipIf(!hasBash)('home staging kit', { timeout: 300_000 }, () => {
     expect(run).toContain('--network none');
     // Git Bash keeps 0644 whatever chmod says, so only the mode rule may fail here.
     if (process.platform !== 'win32') expect(r.code, r.out).toBe(0);
-    else expect(r.out.replace(/- .*(staging\.env|root\.key): mode \d+, must be 600\n/g, '')).not.toMatch(/^- /m);
+    else
+      expect(r.out.replace(/- .*(staging\.env|root\.key|root\.crt): mode \d+, must be (600|644)\n/g, '')).not.toMatch(
+        /^- /m,
+      );
+    // No image yet (before the first deploy): check-env.mjs is skipped and said so, not a problem.
+    box.clearState('current');
+    writeFileSync(box.files.dockerLog, '');
+    const early = box.run('nesto-env', ['check']);
+    expect(early.out).toContain('check-env.mjs skipped: no nesto-app image yet');
+    expect(box.lines(box.files.dockerLog).some((l) => / run --rm -i /.test(l))).toBe(false);
+    if (process.platform !== 'win32') expect(early.code, early.out).toBe(0);
     // A missing staging root is named.
     rmSync(`${box.nestoRoot}/env/caddy-ca`, { recursive: true, force: true });
     const noCa = box.run('nesto-env', ['check']);
@@ -356,6 +397,14 @@ echo "apt-get $*" >> "$FAKE_SYS/calls"
 if [[ "$1" == install ]]; then for p in "$@"; do [[ "$p" == -* || "$p" == install ]] || echo "$p" >> "$FAKE_SYS/installed"; done; fi
 `,
       gpg: '#!/usr/bin/env bash\necho "fpr:::::::::9DC858229FC7DD38854AE2D88D81803C0EBFCD88:"\n',
+      // `ip -4 -o route show`: WSL's NAT route, the default route and a Docker bridge on the edge subnet (not clashes),
+      // plus whatever $FAKE_SYS/routes holds.
+      ip: `#!/usr/bin/env bash
+echo "default via 192.0.2.1 dev eth0 proto kernel"
+echo "192.0.2.0/24 dev eth0 proto kernel scope link src 192.0.2.10"
+echo "172.31.240.0/24 dev br-0123456789ab proto kernel scope link src 172.31.240.1"
+cat "$FAKE_SYS/routes" 2>/dev/null || true
+`,
       systemctl: `#!/usr/bin/env bash
 echo "systemctl $*" >> "$FAKE_SYS/calls"
 case "$1" in
@@ -403,6 +452,22 @@ esac
       expect(second.out).not.toMatch(/^SET /m);
     });
 
+    it('refuses a route that overlaps the edge or tunnel subnet', () => {
+      const sys = `${box.dir}/sys`;
+      mkdirSync(`${sys}/etc`, { recursive: true });
+      mkdirSync(`${sys}/run/systemd/system`, { recursive: true });
+      writeFileSync(`${sys}/etc/os-release`, 'VERSION_ID="24.04"\n');
+      for (const [name, text] of Object.entries(SYS_FAKES)) writeFileSync(`${box.bin}/${name}`, text);
+      spawnSync('bash', ['-c', `chmod +x '${box.bin}'/*`]);
+      writeFileSync(`${box.dir}/routes`, '172.31.0.0/16 dev tun0 scope link\n');
+      const r = box.run('setup-wsl.sh', [], { SETUP_ROOT: sys, FAKE_SYS: box.dir, MSYS: 'winsymlinks:sys' });
+      expect(r.code).toBe(1);
+      expect(r.out).toContain('the route 172.31.0.0/16 (dev tun0) overlaps 172.31.240.0/24');
+      expect(r.out).toContain('overlaps 172.31.241.0/24');
+      expect(r.out).not.toContain('br-0123456789ab');
+      expect(existsSync(`${box.dir}/calls`)).toBe(false);
+    });
+
     it('refuses a Docker key with another fingerprint', () => {
       const sys = `${box.dir}/sys`;
       mkdirSync(`${sys}/etc`, { recursive: true });
@@ -444,7 +509,11 @@ esac
     expect(ps1).toContain("'localhostForwarding=false'");
     expect(ps1).toContain("'--resize', '40GB'");
     // The distro is stopped only when the disk needs it, and the keepalive is started again at the end.
-    expect(ps1).toMatch(/if \(-not \$capped -or -not \$isSparse\) \{\s+Invoke-Wsl @\('--terminate'/);
+    // Only a missing cap stops the distro; a refused sparse flag alone never does.
+    expect(ps1).toMatch(/if \(-not \$capped\) \{\s+Invoke-Wsl @\('--terminate'/);
+    expect(ps1).not.toMatch(/-not \$capped -or -not \$isSparse/);
+    // The keepalive task falls back to `sleep infinity` until setup-wsl.sh installs nesto-keepalive.
+    expect(ps1).toContain('then exec /opt/nesto/bin/nesto-keepalive; fi; exec sleep infinity');
     expect(ps1).toContain('Start-ScheduledTask -TaskName $TaskName');
     // A refused --set-sparse is information only; the unsafe override is never suggested.
     expect(ps1).not.toMatch(/allow-unsafe/i);

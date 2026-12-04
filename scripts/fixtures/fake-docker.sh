@@ -4,7 +4,8 @@
 # The env check (`run --rm -i ... node - /env ...`) gets the script on stdin; it is read and dropped.
 # FAKE_FAIL=image|check-env|infra|migrate|up|pull|restore makes the matching call fail ("up" only for
 # IMAGE_TAG=$FAKE_FAIL_TAG). FAKE_DOCKER_SLOW=<seconds> makes `pull` slow (lock specs).
-# Answers for the home kit: `compose version --short`, `compose ... ps -q caddy`, `inspect -f` (a pid),
+# Answers for the home kit: `compose version --short`, `compose ... ps -q caddy`, `inspect -f` (a pid), the product
+# count of `exec -T postgres psql` ($FAKE_PRODUCT_COUNT, default 0),
 # `image ls --format {{.Tag}} <name>` (the lines of
 # $FAKE_DOCKER_IMAGES), and an `mc ls` listing of two dumps. A `-v <file>:/run/identity.txt:ro` mount is checked
 # while the call runs: "identity=present" or "identity=absent" is appended to the log line. With FAKE_SEQ_LOG set,
@@ -35,6 +36,7 @@ case "$args" in
     ;;
   " compose version --short ") echo "2.40.0" ;;
   *" ps -q caddy "*) echo "fakecaddycid" ;;
+  *" exec -T postgres psql "*) echo "${FAKE_PRODUCT_COUNT:-0}" ;;
   " inspect -f "*) echo "4242" ;;
   " image ls --format {{.Tag}} "*)
     if [[ -n "${FAKE_DOCKER_IMAGES:-}" && -f "$FAKE_DOCKER_IMAGES" ]]; then cat "$FAKE_DOCKER_IMAGES"; fi

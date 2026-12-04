@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
 # The developer's and owner's staging command inside the WSL distro `nesto` (decision 113). As root (sudo).
 #   nesto-staging status                          current / previous, the :staging digest, paused or not, service health
-#   nesto-staging deploy <sha> [--allow-unmerged] manual deploy of a sha already published to GHCR (pulls nesto-*:<sha>
-#                                                 by tag, WITHOUT the revision-label / digest checks nesto-pull makes)
-#                                                 --allow-unmerged only for the first bring-up from the 9c-2 branch
-#   nesto-staging rollback [<sha>]                previous version (checks it out, then its rollback.sh), or redeploy an
-#                                                 older sha whose images are still on this computer
-#   nesto-staging pause | resume                  stop / restart the 3-minute puller (state/pause)
-#   nesto-staging clear-failed                    let the puller retry digests it recorded as failed
-#   nesto-staging smoke                           the smoke test against the running version
-#   nesto-staging logs [service|pull]             the last 200 lines of a service (all when empty) or of pull.log
+#   nesto-staging deploy <sha> [--allow-unmerged] [--first]
+#                                 manual deploy of a sha already published to GHCR (pulls nesto-*:<sha> by tag, WITHOUT
+#                                 the revision-label / digest checks nesto-pull makes); --allow-unmerged only for the
+#                                 first bring-up from the 9c-2 branch; --first only while nothing is deployed: skips the
+#                                 smoke test (the empty database has no product), then run seed and smoke
+#   nesto-staging seed            dev catalog + localities into an EMPTY staging database (refuses otherwise)
+#   nesto-staging rollback [<sha>] [--force]
+#                                 previous version (checks it out, then its rollback.sh), or redeploy an older sha whose
+#                                 images are still here; a sha recorded as failed is refused without --force
+#   nesto-staging pause | resume  stop / restart the 3-minute puller (state/pause)
+#   nesto-staging clear-failed    let the puller retry failed digests, and rollback reach failed shas
+#   nesto-staging smoke           the smoke test against the running version
+#   nesto-staging logs [service|pull]  the last 200 lines of a service (all when empty) or of pull.log
 # It shares the pull lock with nesto-pull, so a manual deploy never runs alongside the timer.
 set -euo pipefail
 
@@ -18,7 +22,7 @@ bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$bin_dir/nesto-lib.sh"
 
 usage() {
-  sed -n '3,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  sed -n '3,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -37,19 +41,34 @@ case "$cmd" in
     if [[ -s "$NESTO_STATE/failed-digests" ]]; then
       echo "failed:    $(wc -l <"$NESTO_STATE/failed-digests") digest(s) (nesto-staging clear-failed to retry)"
     fi
+    if [[ -s "$NESTO_STATE/failed-shas" ]]; then
+      echo "failed:    $(wc -l <"$NESTO_STATE/failed-shas") sha(s), refused by rollback without --force"
+    fi
     if [[ -n "$current" ]]; then nesto_dc "$current" ps; fi
     ;;
 
   deploy)
     sha="${1:-}"
+    shift || true
     allow_unmerged=0
-    if [[ "${2:-}" == --allow-unmerged ]]; then allow_unmerged=1; elif [[ -n "${2:-}" ]]; then usage; fi
+    smoke=smoke
+    for flag in "$@"; do
+      case "$flag" in
+        --allow-unmerged) allow_unmerged=1 ;;
+        --first) smoke=no-smoke ;;
+        *) usage ;;
+      esac
+    done
     nesto_is_sha "$sha" || {
       echo "deploy: give the full 40-character sha" >&2
       exit 2
     }
     nesto_lock
     current="$(nesto_state_get current)"
+    if [[ "$smoke" == no-smoke && -n "$current" ]]; then
+      nesto_log "deploy: --first is only for the first deploy; $current is already deployed"
+      exit 1
+    fi
     nesto_fetch || {
       nesto_log "deploy: git fetch failed"
       exit 1
@@ -73,32 +92,82 @@ case "$cmd" in
         exit 1
       fi
     done
-    nesto_deploy_sha "$sha"
-    nesto_history_add "$sha"
+    rc=0
+    nesto_deploy_sha "$sha" "$smoke" || rc=$?
+    if ((rc == 0)); then nesto_history_add "$sha"; fi
     nesto_prune
+    if ((rc == 0)) && [[ "$smoke" == no-smoke ]]; then
+      echo "next: nesto-staging seed, then nesto-staging smoke" >&2
+    fi
+    exit "$rc"
+    ;;
+
+  seed)
+    # The smoke test needs a product, and a fresh staging database has none. The dev seed (catalog, localities,
+    # placeholder photos as data) refuses NODE_ENV=production, so it runs as development in the one-shot migrate
+    # container (owner role), as in the local rehearsal. It wipes the catalog, so only an empty catalog is accepted.
+    [[ -z "${1:-}" ]] || usage
+    nesto_lock
+    current="$(nesto_state_get current)"
+    [[ -n "$current" ]] || {
+      nesto_log "seed: nothing deployed yet (nesto-staging deploy <sha> --first)"
+      exit 1
+    }
+    if ! count="$(nesto_dc "$current" exec -T postgres psql -U postgres -d nesto -tAc 'SELECT count(*) FROM products')"; then
+      nesto_log "seed: cannot count the products (is postgres up and migrated?)"
+      exit 1
+    fi
+    count="${count//[[:space:]]/}"
+    if [[ "$count" != 0 ]]; then
+      nesto_log "seed: refused, the catalog is not empty ($count products); the seed would wipe it"
+      exit 1
+    fi
+    if ! nesto_dc "$current" run --rm --no-deps -w /app/apps/api -e NODE_ENV=development migrate npx prisma db seed \
+      2>&1 | tee -a "$NESTO_LOG" >&2; then
+      nesto_log "seed: failed"
+      exit 1
+    fi
+    nesto_log "seed: done (catalog and localities); next: nesto-staging smoke"
     ;;
 
   rollback)
+    force=0
+    args=()
+    for arg in "$@"; do
+      if [[ "$arg" == --force ]]; then force=1; else args+=("$arg"); fi
+    done
+    ((${#args[@]} <= 1)) || usage
     nesto_lock
-    if [[ -n "${1:-}" ]]; then
-      sha="$1"
+    if ((${#args[@]} == 1)); then
+      sha="${args[0]}"
       nesto_is_sha "$sha" || {
         echo "rollback: give the full 40-character sha" >&2
         exit 2
       }
+      if nesto_is_failed "$sha" && ((!force)); then
+        nesto_log "rollback: $sha is recorded as failed; refused (--force to deploy it anyway)"
+        exit 1
+      fi
       for name in "${NESTO_IMAGES[@]}"; do
         docker image inspect "$name:$sha" >/dev/null 2>&1 || {
           nesto_log "rollback: $name:$sha is not on this computer (nesto-staging deploy $sha pulls it)"
           exit 1
         }
       done
-      nesto_deploy_sha "$sha"
+      rc=0
+      nesto_deploy_sha "$sha" || rc=$?
+      nesto_prune
+      exit "$rc"
     else
       # The previous sha is checked out first, so its own rollback.sh and compose files run.
       before="$(nesto_state_get current)"
       target="$(nesto_state_get previous)"
       if [[ -z "$target" ]]; then
         nesto_log "rollback: no previous version to roll back to; still running ${before:-none}"
+        exit 1
+      fi
+      if nesto_is_failed "$target" && ((!force)); then
+        nesto_log "rollback: previous version $target is recorded as failed; refused (--force to go back anyway)"
         exit 1
       fi
       if ! nesto_checkout "$target"; then
@@ -130,8 +199,8 @@ case "$cmd" in
 
   clear-failed)
     nesto_lock
-    rm -f "$NESTO_STATE/failed-digests"
-    nesto_log "failed digests cleared; the puller retries the pointer"
+    rm -f "$NESTO_STATE/failed-digests" "$NESTO_STATE/failed-shas"
+    nesto_log "failed digests and shas cleared; the puller retries the pointer"
     ;;
 
   smoke)

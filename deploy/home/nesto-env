@@ -5,11 +5,15 @@
 #   nesto-env init-ca            the staging root Caddy issues its internal certificates under, in
 #                                /opt/nesto/env/caddy-ca: root.key (0600 root, mounted into caddy only) and root.crt
 #                                (0644, the caPool of cloudflared). Keeps an existing pair; safe to run again
-#   nesto-env set <NAME>         reads one value without echo (e.g. CLOUDFLARED_TOKEN, BACKUP_AGE_RECIPIENT,
+#   nesto-env set <NAME> [--stdin]
+#                                reads one value without echo (e.g. CLOUDFLARED_TOKEN, BACKUP_AGE_RECIPIENT,
 #                                ALERT_EMAIL) and replaces it atomically
-#   nesto-env set-staging-auth   the staging login: user name, then the password twice (no echo). Writes only its bcrypt
+#   nesto-env set-staging-auth [--stdin]
+#                                the staging login: user name, then the password twice (no echo). Writes only its bcrypt
 #                                hash into the env file, and the plain pair, for the smoke test only, into the
 #                                root-only curl config /opt/nesto/env/smoke-auth
+#                                Both need a terminal (over ssh: ssh -t), since without one the typing is echoed by the
+#                                local terminal; --stdin reads piped input instead (scripts and specs)
 #   nesto-env check              deploy/check-env.mjs with both compose files (as deploy.sh runs it, in the current
 #                                nesto-app image) plus: every ${NAME:?} of the merged compose files has a value, and
 #                                the file is 0600 (root), the staging root is in place
@@ -41,6 +45,12 @@ put() {
   chmod 600 "$tmp"
   if ((EUID == 0)); then chown root:root "$tmp"; fi
   mv -f "$tmp" "$NESTO_ENV_FILE"
+}
+
+# Secrets are typed only at a terminal: over `ssh` without -t the remote side has no tty and the LOCAL terminal echoes
+# every key. --stdin (piped input, nothing typed) is the explicit way around it.
+need_tty() {
+  ((from_stdin)) || [[ -t 0 ]] || die "no terminal: run it with ssh -t (or pipe the input with --stdin); nothing changed"
 }
 
 # read_secret <prompt> <var>: no echo; the prompt goes to stderr.
@@ -156,7 +166,7 @@ init_staging() {
     echo "CADDY_ENV=staging"
     echo "EDGE_MODE=tunnel"
     echo "CADDY_TLS=internal"
-    echo "CF_TRUSTED_RANGES=172.31.240.250/32"
+    echo "CF_TRUSTED_RANGES=172.31.241.250/32"
     echo "# nesto-env set CLOUDFLARED_TOKEN (the owner types it)."
     echo "CLOUDFLARED_TOKEN="
     echo "# nesto-env set-staging-auth."
@@ -193,6 +203,7 @@ set_one() {
   local name="${1:-}" value
   [[ "$name" =~ ^[A-Z][A-Z0-9_]*$ ]] || die "usage: nesto-env set <NAME>"
   [[ "$name" != STAGING_AUTH_HASH && "$name" != STAGING_AUTH_USER ]] || die "use nesto-env set-staging-auth"
+  need_tty
   read_secret "Value for $name (not shown): " value
   valid_value "$value"
   if [[ "$name" == BACKUP_AGE_RECIPIENT && ! "$value" =~ ^age1[0-9a-z]{58}$ ]]; then
@@ -205,6 +216,7 @@ set_one() {
 # The bcrypt hash: htpasswd (apache2-utils) reads the password on stdin (-i), never from the command line.
 set_staging_auth() {
   local user pw pw2 line hash esc tmp
+  need_tty
   printf 'Staging login user name: ' >&2
   IFS= read -r user || true
   [[ "$user" =~ ^[A-Za-z0-9._-]{3,32}$ ]] || die "the user name must be 3-32 letters, digits, . _ or -; nothing changed"
@@ -265,9 +277,23 @@ check() {
   if [[ ! -f "$NESTO_CA_DIR/root.crt" || ! -f "$NESTO_CA_DIR/root.key" ]]; then
     echo "- $NESTO_CA_DIR: the staging root is missing (nesto-env init-ca)" >&2
     problems=1
-  elif [[ "$(stat -c '%a' "$NESTO_CA_DIR/root.key")" != 600 ]]; then
-    echo "- $NESTO_CA_DIR/root.key: mode $(stat -c '%a' "$NESTO_CA_DIR/root.key"), must be 600" >&2
-    problems=1
+  else
+    # root.key: Caddy only (0600 root); root.crt: public, cloudflared reads it as its own user (0644 root).
+    local file want
+    for file in root.key:600 root.crt:644; do
+      want="${file#*:}"
+      file="$NESTO_CA_DIR/${file%%:*}"
+      mode="$(stat -c '%a' "$file")"
+      owner="$(stat -c '%U' "$file")"
+      if [[ "$mode" != "$want" ]]; then
+        echo "- $file: mode $mode, must be $want" >&2
+        problems=1
+      fi
+      if ((EUID == 0)) && [[ "$owner" != root ]]; then
+        echo "- $file: owner $owner, must be root" >&2
+        problems=1
+      fi
+    done
   fi
 
   # deploy/check-env.mjs exactly as deploy.sh runs it (EDGE_MODE comes from the env file).
@@ -276,8 +302,8 @@ check() {
     tag="$(docker image ls --format '{{.Tag}}' nesto-app 2>/dev/null | grep -E '^[0-9a-f]{40}$' | head -n 1 || true)"
   fi
   if [[ -z "$tag" ]]; then
-    echo "- check-env.mjs: not run, no nesto-app image on this computer yet (deploy.sh runs it on the first deploy)" >&2
-    problems=1
+    # Before the first deploy there is no image to run it in; deploy.sh runs the same check before it starts anything.
+    echo "nesto-env check: check-env.mjs skipped: no nesto-app image yet (deploy.sh runs it on the first deploy)"
   elif ! (cd "$NESTO_APP" && docker run --rm -i --pull never --network none --read-only --cap-drop ALL \
     --user "$(id -u):$(id -g)" \
     -v "$NESTO_ENV_FILE:/env:ro" \
@@ -294,6 +320,14 @@ check() {
   echo "nesto-env check: ok"
 }
 
+# --stdin may come anywhere after the command; it is taken out of the arguments.
+from_stdin=0
+args=()
+for arg in "$@"; do
+  if [[ "$arg" == --stdin ]]; then from_stdin=1; else args+=("$arg"); fi
+done
+set -- "${args[@]}"
+
 case "${1:-}" in
   init)
     [[ "${2:-}" == staging ]] || die "usage: nesto-env init staging"
@@ -304,7 +338,7 @@ case "${1:-}" in
   set-staging-auth) set_staging_auth ;;
   check) check "${2:-}" ;;
   *)
-    sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
     exit 2
     ;;
 esac

@@ -147,6 +147,7 @@ if ! dc "$tag" up -d --no-deps --wait --wait-timeout 120 api web caddy backup; t
 fi
 
 # 5. state
-if [[ -n "$current" ]]; then write_state previous "$current"; fi
+# A redeploy of the running tag keeps the earlier previous (otherwise rollback would go nowhere).
+if [[ -n "$current" && "$current" != "$tag" ]]; then write_state previous "$current"; fi
 write_state current "$tag"
 echo "Deployed $tag (previous ${current:-none})"

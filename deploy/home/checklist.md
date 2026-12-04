@@ -2,7 +2,9 @@
 
 Tick each line. "Expect" is what a good result prints. Nothing here forwards a router port, touches Plex or uses a
 drive other than C:. Secrets (tunnel token, staging password, `age` private key) are typed only into the prompts of
-the tools below, never into a chat or a file.
+the tools below, never into a chat or a file. Those prompts need a terminal: use an interactive session
+(`ssh nesto-home`, then `wsl -d nesto -u root`), or `ssh -t nesto-home wsl -d nesto -u root -- <command>` for a single
+command. Without `-t` the tools refuse (your own terminal would echo what you type).
 
 ## Before: Plex
 
@@ -32,10 +34,17 @@ the tools below, never into a chat or a file.
 ## WSL (`ssh nesto-home`, then `wsl -d nesto -u root`)
 
 - [ ] First time only: `git clone https://github.com/Assaf43/hagaleryonline.git /opt/nesto/app`
+- [ ] First bring-up only (the kit is not on `main` until the 9c-2 merge):
+      `git -C /opt/nesto/app fetch origin phase-9c2-staging-home` and
+      `git -C /opt/nesto/app checkout --detach FETCH_HEAD`. After the merge, setup-wsl.sh is run from `main`'s clone.
 - [ ] `bash /opt/nesto/app/deploy/home/setup-wsl.sh` -> `setup-wsl: N changes`. If it says wsl.conf changed: in
-      Windows `wsl --terminate nesto`, then sign in to the distro again.
+      Windows `wsl --terminate nesto`, then sign in to the distro again. If it names a route that overlaps
+      172.31.240.0/24 or 172.31.241.0/24 (a VPN in the distro), remove that route first.
 - [ ] Run it again -> `setup-wsl: 0 changes`. (Right after wsl.conf changed it stops with "systemd is not running in
       this distro yet": `wsl --terminate nesto` in Windows, then run it again.)
+- [ ] After setup-wsl.sh, and after every `wsl --terminate nesto` / `wsl --shutdown` (they stop the keepalive too):
+      In Windows: `Start-ScheduledTask -TaskName 'NESTO staging keepalive'`, then
+      `(Get-ScheduledTask 'NESTO staging keepalive').State` -> `Running`.
 - [ ] `cat /etc/wsl.conf` -> `[interop]` with `enabled=false` and `appendWindowsPath=false` (Linux cannot start Windows
       programs; `wsl -d nesto ...` from Windows and the keepalive task still work).
 - [ ] `logrotate -d /etc/logrotate.d/nesto 2>&1 | grep -i error` -> nothing.
@@ -54,17 +63,24 @@ the tools below, never into a chat or a file.
       `openssl x509 -noout -subject -ext basicConstraints -in /opt/nesto/env/caddy-ca/root.crt` -> the subject
       "NESTO staging internal root" and `CA:TRUE`.
 - [ ] `nesto-env set CLOUDFLARED_TOKEN` (the owner pastes the token; nothing is shown) -> "CLOUDFLARED_TOKEN updated".
+      "no terminal: run it with ssh -t" means the session has no tty: sign in again with `ssh -t` (or interactively).
 - [ ] `nesto-env set BACKUP_AGE_RECIPIENT` (the STAGING age public key, `age1...`).
 - [ ] `nesto-env set-staging-auth` (user name, password twice).
 - [ ] `stat -c '%a %U' /opt/nesto/env/staging.env /opt/nesto/env/smoke-auth` -> `600 root` twice.
-- [ ] After the first deploy: `nesto-env check` -> `nesto-env check: ok`.
+- [ ] `nesto-env check` -> "check-env.mjs skipped: no nesto-app image yet" and `nesto-env check: ok` (deploy.sh runs
+      that part on the first deploy; the check after the first deploy below runs it too).
 
 ## First deploy
 
 - [ ] In the Cloudflare dashboard, each tunnel hostname -> `https://caddy:443`, Origin Server Name = the host,
       CA Pool = `/etc/nesto-ca/root.crt`, No TLS Verify off (the root exists already, so this comes before the
       first deploy).
-- [ ] `nesto-staging deploy <sha> --allow-unmerged` (the 9c-2 branch only) -> "smoke: ok", "is live".
+- [ ] `nesto-staging deploy <sha> --allow-unmerged --first` (the 9c-2 branch only) -> "smoke test skipped" and
+      "next: nesto-staging seed, then nesto-staging smoke". Without `--first` the smoke test fails on the empty
+      database (no product) and there is nothing to roll back to; the timer does nothing until this first deploy.
+- [ ] `nesto-staging seed` -> "seed: done (catalog and localities)".
+- [ ] `nesto-staging smoke` -> "smoke: ok".
+- [ ] `nesto-env check` -> `nesto-env check: ok`.
 - [ ] `docker inspect -f '{{.Config.User}}' nesto-cloudflared-1` -> not `0` / `root` (the image's own user), and
       `docker inspect -f '{{range .Mounts}}{{.Destination}} {{end}}' nesto-cloudflared-1` -> `/etc/nesto-ca/root.crt` only.
 - [ ] `docker logs nesto-cloudflared-1 2>&1 | grep -iE 'x509|ca pool|caPool'` -> nothing (cloudflared's image has no
@@ -87,3 +103,8 @@ the tools below, never into a chat or a file.
 - [ ] Plex plays a file.
 - [ ] Task Manager: memory left for Windows and Plex; C: free space compared with the "Before" value.
 - [ ] After a Windows restart, without signing in: the staging site answers within 5 minutes.
+- [ ] After any `wsl --terminate nesto` / `wsl --shutdown`:
+      In Windows: `Start-ScheduledTask -TaskName 'NESTO staging keepalive'`, then
+      `(Get-ScheduledTask 'NESTO staging keepalive').State` -> `Running`.
+- [ ] After a Windows or Microsoft-account password change: run `setup-windows.ps1` again (the keepalive task stores
+      the password).

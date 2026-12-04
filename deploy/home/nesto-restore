@@ -66,6 +66,8 @@ if [[ -t 0 ]]; then
 else
   cat >"$secret_dir/identity"
 fi
+# A key file saved on Windows may end its lines in CR LF; age needs bare LF. Rewritten in tmpfs only.
+tr -d '\r' <"$secret_dir/identity" >"$secret_dir/identity.lf" && mv -f "$secret_dir/identity.lf" "$secret_dir/identity"
 grep -q '^AGE-SECRET-KEY-1' "$secret_dir/identity" || die "stdin did not hold an age identity (AGE-SECRET-KEY-1...)"
 # The backup image runs as `node` (uid 1000 in the node base image); only that uid may read it.
 chown 1000:1000 "$secret_dir/identity" 2>/dev/null || true

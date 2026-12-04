@@ -107,6 +107,39 @@ if [[ ! -d "$R/run/systemd/system" ]]; then
   exit 1
 fi
 
+# The compose networks are fixed: edge 172.31.240.0/24 (TRUST_PROXY) and the overlay's tunnel 172.31.241.0/24. A route
+# of this distro into either (a VPN, WSL's own NAT range) would make Docker refuse them, or send traffic the wrong way;
+# refuse here with the clash named. Docker's own bridges (docker0, br-*) and the default route are not clashes.
+ip4_int() {
+  local a b c d
+  IFS=. read -r a b c d <<<"$1"
+  echo $(((a << 24) | (b << 16) | (c << 8) | d))
+}
+# prefix_overlap <a.b.c.d/n> <a.b.c.d/n>: true when the two ranges share an address.
+prefix_overlap() {
+  local n1="${1#*/}" n2="${2#*/}" n s1 s2 mask
+  [[ "$1" == */* ]] || n1=32
+  [[ "$2" == */* ]] || n2=32
+  n=$((n1 < n2 ? n1 : n2))
+  mask=$(((0xFFFFFFFF << (32 - n)) & 0xFFFFFFFF))
+  s1="$(ip4_int "${1%/*}")"
+  s2="$(ip4_int "${2%/*}")"
+  (((s1 & mask) == (s2 & mask)))
+}
+route_clash=0
+while read -r dest _ dev _; do
+  [[ "$dest" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?$ ]] || continue
+  [[ "$dev" == docker0 || "$dev" == br-* ]] && continue
+  for net in 172.31.240.0/24 172.31.241.0/24; do
+    if prefix_overlap "$dest" "$net"; then
+      echo "setup-wsl: the route $dest (dev $dev) overlaps $net, a fixed NESTO compose network; remove that route" >&2
+      echo "setup-wsl: (a VPN or another network in the distro) before running this again." >&2
+      route_clash=1
+    fi
+  done
+done < <(ip -4 -o route show 2>/dev/null | awk '{ d = ""; for (i = 1; i < NF; i++) if ($i == "dev") d = $(i + 1); print $1, "dev", d, "x" }')
+if ((route_clash)); then exit 1; fi
+
 # 2. Base packages, then unattended security updates without reboots.
 if [[ ! -f "$R/var/lib/apt/periodic/nesto-updated" ]]; then
   apt-get update -qq >/dev/null

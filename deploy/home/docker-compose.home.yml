@@ -11,22 +11,25 @@
 #     It serves an internal certificate (CADDY_TLS=internal) to its only client, cloudflared, issued under the
 #     pre-generated staging root in /opt/nesto/env/caddy-ca (nesto-env init / init-ca): root.key is mounted into
 #     caddy only, root.crt (public) into cloudflared only.
-#   - cloudflared connects out to Cloudflare and forwards both staging hosts to https://caddy:443. It has the fixed
-#     address 172.31.240.250 on `edge`, the only address Caddy believes CF-Connecting-IP from (CF_TRUSTED_RANGES).
-#     The `edge` ip_range keeps Docker from handing that address to another container.
+#   - cloudflared connects out to Cloudflare and forwards both staging hosts to https://caddy:443. It sits on its own
+#     network `tunnel` (172.31.241.0/24) with Caddy only, never on `edge`, so it cannot reach api, web or MinIO
+#     directly. Its fixed address 172.31.241.250 is the only one Caddy believes CF-Connecting-IP from
+#     (CF_TRUSTED_RANGES); the `tunnel` ip_range keeps Docker from handing it to another container. TRUST_PROXY stays
+#     the edge subnet: the API sees Caddy there.
 #   - MinIO is the object store (a deliberate staging-only exception to "MinIO is a test double": this machine
 #     holds test data only). Never in docker-compose.prod.yml and never on production.
 # deploy/check-env.mjs reads this file too: keep the caddy entry free of `<<` / `extends`, the cloudflared address in
-# block form, and the edge subnet equal to docker-compose.prod.yml's.
+# block form, cloudflared on `tunnel` only, Caddy on `tunnel` too, and the tunnel subnet clear of edge (172.31.240.0/24).
+# setup-wsl.sh refuses a WSL route that overlaps either subnet.
 
 networks:
-  edge:
+  # cloudflared and caddy only. Not `internal: true`: cloudflared connects out to Cloudflare. Dynamic addresses come
+  # only from .0-.127, so 172.31.241.250 stays free for cloudflared.
+  tunnel:
     ipam:
       config:
-        # Same subnet as docker-compose.prod.yml (Compose merges the entry by subnet). Dynamic addresses come only
-        # from .0-.127, so 172.31.240.250 stays free for cloudflared.
-        - subnet: 172.31.240.0/24
-          ip_range: 172.31.240.0/25
+        - subnet: 172.31.241.0/24
+          ip_range: 172.31.241.0/25
 
 volumes:
   minio_data: {}
@@ -34,6 +37,8 @@ volumes:
 services:
   caddy:
     ports: !reset []
+    # Joins `tunnel` besides the production `edge` (Compose merges the lists).
+    networks: [tunnel]
     environment:
       CADDY_TLS: internal
       # The root comes from the files below (pki-internal.caddy); Caddy never tries the container's trust store.
@@ -157,5 +162,5 @@ services:
         bind:
           create_host_path: false
     networks:
-      edge:
-        ipv4_address: 172.31.240.250
+      tunnel:
+        ipv4_address: 172.31.241.250

@@ -10,8 +10,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // client containers on the same network (no host port is published). Two clients: `cf` is listed in
 // CF_TRUSTED_RANGES (it plays a Cloudflare edge), `direct` is not (a caller that reaches the origin directly).
 // Tunnel mode (decision 113): a third Caddy with CADDY_TLS=internal trusts only `cloudflared`, a stand-in container at
-// a fixed address on the test network (as cloudflared sits at a fixed edge address in the home overlay); it connects
-// to Caddy by its service name with the site host as SNI and checks the certificate against the pre-generated staging
+// a fixed address on its own tunnel network (as in the home overlay: cloudflared and Caddy only, never the edge
+// network of api / web); it connects to Caddy by its service name with the site host as SNI and checks the certificate against the pre-generated staging
 // root, made here by the real `nesto-env init-ca` (deploy/home/nesto-env) in a temp folder and mounted into that Caddy
 // at /etc/nesto-ca, as the home overlay does.
 //
@@ -40,6 +40,8 @@ const skip = !dockerUp || !(process.env.CADDY_TEST_IMAGE || process.env.CADDY_PR
 
 const ID = `nesto9c1-cp-${process.pid}`;
 const NET = `${ID}-net`;
+// The overlay's `tunnel` network: only the cloudflared stand-in and the tunnel Caddy are on it.
+const TUNNEL_NET = `${ID}-tunnel`;
 const names = {
   echo: `${ID}-echo`,
   cf: `${ID}-client-cf`,
@@ -65,10 +67,11 @@ const GATE_AUTH = `Basic ${Buffer.from(`${GATE_USER}:${GATE_PASSWORD}`).toString
 const PROD = { site: 'shop.example.test', admin: 'admin.example.test' };
 const STAGING = { site: 'shop-staging.example.test', admin: 'admin-staging.example.test' };
 const TUNNEL = { site: 'shop-tunnel.example.test', admin: 'admin-tunnel.example.test' };
-// The throwaway network gets a fixed subnet so the cloudflared stand-in can have a fixed address (like
-// 172.31.240.250 on the compose edge network). Chosen next to, not on, the compose edge subnet.
+// The throwaway networks get fixed subnets so the cloudflared stand-in can have a fixed address on its own network
+// (like 172.31.241.250 on the overlay's tunnel network). Chosen next to, not on, the compose edge / tunnel subnets.
 const SUBNET_PREFIX = '172.31.251';
-const CLOUDFLARED_IP = `${SUBNET_PREFIX}.250`;
+const TUNNEL_PREFIX = '172.31.252';
+const CLOUDFLARED_IP = `${TUNNEL_PREFIX}.250`;
 // cloudflared reaches Caddy by its compose service name (https://caddy:443) with originServerName = the host.
 const CADDY_SERVICE = 'caddy';
 const MB = 1024 * 1024;
@@ -105,8 +108,8 @@ function caddyEnv(hosts, extra) {
   return Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
 }
 
-function ipOf(name) {
-  return must(['inspect', '-f', `{{(index .NetworkSettings.Networks "${NET}").IPAddress}}`, name]);
+function ipOf(name, network = NET) {
+  return must(['inspect', '-f', `{{(index .NetworkSettings.Networks "${network}").IPAddress}}`, name]);
 }
 
 // One or more HTTPS requests from a client container (TLS verification off: Caddy's local CA). node:https rather
@@ -116,14 +119,15 @@ const CLIENT_SCRIPT = `
 import { request } from 'node:https';
 const o = JSON.parse(process.argv[1]);
 // o.connect: connect to that name instead of the URL's host, sending the URL's host as SNI and Host (cloudflared's
-// originServerName). o.ca: verify the certificate against this PEM root (otherwise verification is off).
+// originServerName; set as hostname, which wins over host). o.ca: verify the certificate against this PEM root
+// (otherwise verification is off).
 const target = new URL(o.url);
 function once(headers) {
   return new Promise((resolve) => {
     let done = false;
     const finish = (v) => { if (!done) { done = true; resolve(v); } };
     const tls = o.ca ? { ca: o.ca, rejectUnauthorized: true } : { rejectUnauthorized: false };
-    const via = o.connect ? { host: o.connect, servername: target.hostname } : {};
+    const via = o.connect ? { hostname: o.connect, servername: target.hostname } : {};
     if (o.connect) headers.host = target.hostname;
     const req = request(o.url, { method: o.method ?? 'GET', headers, ...tls, ...via }, (res) => {
       const chunks = [];
@@ -185,6 +189,7 @@ function echoed(res) {
 function cleanup() {
   for (const name of Object.values(names)) docker(['rm', '-fv', name]);
   docker(['network', 'rm', NET]);
+  docker(['network', 'rm', TUNNEL_NET]);
 }
 
 describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
@@ -211,6 +216,7 @@ describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
     expect(hash).toMatch(/^\$2[aby]\$/);
 
     must(['network', 'create', '--subnet', `${SUBNET_PREFIX}.0/24`, NET]);
+    must(['network', 'create', '--subnet', `${TUNNEL_PREFIX}.0/24`, '--ip-range', `${TUNNEL_PREFIX}.0/25`, TUNNEL_NET]);
     const fixtures = ['-v', `${join(root, 'scripts', 'fixtures')}:/fixtures:ro`];
     must([
       'run',
@@ -236,7 +242,7 @@ describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
       '--name',
       names.cloudflared,
       '--network',
-      NET,
+      TUNNEL_NET,
       '--ip',
       CLOUDFLARED_IP,
       NODE_IMAGE,
@@ -245,7 +251,7 @@ describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
     ]);
     ip.cf = ipOf(names.cf);
     ip.direct = ipOf(names.direct);
-    expect(ipOf(names.cloudflared)).toBe(CLOUDFLARED_IP);
+    expect(ipOf(names.cloudflared, TUNNEL_NET)).toBe(CLOUDFLARED_IP);
 
     // Only the `cf` client is a trusted hop. Two ranges, so the space-joined list is checked too.
     must([
@@ -298,8 +304,6 @@ describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
       '--network',
       NET,
       '--network-alias',
-      CADDY_SERVICE,
-      '--network-alias',
       TUNNEL.site,
       '--network-alias',
       TUNNEL.admin,
@@ -318,6 +322,9 @@ describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
       }),
       image,
     ]);
+
+    // Caddy joins the tunnel network too, where cloudflared finds it by its service name (as in the overlay).
+    must(['network', 'connect', '--alias', CADDY_SERVICE, TUNNEL_NET, names.tunnel]);
 
     const owner = { [STAGING.site]: names.staging, [TUNNEL.site]: names.tunnel, [TUNNEL.admin]: names.tunnel };
     for (const host of [PROD.site, PROD.admin, STAGING.site, TUNNEL.site, TUNNEL.admin]) {
@@ -481,6 +488,16 @@ describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
     expect(viaTunnel(`https://${TUNNEL.site}/api/x`, { headers: { Authorization: '' } }).status).toBe(401);
   }, 60_000);
 
+  it('tunnel: cloudflared reaches only Caddy (its own network), never the upstreams directly', () => {
+    // On the tunnel network the names of api / web and the other Caddys do not even resolve.
+    for (const url of ['https://api:3000/', 'https://web:4000/', `https://${PROD.site}/`]) {
+      const res = request('cloudflared', { url });
+      expect(res.error, url).toMatch(/ENOTFOUND|EAI_AGAIN/);
+    }
+    // Caddy, by its service name, does.
+    expect(viaTunnel(`https://${TUNNEL.site}/api/health`).status).toBe(200);
+  }, 60_000);
+
   it('tunnel: another container on edge cannot set CF-Connecting-IP', () => {
     // `cf` is a trusted hop for the production Caddy, but not here: only the cloudflared address is.
     for (const client of ['direct', 'cf'])
@@ -527,7 +544,7 @@ describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
     // No certificate for a name Caddy does not serve, and the root does not vouch for the service name itself.
     expect(viaTunnel('https://other.example.test/api/health').error).toBeTruthy();
     expect(request('cloudflared', { url: `https://${CADDY_SERVICE}/api/health`, ca: tunnelRoot() }).error).toBeTruthy();
-    // The production Caddy (auto TLS here) is not vouched for by the tunnel Caddy's root.
+    // The production Caddy is out of cloudflared's reach (another network), and its root is another one anyway.
     expect(request('cloudflared', { url: `https://${PROD.site}/api/health`, ca: tunnelRoot() }).error).toBeTruthy();
   }, 60_000);
 

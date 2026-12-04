@@ -184,7 +184,9 @@ describe.skipIf(!hasBash)('nesto-pull', { timeout: 300_000 }, () => {
     const ups = docker().filter((l) => l.includes(' up -d --no-deps --wait'));
     expect(ups[0]).toMatch(new RegExp(`^IMAGE_TAG=${S1} `));
     expect(ups.at(-1)).toMatch(new RegExp(`^IMAGE_TAG=${S0} `));
-    expect([box.state('current'), box.state('previous')]).toEqual([S0, S1]);
+    // rollback.sh made the failed S1 `previous`; the earlier previous (none) is written back.
+    expect([box.state('current'), box.state('previous')]).toEqual([S0, null]);
+    expect(box.state('failed-shas')).toBe(S1);
     expect(box.read(`${box.app}/.fake-head`).trim()).toBe(S0);
     expect(box.state('failed-digests')).toBe(pointer(reg));
     expect(box.state('last-seen')).toBeNull();
@@ -210,6 +212,89 @@ describe.skipIf(!hasBash)('nesto-pull', { timeout: 300_000 }, () => {
     );
     expect([box.state('current'), box.state('previous')]).toEqual([S0, S1]);
     expect(box.read(`${box.app}/.fake-head`).trim()).toBe(S0);
+  });
+
+  it('a smoke failure keeps the earlier previous and prunes the failed images', () => {
+    box.setState('previous', H(9));
+    writeFileSync(box.files.images, [H(9), S0, S1].map((s) => `${s}\n`).join(''));
+    box.registry(registryFor(S1, [S0, S1], { smoke: { '/cart': 502 } }));
+    expect(box.run('nesto-pull').code).toBe(1);
+    expect([box.state('current'), box.state('previous')]).toEqual([S0, H(9)]);
+    const removed = docker()
+      .filter((l) => l.includes(' image rm '))
+      .map((l) => l.replace(/^.* image rm /, ''));
+    for (const repo of ['nesto-app', 'nesto-caddy', 'nesto-backup']) {
+      expect(removed).toContain(`${repo}:${S1}`);
+      for (const kept of [S0, H(9)]) expect(removed).not.toContain(`${repo}:${kept}`);
+    }
+  });
+
+  it('nesto-staging rollback refuses a sha recorded as failed unless --force', () => {
+    box.setState('current', S1);
+    box.setState('previous', S0);
+    box.setState('failed-shas', S0);
+    box.registry(registryFor(S1, [S0, S1]));
+    const refused = box.run('nesto-staging', ['rollback']);
+    expect(refused.code).toBe(1);
+    expect(pullLog()).toContain(`previous version ${S0} is recorded as failed; refused`);
+    expect(docker().some((l) => l.includes(' up '))).toBe(false);
+    expect(box.run('nesto-staging', ['rollback', S0]).code).toBe(1);
+    expect(pullLog()).toContain(`rollback: ${S0} is recorded as failed; refused`);
+    const forced = box.run('nesto-staging', ['rollback', '--force']);
+    expect(forced.code, forced.out).toBe(0);
+    expect([box.state('current'), box.state('previous')]).toEqual([S0, S1]);
+  });
+
+  it('before the first deploy the puller only waits, and logs it once', () => {
+    box.clearState('current');
+    box.registry(registryFor(S1, [S1]));
+    expect(box.run('nesto-pull').code).toBe(0);
+    expect(box.run('nesto-pull').code).toBe(0);
+    expect(docker()).toEqual([]);
+    expect(box.lines(box.files.curlLog)).toEqual([]);
+    expect(pullLog().split('no version deployed yet').length - 1).toBe(1);
+  });
+
+  it('an unreadable pointer is a warning logged once per outage, exit 0', () => {
+    box.registry({ repos: {} });
+    expect(box.run('nesto-pull').code).toBe(0);
+    expect(box.run('nesto-pull').code).toBe(0);
+    expect(pullLog().split('cannot read the :staging pointer').length - 1).toBe(1);
+    // Readable again, then unreadable again: a new outage is logged again.
+    const reg = registryFor(S0, [S0]);
+    box.registry(reg);
+    box.setState('last-seen', pointer(reg));
+    expect(box.run('nesto-pull').code).toBe(0);
+    box.registry({ repos: {} });
+    expect(box.run('nesto-pull').code).toBe(0);
+    expect(pullLog().split('cannot read the :staging pointer').length - 1).toBe(2);
+    expect(box.state('current')).toBe(S0);
+  });
+
+  it('deploy --first skips the smoke test, then seed refuses a non-empty catalog', () => {
+    box.clearState('current');
+    box.registry(registryFor(S1, [S1], { smoke: { '/cart': 502 } }));
+    const again = box.run('nesto-staging', ['deploy', S0, '--first']);
+    expect(again.code, again.out).toBe(0);
+    expect(box.state('current')).toBe(S0);
+    expect(box.lines(box.files.nsenterLog)).toEqual([]);
+    expect(again.out).toContain('next: nesto-staging seed, then nesto-staging smoke');
+    // --first only once.
+    expect(box.run('nesto-staging', ['deploy', S1, '--first']).code).toBe(1);
+    expect(pullLog()).toContain('--first is only for the first deploy');
+    // Seed: an empty catalog is seeded through the migrate container as development; a filled one is refused.
+    const seeded = box.run('nesto-staging', ['seed']);
+    expect(seeded.code, seeded.out).toBe(0);
+    expect(
+      docker().some((l) =>
+        l.endsWith('run --rm --no-deps -w /app/apps/api -e NODE_ENV=development migrate npx prisma db seed'),
+      ),
+    ).toBe(true);
+    const runs = docker().filter((l) => l.includes(' prisma db seed')).length;
+    const refused = box.run('nesto-staging', ['seed'], { FAKE_PRODUCT_COUNT: '27' });
+    expect(refused.code).toBe(1);
+    expect(pullLog()).toContain('seed: refused, the catalog is not empty (27 products)');
+    expect(docker().filter((l) => l.includes(' prisma db seed')).length).toBe(runs);
   });
 
   it('failed digest is not retried until the pointer moves', () => {

@@ -3,7 +3,16 @@
 // docker (fake-docker.sh), curl (fake-registry.mjs), git, nsenter and, where util-linux is missing (Git Bash on
 // Windows), flock. Sentinel secrets are planted so a spec can prove they never leak.
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -158,6 +167,7 @@ export function sandbox() {
     lines,
     state: (name) => (existsSync(`${nestoRoot}/state/${name}`) ? read(`${nestoRoot}/state/${name}`).trim() : null),
     setState: (name, value) => writeFileSync(`${nestoRoot}/state/${name}`, `${value}\n`),
+    clearState: (name) => rmSync(`${nestoRoot}/state/${name}`, { force: true }),
     registry: (state) => writeFileSync(files.registry, JSON.stringify(state)),
     onMain: (...shas) => writeFileSync(files.main, shas.map((s) => `${s}\n`).join('')),
     /** Runs a deploy/home script to the end. */

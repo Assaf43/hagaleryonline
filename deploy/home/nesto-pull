@@ -112,10 +112,21 @@ if [[ -e "$NESTO_STATE/pause" ]]; then
   exit 0
 fi
 
-if ! digest="$(pointer)" || ! nesto_is_digest "$digest"; then
-  nesto_log "pull: cannot read the :staging pointer of nesto-app; nothing changed"
-  exit 1
+# The first deploy is by hand (nesto-staging deploy <sha> --first, then seed, then smoke): the smoke test needs a
+# seeded catalog, so the timer never deploys onto an empty database.
+if [[ -z "$(nesto_state_get current)" ]]; then
+  nesto_log_once no-first-deploy "pull: no version deployed yet; waiting for nesto-staging deploy <sha> --first"
+  exit 0
 fi
+
+# An unreadable pointer (registry or network down) changes nothing and is retried in 3 minutes, so it is a logged
+# warning (once until the pointer is readable again) and exit 0: a failed unit every 3 minutes for a routine network
+# blip would only bury real failures in the journal.
+if ! digest="$(pointer)" || ! nesto_is_digest "$digest"; then
+  nesto_log_once pointer-unreadable "pull: warning: cannot read the :staging pointer of nesto-app; nothing changed"
+  exit 0
+fi
+rm -f "$NESTO_STATE/last-notice"
 if [[ "$digest" == "$(nesto_state_get last-seen)" ]]; then
   exit 0
 fi
@@ -162,6 +173,8 @@ nesto_deploy_sha "$sha" || rc=$?
 if ((rc != 0)); then
   printf '%s\n' "$digest" >>"$NESTO_STATE/failed-digests"
   nesto_log "pull: $digest recorded as failed; it is not retried until :staging moves"
+  # The failed sha is in state/failed-shas and no longer current or previous, so its images go.
+  nesto_prune
   exit 1
 fi
 

@@ -56,6 +56,13 @@ describe.skipIf(!hasBash)('deploy scripts', () => {
     expect(run('deploy.sh', ['bad tag!']).code).not.toBe(0);
   });
 
+  it('a redeploy of the running tag keeps the earlier previous', () => {
+    setState('v1', 'v0');
+    const r = run('deploy.sh', ['v1']);
+    expect(r.code).toBe(0);
+    expect([state('current'), state('previous')]).toEqual(['v1', 'v0']);
+  });
+
   it('success swaps state and runs infra, setup, migrate, up in order', () => {
     setState('v1', 'v0');
     const r = run('deploy.sh', ['v2'], {

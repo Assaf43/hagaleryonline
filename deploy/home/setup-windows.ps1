@@ -14,7 +14,8 @@
       at 40 GB (the distro is stopped for that only when the disk is not capped yet; the keepalive task is started
       again at the end).
     - Registers the scheduled task "NESTO staging keepalive": at startup, whether anyone is signed in or not, as the
-      current user, it runs `wsl.exe -d nesto -u root -- /opt/nesto/bin/nesto-keepalive`. Windows itself asks for this
+      current user, it runs `wsl.exe -d nesto -u root --exec /bin/sh -c "..."`: /opt/nesto/bin/nesto-keepalive, or
+      `sleep infinity` while setup-wsl.sh has not installed it yet. Windows itself asks for this
       user's password (schtasks prompt); the script never sees it.
     - Enables the OpenSSH Server, key-only (PasswordAuthentication no), with -AuthorizedKey in
       administrators_authorized_keys (ACL: Administrators and SYSTEM only). The built-in "any address" SSH rule is
@@ -149,8 +150,10 @@ $capped = ($sizeCheck.Code -eq 0 -and [long]::TryParse($sizeCheck.Text.Trim(), [
 $isSparse = ((Get-Item -LiteralPath $vhd).Attributes -band [System.IO.FileAttributes]::SparseFile) -ne 0
 if ($capped) { Write-Check OK 'virtual disk capped at 40GB' }
 if ($isSparse) { Write-Check OK 'virtual disk sparse' }
+# Only the missing cap stops the distro. The sparse flag is tried in that same stop; a disk that is capped but not
+# sparse (recent WSL refuses --set-sparse) is left as it is, so a re-run never stops staging for the flag alone.
 $terminated = $false
-if (-not $capped -or -not $isSparse) {
+if (-not $capped) {
     Invoke-Wsl @('--terminate', $DistroName) | Out-Null
     $terminated = $true
 }
@@ -159,7 +162,10 @@ if (-not $capped) {
     if ($resize.Code -eq 0) { Write-Check SET 'virtual disk capped at 40GB' }
     else { Write-Check FIX "wsl --manage --resize failed: $($resize.Text)" }
 }
-if (-not $isSparse) {
+if (-not $isSparse -and -not $terminated) {
+    Write-Check INFO 'virtual disk not sparse (WSL refused it earlier, or it was never tried); not needed, the 40GB cap bounds it'
+}
+elseif (-not $isSparse) {
     $sparse = Invoke-Wsl @('--manage', $DistroName, '--set-sparse', 'true')
     if ($sparse.Code -eq 0) { Write-Check SET 'virtual disk sparse' }
     else {
@@ -171,7 +177,10 @@ if (-not $isSparse) {
 # ---- 4. D1: keepalive task (at startup, signed in or not, as this user) ----
 $user = "$env:USERDOMAIN\$env:USERNAME"
 $wslExe = "$env:SystemRoot\System32\wsl.exe"
-$taskArgs = "-d $DistroName -u root -- /opt/nesto/bin/nesto-keepalive"
+# Until setup-wsl.sh has installed nesto-keepalive (a fresh distro, or a restart before it ran) the task falls back to
+# `sleep infinity`, so the distro still stays up instead of the action failing at once: Task Scheduler does not treat a
+# non-zero exit code as a failure to restart on, so a failing action would leave the distro down until the next boot.
+$taskArgs = "-d $DistroName -u root --exec /bin/sh -c `"if [ -x /opt/nesto/bin/nesto-keepalive ]; then exec /opt/nesto/bin/nesto-keepalive; fi; exec sleep infinity`""
 $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
 $taskOk = $false
 if ($null -ne $task) {
@@ -198,7 +207,7 @@ else {
     <IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings>
     <Enabled>true</Enabled>
   </Settings>
-  <Actions Context="Author"><Exec><Command>$wslExe</Command><Arguments>$taskArgs</Arguments></Exec></Actions>
+  <Actions Context="Author"><Exec><Command>$([System.Security.SecurityElement]::Escape($wslExe))</Command><Arguments>$([System.Security.SecurityElement]::Escape($taskArgs))</Arguments></Exec></Actions>
 </Task>
 "@
     $xmlPath = Join-Path $env:TEMP 'nesto-keepalive-task.xml'
