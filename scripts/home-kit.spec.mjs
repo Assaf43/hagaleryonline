@@ -24,7 +24,8 @@ echo "\${@: -1}:${HASH.replaceAll('$', '\\$')}"
 let box;
 beforeEach(() => {
   box = sandbox();
-  writeFileSync(`${box.bin}/htpasswd`, FAKE_HTPASSWD);
+  // Executable, or Linux skips it on PATH and runs a real htpasswd (the CI runner has apache2-utils).
+  writeFileSync(`${box.bin}/htpasswd`, FAKE_HTPASSWD, { mode: 0o755 });
 });
 
 const envFile = () => `${box.nestoRoot}/env/staging.env`;
@@ -419,7 +420,7 @@ esac
       mkdirSync(`${sys}/etc`, { recursive: true });
       mkdirSync(`${sys}/run/systemd/system`, { recursive: true });
       writeFileSync(`${sys}/etc/os-release`, 'NAME="Ubuntu"\nVERSION_ID="24.04"\n');
-      for (const [name, text] of Object.entries(SYS_FAKES)) writeFileSync(`${box.bin}/${name}`, text);
+      for (const [name, text] of Object.entries(SYS_FAKES)) writeFileSync(`${box.bin}/${name}`, text, { mode: 0o755 });
       spawnSync('bash', ['-c', `chmod +x '${box.bin}'/*`]);
       const env = { SETUP_ROOT: sys, FAKE_SYS: box.dir, MSYS: 'winsymlinks:sys' };
       const first = box.run('setup-wsl.sh', [], env);
@@ -457,7 +458,7 @@ esac
       mkdirSync(`${sys}/etc`, { recursive: true });
       mkdirSync(`${sys}/run/systemd/system`, { recursive: true });
       writeFileSync(`${sys}/etc/os-release`, 'VERSION_ID="24.04"\n');
-      for (const [name, text] of Object.entries(SYS_FAKES)) writeFileSync(`${box.bin}/${name}`, text);
+      for (const [name, text] of Object.entries(SYS_FAKES)) writeFileSync(`${box.bin}/${name}`, text, { mode: 0o755 });
       spawnSync('bash', ['-c', `chmod +x '${box.bin}'/*`]);
       writeFileSync(`${box.dir}/routes`, '172.31.0.0/16 dev tun0 scope link\n');
       const r = box.run('setup-wsl.sh', [], { SETUP_ROOT: sys, FAKE_SYS: box.dir, MSYS: 'winsymlinks:sys' });
@@ -473,7 +474,7 @@ esac
       mkdirSync(`${sys}/etc`, { recursive: true });
       mkdirSync(`${sys}/run/systemd/system`, { recursive: true });
       writeFileSync(`${sys}/etc/os-release`, 'VERSION_ID="24.04"\n');
-      for (const [name, text] of Object.entries(SYS_FAKES)) writeFileSync(`${box.bin}/${name}`, text);
+      for (const [name, text] of Object.entries(SYS_FAKES)) writeFileSync(`${box.bin}/${name}`, text, { mode: 0o755 });
       writeFileSync(
         `${box.bin}/gpg`,
         '#!/usr/bin/env bash\necho "fpr:::::::::0000000000000000000000000000000000000000:"\n',
@@ -489,7 +490,7 @@ esac
       const sys = `${box.dir}/sys`;
       mkdirSync(`${sys}/etc`, { recursive: true });
       writeFileSync(`${sys}/etc/os-release`, 'VERSION_ID="24.04"\n');
-      for (const [name, text] of Object.entries(SYS_FAKES)) writeFileSync(`${box.bin}/${name}`, text);
+      for (const [name, text] of Object.entries(SYS_FAKES)) writeFileSync(`${box.bin}/${name}`, text, { mode: 0o755 });
       spawnSync('bash', ['-c', `chmod +x '${box.bin}'/*`]);
       const r = box.run('setup-wsl.sh', [], { SETUP_ROOT: sys, FAKE_SYS: box.dir, MSYS: 'winsymlinks:sys' });
       expect(r.code).not.toBe(0);
