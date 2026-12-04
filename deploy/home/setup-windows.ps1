@@ -2,7 +2,7 @@
 <#
 .SYNOPSIS
     Windows side of NESTO home staging (decision 113): WSL2 distro `nesto`, the keepalive task, key-only SSH from the
-    dev computer. Run once by the owner in an administrator PowerShell; safe to run again (idempotent). Each check
+    DELL (the dev laptop). Runs on the ASUS (the staging computer). Run once by the owner in an administrator PowerShell; safe to run again (idempotent). Each check
     prints OK (already right), SET (changed now), FIX (needs the owner, with what to do) or INFO (nothing to do).
 
 .DESCRIPTION
@@ -50,6 +50,7 @@ $DistroName = 'nesto'
 $TaskName = 'NESTO staging keepalive'
 $FirewallRuleName = 'NESTO dev SSH'
 $Script:Fixes = 0
+Write-Output "NESTO staging setup: run this on the ASUS (the staging computer), in an administrator PowerShell."
 
 function Write-Check {
     param([ValidateSet('OK', 'SET', 'FIX', 'INFO')] [string] $State, [string] $Text)
@@ -282,7 +283,7 @@ else { Write-Check OK "built-in rule 'OpenSSH-Server-In-TCP' (any address) is of
 
 $rule = Get-NetFirewallRule -DisplayName $FirewallRuleName -ErrorAction SilentlyContinue
 $ruleAddress = if ($null -ne $rule) { ($rule | Get-NetFirewallAddressFilter).RemoteAddress } else { $null }
-$prompt = if ($null -ne $ruleAddress) { "Dev computer's LAN address (Enter keeps the current one)" } else { "Dev computer's LAN address (e.g. 192.168.x.y)" }
+$prompt = if ($null -ne $ruleAddress) { "The DELL's LAN address (the dev laptop; Enter keeps the current one)" } else { "The DELL's LAN address (the dev laptop, e.g. 192.168.x.y)" }
 $typed = (Read-Host $prompt).Trim()
 if ($typed -eq '' -and $null -ne $ruleAddress) { $address = [string]$ruleAddress }
 else { $address = $typed }
