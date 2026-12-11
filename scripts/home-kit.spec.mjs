@@ -550,4 +550,16 @@ esac
       if (f !== 'minio-staging-setup.sh') expect(text, f).toMatch(/^set -euo pipefail$/m);
     }
   });
+
+  // setup-wsl.sh links /usr/local/sbin/<helper> -> /opt/nesto/bin/<helper>; the library is only in /opt/nesto/bin.
+  it.skipIf(!hasBash || process.platform === 'win32')('helpers find nesto-lib.sh through a symlink', () => {
+    for (const f of ['nesto-pull', 'nesto-staging', 'nesto-env', 'nesto-restore']) {
+      const text = readFileSync(join(root, 'deploy/home', f), 'utf8');
+      expect(text, f).toContain('bin_dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"');
+      const link = join(box.dir, `link-${f}`);
+      spawnSync('ln', ['-sfn', join(root, 'deploy/home', f), link]);
+      const r = spawnSync('bash', [link, '--no-such-option'], { encoding: 'utf8', env: { ...process.env } });
+      expect(`${r.stdout}${r.stderr}`, f).not.toMatch(/nesto-lib\.sh: No such file/);
+    }
+  });
 });

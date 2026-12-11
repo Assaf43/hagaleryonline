@@ -14,7 +14,8 @@
 # Every secret reaches docker by NAME only (-e NAME, or the environment Compose interpolates), never as a value.
 set -euo pipefail
 
-bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Through the /usr/local/sbin symlink too: the library sits next to the real file.
+bin_dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 # shellcheck source=deploy/home/nesto-lib.sh
 . "$bin_dir/nesto-lib.sh"
 umask 077

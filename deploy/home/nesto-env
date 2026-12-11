@@ -19,7 +19,8 @@
 #                                the file is 0600 (root), the staging root is in place
 set -euo pipefail
 
-bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Through the /usr/local/sbin symlink too: the library sits next to the real file.
+bin_dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 # shellcheck source=deploy/home/nesto-lib.sh
 . "$bin_dir/nesto-lib.sh"
 umask 077
