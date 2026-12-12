@@ -13,7 +13,9 @@
     - Installs Ubuntu 24.04 as the distro `nesto` (its virtual disk stays under %LOCALAPPDATA% on C:) and caps the disk
       at 40 GB (the distro is stopped for that only when the disk is not capped yet; the keepalive task is started
       again at the end).
-    - Registers the scheduled task "NESTO staging keepalive": at startup, whether anyone is signed in or not, as the
+    - Registers the scheduled task "NESTO staging keepalive": at startup and every 5 minutes after (a WSL update or
+      `wsl --shutdown` stops the distro and wsl.exe exits non-zero, which Task Scheduler does not restart on; a
+      running instance makes the repeat a no-op), whether anyone is signed in or not, as the
       current user, it runs `wsl.exe -d nesto -u root --exec /bin/sh -c "..."`: /opt/nesto/bin/nesto-keepalive, or
       `sleep infinity` while setup-wsl.sh has not installed it yet. Windows itself asks for this
       user's password (schtasks prompt); the script never sees it.
@@ -194,16 +196,20 @@ if ($null -ne $task) {
     $action = $task.Actions | Select-Object -First 1
     $taskOk = ($action.Execute -eq $wslExe -and $action.Arguments -eq $taskArgs -and
         $task.Principal.UserId -like "*$env:USERNAME" -and $task.Principal.LogonType -eq 'Password' -and
-        ($task.Triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' }))
+        ($task.Triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' }) -and
+        ($task.Triggers | Where-Object { $_.CimClass.CimClassName -eq 'MSFT_TaskTimeTrigger' -and $_.Repetition.Interval -eq 'PT5M' }))
 }
 if ($taskOk -and $ResetTaskPassword) { $taskOk = $false }
-if ($taskOk) { Write-Check OK "scheduled task '$TaskName' (at startup, as $user, signed in or not)" }
+if ($taskOk) { Write-Check OK "scheduled task '$TaskName' (at startup and every 5 minutes, as $user, signed in or not)" }
 else {
     $xml = @"
 <?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo><Description>NESTO home staging: keeps the WSL distro nesto (Docker, staging) running without a signed-in user.</Description></RegistrationInfo>
-  <Triggers><BootTrigger><Enabled>true</Enabled><Delay>PT1M</Delay></BootTrigger></Triggers>
+  <Triggers>
+    <BootTrigger><Enabled>true</Enabled><Delay>PT1M</Delay></BootTrigger>
+    <TimeTrigger><StartBoundary>2026-01-01T00:00:00</StartBoundary><Enabled>true</Enabled><Repetition><Interval>PT5M</Interval><StopAtDurationEnd>false</StopAtDurationEnd></Repetition></TimeTrigger>
+  </Triggers>
   <Principals><Principal id="Author"><LogonType>Password</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
@@ -226,7 +232,7 @@ else {
     $created = $LASTEXITCODE
     Remove-Item $xmlPath -ErrorAction SilentlyContinue
     if ($created -ne 0) { Write-Check FIX "creating the task '$TaskName' failed (wrong password?): run this script again" }
-    else { Write-Check SET "scheduled task '$TaskName' (at startup, as $user, signed in or not)" }
+    else { Write-Check SET "scheduled task '$TaskName' (at startup and every 5 minutes, as $user, signed in or not)" }
 }
 
 # ---- 5. D2: OpenSSH Server, key-only, from the dev computer only ----

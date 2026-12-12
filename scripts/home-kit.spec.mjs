@@ -516,6 +516,12 @@ esac
     // The keepalive task falls back to `sleep infinity` until setup-wsl.sh installs nesto-keepalive.
     expect(ps1).toContain('then exec /opt/nesto/bin/nesto-keepalive; fi; exec sleep infinity');
     expect(ps1).toContain('Start-ScheduledTask -TaskName $TaskName');
+    // A WSL update or `wsl --shutdown` ends wsl.exe with a non-zero code, which Task Scheduler does not restart on:
+    // the task also repeats every 5 minutes (IgnoreNew makes that a no-op while it runs), and a task without the
+    // repeat is registered again.
+    expect(ps1).toMatch(/<TimeTrigger>.*<Repetition><Interval>PT5M<\/Interval>/);
+    expect(ps1).toContain('<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>');
+    expect(ps1).toMatch(/MSFT_TaskTimeTrigger' -and \$_\.Repetition\.Interval -eq 'PT5M'/);
     // A refused --set-sparse is information only; the unsafe override is never suggested.
     expect(ps1).not.toMatch(/allow-unsafe/i);
     expect(ps1).toMatch(/if \(\$LASTEXITCODE -eq 0\) \{ Write-Check OK 'administrators_authorized_keys ACL/);
