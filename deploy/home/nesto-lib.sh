@@ -149,7 +149,7 @@ _nesto_smoke() {
   local failed=0 code
   # _get <host> <path>: sets $code, body in $work/body, headers in $work/headers.
   _get() {
-    code="$(nsenter -t "$pid" -n -- curl -sS --max-time 30 --resolve "$2:443:127.0.0.1" --cacert "$ca" \
+    code="$(nsenter -t "$pid" -n -- curl -sS --max-time 30 --resolve "$1:443:127.0.0.1" --cacert "$ca" \
       -K "$NESTO_SMOKE_AUTH" -o "$work/body" -D "$work/headers" -w '%{http_code}' "https://$1$2" 2>/dev/null)" ||
       code="000"
   }

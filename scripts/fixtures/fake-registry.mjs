@@ -105,13 +105,15 @@ function main(argv) {
   let write = null;
   let config = null;
   let url = null;
+  const resolves = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '-o') out = argv[++i];
     else if (arg === '-D') dump = argv[++i];
     else if (arg === '-w') write = argv[++i];
     else if (arg === '-K') config = argv[++i];
-    else if (['-H', '--max-time', '--resolve', '--cacert'].includes(arg)) i++;
+    else if (arg === '--resolve') resolves.push(argv[++i]);
+    else if (['-H', '--max-time', '--cacert'].includes(arg)) i++;
     else if (/^https?:\/\//.test(arg)) url = arg;
   }
   let stdinConfig = '';
@@ -143,6 +145,12 @@ function main(argv) {
   }
 
   if (hostname === 'staging.hagaleryonline.co.il' || hostname === 'admin-staging.hagaleryonline.co.il') {
+    // Like real curl inside Caddy's namespace: only `--resolve <this host>:443:127.0.0.1` reaches Caddy; without it
+    // the public name does not resolve there (exit 6, http_code 000).
+    if (!resolves.includes(`${hostname}:443:127.0.0.1`)) {
+      if (write) process.stdout.write(write.replace('%{http_code}', '000'));
+      return 6;
+    }
     // The staging gate: the -K file must hold the login.
     const login = config && config !== '-' && existsSync(config) ? readFileSync(config, 'utf8') : '';
     const answer = /^user = "/m.test(login)
