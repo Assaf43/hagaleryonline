@@ -163,7 +163,13 @@ if ($isSparse) { Write-Check OK 'virtual disk sparse' }
 # sparse (recent WSL refuses --set-sparse) is left as it is, so a re-run never stops staging for the flag alone.
 $terminated = $false
 if (-not $capped) {
-    Invoke-Wsl @('--terminate', $DistroName) | Out-Null
+    # The size check above started the WSL utility VM, and it keeps the VHD attached while it is up: --terminate of
+    # the distro is not enough ("VHD is currently in use"). Stop the keepalive first (it would start the distro again
+    # within 5 minutes), then shut WSL down whole; the task is started again at the end of this script.
+    if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
+        Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    }
+    Invoke-Wsl @('--shutdown') | Out-Null
     $terminated = $true
 }
 if (-not $capped) {
