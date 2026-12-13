@@ -384,6 +384,24 @@ describe.skipIf(!hasBash)('home staging kit', { timeout: 300_000 }, () => {
       expect(box.lines(box.files.dockerLog)).toEqual([]);
       expect(readdirSync(shm())).toEqual([]);
     });
+
+    it('media restores one prefix with the app keys by name, and refuses a prefix outside media/', () => {
+      const r = box.run('nesto-restore', ['media', '--prefix', 'media/public/products/27/'], { NESTO_SHM: shm() }, identity);
+      expect(r.code, r.out).toBe(0);
+      const call = box.lines(box.files.dockerLog).find((l) => l.includes(' restore-media '));
+      expect(call).toContain('-e RESTORE_S3_ACCESS_KEY_ID -e RESTORE_S3_SECRET_ACCESS_KEY');
+      expect(call).toContain('--identity /run/identity.txt --prefix media/public/products/27/');
+      expect(readdirSync(shm())).toEqual([]);
+      const seen = `${r.out}\n${box.read(box.files.dockerLog)}`;
+      expect(seen).not.toContain('SENTINELIDENTITY');
+      for (const secret of Object.values(SECRETS)) expect(seen).not.toContain(secret);
+      writeFileSync(box.files.dockerLog, '');
+      for (const bad of ['db/x', 'media/../x', 'media/other/x', 'media/public/../private/x']) {
+        expect(box.run('nesto-restore', ['media', '--prefix', bad], { NESTO_SHM: shm() }, identity).code).toBe(2);
+      }
+      expect(box.run('nesto-restore', ['media'], { NESTO_SHM: shm() }, identity).code).toBe(2);
+      expect(box.lines(box.files.dockerLog)).toEqual([]);
+    });
   });
 
   describe('setup-wsl', () => {

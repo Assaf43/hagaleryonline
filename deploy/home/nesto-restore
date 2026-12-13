@@ -10,6 +10,8 @@
 #                                                      into nesto_restored (--keep, owner nesto_owner), migrate it, start
 #                                                      api / web on it, smoke test (and find order <n>), switch back to
 #                                                      nesto, smoke test again, drop nesto_restored
+#   nesto-restore media --prefix <media/...>           restore-media of the backup objects under the prefix into the
+#                                                      media buckets (objects that exist are skipped)
 # The backup-reader key comes from the env file: a staging simplification (9f keeps the reader key off the server).
 # Every secret reaches docker by NAME only (-e NAME, or the environment Compose interpolates), never as a value.
 set -euo pipefail
@@ -29,19 +31,25 @@ cmd="${1:-}"
 shift || true
 object=''
 order=''
+prefix=''
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --object) object="${2:-}"; shift 2 ;;
     --order) order="${2:-}"; shift 2 ;;
+    --prefix) prefix="${2:-}"; shift 2 ;;
     *) cmd=usage; break ;;
   esac
 done
-if [[ "$cmd" != check && "$cmd" != drill ]]; then
-  sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+if [[ "$cmd" != check && "$cmd" != drill && "$cmd" != media ]]; then
+  sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
   exit 2
 fi
 if [[ -n "$object" && ! "$object" =~ ^db/[0-9]{4}-[0-9]{2}-[0-9]{2}/nesto-[0-9TZ:.-]+\.dump\.age$ ]]; then
   echo "restore: --object must be a key like db/<date>/nesto-<ISO>.dump.age" >&2
+  exit 2
+fi
+if [[ "$cmd" == media && ( ! "$prefix" =~ ^media/(public|private)/[A-Za-z0-9._/-]*$ || "$prefix" == *..* ) ]]; then
+  echo "restore: media needs --prefix media/public/... or media/private/..." >&2
   exit 2
 fi
 if [[ -n "$order" && ! "$order" =~ ^[0-9]{1,12}$ ]]; then
@@ -99,6 +107,22 @@ export MC_HOST_r
 tag="$(nesto_state_get current)"
 [[ -n "$tag" ]] || die "nothing deployed yet"
 nesto_lock
+
+if [[ "$cmd" == media ]]; then
+  # The media buckets are written with the app's keys (RESTORE_S3_*), the backup bucket read with the reader key.
+  RESTORE_S3_ACCESS_KEY_ID="$(env_value S3_ACCESS_KEY_ID)" || die "S3_ACCESS_KEY_ID is missing"
+  RESTORE_S3_SECRET_ACCESS_KEY="$(env_value S3_SECRET_ACCESS_KEY)" || die "S3_SECRET_ACCESS_KEY is missing"
+  export RESTORE_S3_ACCESS_KEY_ID RESTORE_S3_SECRET_ACCESS_KEY
+  nesto_log "restore: media from $prefix"
+  nesto_dc "$tag" run --rm --no-deps -T \
+    -e BACKUP_READ_ACCESS_KEY_ID -e BACKUP_READ_SECRET_ACCESS_KEY \
+    -e RESTORE_S3_ACCESS_KEY_ID -e RESTORE_S3_SECRET_ACCESS_KEY \
+    -v "$secret_dir/identity:/run/identity.txt:ro" \
+    backup node apps/api/dist/backup/main.js restore-media --identity /run/identity.txt --prefix "$prefix" ||
+    die "media restore FAILED (see above)"
+  nesto_log "restore: media restore done"
+  exit 0
+fi
 
 # 3. The newest dump, listed with the backup-reader key (the minio-client image of the overlay).
 if [[ -z "$object" ]]; then
