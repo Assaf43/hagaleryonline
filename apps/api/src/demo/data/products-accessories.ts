@@ -11,7 +11,7 @@ export const ACCESSORY_PRODUCTS: DemoProduct[] = [
     category: 'lighting',
     rooms: ['dining'],
     attributes: { material: ['rattan'], style: ['boho'] },
-    colors: ['natural-oak'],
+    colors: ['sand'],
     sizes: [{ width: 50, depth: 50, height: 35, weight: 2, price: 690 }],
     delivery: { mode: 'in_stock', leadDays: 7, stock: 16 },
     createdDaysAgo: 21,
@@ -19,7 +19,7 @@ export const ACCESSORY_PRODUCTS: DemoProduct[] = [
     countryOfOrigin: 'אינדונזיה',
     warrantyMonths: 12,
     careHe: CARE.lamp,
-    photos: photoIds('lustra-rattan-pendant', ['natural-oak']),
+    photos: photoIds('lustra-rattan-pendant', ['sand']),
   },
   {
     modelName: 'FOKUS',

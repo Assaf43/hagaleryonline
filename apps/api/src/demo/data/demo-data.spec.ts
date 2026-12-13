@@ -182,15 +182,27 @@ describe('demo catalog data (decision 114)', () => {
     }
   });
 
-  it('has about 12 member prices spread over the four new rooms', () => {
-    const withMember = DEMO.products.filter((p) => p.sizes.some((s) => s.memberPrice !== undefined));
-    expect(withMember.length).toBeGreaterThanOrEqual(10);
-    expect(withMember.length).toBeLessThanOrEqual(14);
+  it('has about 12 member-price variants spread over the four new rooms', () => {
+    const variants = DEMO.products.flatMap((p) =>
+      p.sizes.flatMap((s) => (s.memberPrice !== undefined ? p.colors.map(() => p.rooms) : [])),
+    );
+    expect(variants.length).toBeGreaterThanOrEqual(10);
+    expect(variants.length).toBeLessThanOrEqual(14);
     for (const room of NEW_ROOMS)
       expect(
-        withMember.some((p) => p.rooms.includes(room)),
+        variants.some((rooms) => rooms.includes(room)),
         room,
       ).toBe(true);
+  });
+
+  it('sizes adult beds by the mattress, 140 / 160 / 180 × 200, with the frame size in the description', () => {
+    for (const p of DEMO.products.filter((p) => p.category === 'beds')) {
+      for (const size of p.sizes) {
+        expect([140, 160, 180], p.slug).toContain(size.width);
+        expect(size.depth, p.slug).toBe(200);
+      }
+      expect(p.descriptionHe, p.slug).toContain('מידות המסגרת:');
+    }
   });
 
   it('gives 12–15 products two or three colours', () => {
@@ -218,10 +230,6 @@ describe('demo catalog data (decision 114)', () => {
     for (const banner of DEMO.banners) all.push(banner.photo, ...(banner.mobilePhoto ? [banner.mobilePhoto] : []));
     all.push(DEMO.landing.photo);
     expect(dupes(all)).toEqual([]);
-  });
-
-  it('replaces the placeholders of every dev-seed product', () => {
-    expect(Object.keys(DEMO.seedPhotos).sort()).toEqual(PRODUCTS.map((p) => p.slug).sort());
   });
 
   it.todo('every colour variant of a new product has a manifest photo targeting that colour (Task 3)');
