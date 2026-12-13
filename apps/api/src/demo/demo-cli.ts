@@ -1,3 +1,6 @@
+import { demoSourceDir } from './demo-guard.js';
+import { fetchPhotos } from './fetch.js';
+import { loadManifest } from './manifest.js';
 import { DEMO_SUBCOMMANDS, type DemoFlags, type DemoSubcommand } from './demo-types.js';
 
 export const DEMO_USAGE =
@@ -18,6 +21,21 @@ export function isDemoSubcommand(value: string | undefined): value is DemoSubcom
  */
 export async function runDemoCli(sub: DemoSubcommand, flags: DemoFlags): Promise<number> {
   void flags;
+  if (sub === 'fetch') return runFetch();
   console.error(`demo-catalog ${sub}: not implemented`);
   return 1;
+}
+
+async function runFetch(): Promise<number> {
+  const manifest = loadManifest();
+  const dir = demoSourceDir(process.env);
+  const r = await fetchPhotos(manifest, dir);
+  console.log(
+    `demo-catalog fetch: ${r.downloaded} downloaded (${(r.bytes / 1_048_576).toFixed(1)} MB), ${r.skipped} already there, ${r.failed.length} failed -> ${dir}`,
+  );
+  if (r.failed.length > 0) {
+    console.error(`Failed photo ids: ${r.failed.join(', ')}`);
+    return 1;
+  }
+  return 0;
 }

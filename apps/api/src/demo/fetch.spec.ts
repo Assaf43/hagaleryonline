@@ -1,0 +1,162 @@
+import { mkdtemp, readdir, readFile, rm, stat, mkdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import sharp from 'sharp';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { fetchPhotos } from './fetch.js';
+import type { DemoPhoto } from './demo-types.js';
+
+function photo(id: string, downloadUrl: string): DemoPhoto {
+  return {
+    id,
+    target: { kind: 'product', slug: 'x' },
+    pageUrl: 'https://unsplash.com/photos/x',
+    author: 'A',
+    authorUrl: 'https://unsplash.com/@a',
+    source: 'unsplash',
+    licenseName: 'Unsplash License',
+    licenseUrl: 'https://unsplash.com/license',
+    downloadUrl,
+    width: 10,
+    height: 10,
+  };
+}
+
+async function image(format: 'jpeg' | 'png' | 'webp'): Promise<Buffer> {
+  return sharp({ create: { width: 8, height: 8, channels: 3, background: '#888' } })
+    [format]()
+    .toBuffer();
+}
+
+const U = 'https://images.unsplash.com/';
+let dir: string;
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'demo-fetch-'));
+});
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+function respond(body: Buffer, type: string): Response {
+  return new Response(new Uint8Array(body), { status: 200, headers: { 'content-type': type } });
+}
+
+describe('fetchPhotos', () => {
+  it('downloads allow-listed photos with the extension from the content type', async () => {
+    const jpg = await image('jpeg');
+    const png = await image('png');
+    const webp = await image('webp');
+    const bodies: Record<string, [Buffer, string]> = {
+      [`${U}a`]: [jpg, 'image/jpeg'],
+      'https://images.pexels.com/b': [png, 'image/png'],
+      'https://pexels.com/c': [webp, 'image/webp'],
+    };
+    const calls: string[] = [];
+    const impl = (async (url: string) => {
+      calls.push(url);
+      const [b, t] = bodies[url]!;
+      return respond(b, t);
+    }) as unknown as typeof fetch;
+    const manifest = [
+      photo('a', `${U}a`),
+      photo('b', 'https://images.pexels.com/b'),
+      photo('c', 'https://pexels.com/c'),
+    ];
+    const r = await fetchPhotos(manifest, dir, impl);
+    expect(r).toMatchObject({ downloaded: 3, skipped: 0, failed: [] });
+    expect(r.bytes).toBe(jpg.length + png.length + webp.length);
+    expect((await readdir(join(dir, 'photos'))).sort()).toEqual(['a.jpg', 'b.png', 'c.webp']);
+  });
+
+  it('refuses other hosts and plus.unsplash.com without a request or a file', async () => {
+    let called = 0;
+    const impl = (async () => {
+      called++;
+      return respond(await image('jpeg'), 'image/jpeg');
+    }) as unknown as typeof fetch;
+    const r = await fetchPhotos(
+      [
+        photo('evil', 'https://example.com/a.jpg'),
+        photo('plus', 'https://plus.unsplash.com/a'),
+        photo('http', 'http://images.unsplash.com/a'),
+        photo('lookalike', 'https://images.unsplash.com.evil.com/a'),
+      ],
+      dir,
+      impl,
+    );
+    expect(called).toBe(0);
+    expect(r.downloaded).toBe(0);
+    expect(r.failed.sort()).toEqual(['evil', 'http', 'lookalike', 'plus']);
+    await expect(readdir(join(dir, 'photos'))).resolves.toEqual([]);
+  });
+
+  it('skips an existing non-empty file, re-downloads an empty one', async () => {
+    await mkdir(join(dir, 'photos'), { recursive: true });
+    await writeFile(join(dir, 'photos', 'a.jpg'), 'x');
+    await writeFile(join(dir, 'photos', 'b.jpg'), '');
+    const jpg = await image('jpeg');
+    let called = 0;
+    const impl = (async () => {
+      called++;
+      return respond(jpg, 'image/jpeg');
+    }) as unknown as typeof fetch;
+    const r = await fetchPhotos([photo('a', `${U}a`), photo('b', `${U}b`)], dir, impl);
+    expect(r).toMatchObject({ downloaded: 1, skipped: 1, failed: [] });
+    expect(called).toBe(1);
+    expect((await stat(join(dir, 'photos', 'b.jpg'))).size).toBe(jpg.length);
+  });
+
+  it('rejects a wrong content type, non-image bytes and HTTP errors; leaves no file or temp file', async () => {
+    const jpg = await image('jpeg');
+    const impl = (async (url: string) => {
+      if (url.endsWith('type')) return respond(jpg, 'text/html');
+      if (url.endsWith('bytes')) return respond(Buffer.from('not an image'), 'image/jpeg');
+      if (url.endsWith('mismatch')) return respond(await image('png'), 'image/jpeg');
+      return new Response('no', { status: 404 });
+    }) as unknown as typeof fetch;
+    const r = await fetchPhotos(
+      [
+        photo('type', `${U}type`),
+        photo('bytes', `${U}bytes`),
+        photo('mismatch', `${U}mismatch`),
+        photo('gone', `${U}gone`),
+      ],
+      dir,
+      impl,
+    );
+    expect(r.downloaded).toBe(0);
+    expect(r.failed.sort()).toEqual(['bytes', 'gone', 'mismatch', 'type']);
+    await expect(readdir(join(dir, 'photos'))).resolves.toEqual([]);
+  });
+
+  it('counts a network error as failed and keeps going', async () => {
+    const jpg = await image('jpeg');
+    const impl = (async (url: string) => {
+      if (url.endsWith('boom')) throw new Error('network');
+      return respond(jpg, 'image/jpeg');
+    }) as unknown as typeof fetch;
+    const r = await fetchPhotos([photo('boom', `${U}boom`), photo('ok', `${U}ok`)], dir, impl);
+    expect(r).toMatchObject({ downloaded: 1, failed: ['boom'] });
+  });
+
+  it('passes a 30 second abort signal and runs at most 4 downloads at once', async () => {
+    const jpg = await image('jpeg');
+    let active = 0;
+    let peak = 0;
+    const signals: Array<AbortSignal | undefined> = [];
+    const impl = (async (_url: string, init?: RequestInit) => {
+      signals.push(init?.signal ?? undefined);
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((r) => setTimeout(r, 15));
+      active--;
+      return respond(jpg, 'image/jpeg');
+    }) as unknown as typeof fetch;
+    const manifest = Array.from({ length: 12 }, (_, i) => photo(`p${i}`, `${U}p${i}`));
+    const r = await fetchPhotos(manifest, dir, impl);
+    expect(r.downloaded).toBe(12);
+    expect(peak).toBe(4);
+    expect(signals.every((s) => s instanceof AbortSignal)).toBe(true);
+    expect(await readFile(join(dir, 'photos', 'p0.jpg'))).toEqual(jpg);
+  });
+});
