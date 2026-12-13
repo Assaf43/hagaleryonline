@@ -386,7 +386,12 @@ describe.skipIf(!hasBash)('home staging kit', { timeout: 300_000 }, () => {
     });
 
     it('media restores one prefix with the app keys by name, and refuses a prefix outside media/', () => {
-      const r = box.run('nesto-restore', ['media', '--prefix', 'media/public/products/27/'], { NESTO_SHM: shm() }, identity);
+      const r = box.run(
+        'nesto-restore',
+        ['media', '--prefix', 'media/public/products/27/'],
+        { NESTO_SHM: shm() },
+        identity,
+      );
       expect(r.code, r.out).toBe(0);
       const call = box.lines(box.files.dockerLog).find((l) => l.includes(' restore-media '));
       expect(call).toContain('-e RESTORE_S3_ACCESS_KEY_ID -e RESTORE_S3_SECRET_ACCESS_KEY');
