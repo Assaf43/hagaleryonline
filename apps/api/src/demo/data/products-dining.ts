@@ -190,7 +190,7 @@ export const DINING_PRODUCTS: DemoProduct[] = [
     countryOfOrigin: 'סין',
     warrantyMonths: 12,
     careHe: CARE.metal,
-    photos: photoIds('fenna-metal-chair', ['black']),
+    photos: ['fenna-metal-chair-1'],
   },
   {
     modelName: 'LIRA',
@@ -276,7 +276,7 @@ export const DINING_PRODUCTS: DemoProduct[] = [
     category: 'display-cabinets',
     rooms: ['dining'],
     attributes: { material: ['oak-veneer', 'glass'], 'storage-type': ['doors'], style: ['nordic'] },
-    colors: ['natural-oak', 'black'],
+    colors: ['black'],
     sizes: [{ width: 90, depth: 40, height: 180, weight: 60, price: 3990 }],
     delivery: { mode: 'in_stock', leadDays: 14, stock: 5 },
     createdDaysAgo: 44,
@@ -285,7 +285,7 @@ export const DINING_PRODUCTS: DemoProduct[] = [
     warrantyMonths: 24,
     requiresAssembly: true,
     careHe: CARE.wood,
-    photos: photoIds('glasen-display-cabinet', ['natural-oak', 'black']),
+    photos: ['glasen-display-cabinet-1'],
   },
   {
     modelName: 'ELVA',

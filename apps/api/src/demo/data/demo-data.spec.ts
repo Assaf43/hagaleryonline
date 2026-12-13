@@ -1,5 +1,6 @@
 import { CONTENT_LIMITS, HOME_PRODUCT_COUNTS } from '@hg/models';
 import { ATTRIBUTES, CATEGORIES, PRODUCTS, ROOMS, type CategorySeed } from '../../seed/seed-data.js';
+import { loadManifest } from '../manifest.js';
 import { DEMO, DEMO_PROMO_PREFIX, demoVariantSkus } from './index.js';
 
 /** Spec §4.2 base-price ranges per category, in agorot (₪ × 100). */
@@ -52,6 +53,8 @@ const countKey = (category: string) =>
       ? 'sideboards+display-cabinets'
       : category;
 
+/** Products where only one good photo was found (listed in the PR). */
+const SINGLE_PHOTO_PRODUCTS = ['fenna-metal-chair', 'glasen-display-cabinet', 'sitta-kids-chair'];
 const NEW_ROOMS = ['bedroom', 'dining', 'home-office', 'kids'];
 const SIZED = new Set(['beds', 'dining-tables', 'desks', 'wardrobes']);
 const agorot = (shekels: number) => Math.round(shekels * 100);
@@ -216,6 +219,7 @@ describe('demo catalog data (decision 114)', () => {
     const all: string[] = [];
     for (const p of DEMO.products) {
       if (p.colors.length > 1) for (const color of p.colors) expect(p.photos, p.slug).toContain(`${p.slug}-${color}`);
+      else if (SINGLE_PHOTO_PRODUCTS.includes(p.slug)) expect(p.photos, p.slug).toEqual([`${p.slug}-1`]);
       else expect(p.photos, p.slug).toEqual([`${p.slug}-1`, `${p.slug}-2`]);
       for (const id of p.photos)
         expect(id === `${p.slug}-1` || id === `${p.slug}-2` || p.colors.some((c) => id === `${p.slug}-${c}`), id).toBe(
@@ -232,8 +236,48 @@ describe('demo catalog data (decision 114)', () => {
     expect(dupes(all)).toEqual([]);
   });
 
-  it.todo('every colour variant of a new product has a manifest photo targeting that colour (Task 3)');
-  it.todo('every product photo id exists in the manifest with full credits from an allowed host (Task 3)');
+  it('links every photo id to the manifest and every manifest photo to a use', () => {
+    const manifest = new Map(loadManifest().map((p) => [p.id, p]));
+    const used = new Set<string>();
+    const use = (id: string) => {
+      expect(manifest.has(id), id).toBe(true);
+      used.add(id);
+    };
+    for (const p of DEMO.products) {
+      for (const id of p.photos) {
+        use(id);
+        const photo = manifest.get(id)!;
+        expect(photo.target.kind, id).toBe('product');
+        if (photo.target.kind === 'product') expect(photo.target.slug, id).toBe(p.slug);
+      }
+      // A multi-colour product has a photo for every colour, linked to that colour.
+      if (p.colors.length > 1)
+        for (const color of p.colors) {
+          const target = manifest.get(`${p.slug}-${color}`)!.target;
+          expect(target, p.slug).toMatchObject({ kind: 'product', slug: p.slug, color });
+        }
+    }
+    for (const ids of Object.values(DEMO.seedPhotos)) ids.forEach(use);
+    for (const banner of DEMO.banners) {
+      use(banner.photo);
+      if (banner.mobilePhoto) use(banner.mobilePhoto);
+    }
+    use(DEMO.landing.photo);
+    expect([...manifest.keys()].filter((id) => !used.has(id))).toEqual([]);
+  });
+
+  it('has a photo of 2000 px or more on the long side for every banner and the landing page', () => {
+    const manifest = new Map(loadManifest().map((p) => [p.id, p]));
+    const ids = [
+      ...DEMO.banners.flatMap((b) => [b.photo, ...(b.mobilePhoto ? [b.mobilePhoto] : [])]),
+      DEMO.landing.photo,
+    ];
+    expect(ids).toHaveLength(7);
+    for (const id of ids) {
+      const photo = manifest.get(id)!;
+      expect(Math.max(photo.width, photo.height), id).toBeGreaterThanOrEqual(2000);
+    }
+  });
 
   it('cross-links existing seed products to the new rooms only', () => {
     const seedSlugs = new Set(PRODUCTS.map((p) => p.slug));

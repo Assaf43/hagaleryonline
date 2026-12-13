@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../app.module.js';
 import { StorageProvider } from '../media/storage.js';
@@ -6,6 +8,7 @@ import { demoSourceDir } from './demo-guard.js';
 import { fetchPhotos } from './fetch.js';
 import { runLoad } from './load-catalog.js';
 import { loadManifest } from './manifest.js';
+import { renderPreview } from './credits.js';
 import { DEMO_SUBCOMMANDS, type DemoFlags, type DemoSubcommand } from './demo-types.js';
 
 export const DEMO_USAGE =
@@ -25,10 +28,21 @@ export function isDemoSubcommand(value: string | undefined): value is DemoSubcom
  * are filled in by later tasks; until then each prints "not implemented" and returns 1.
  */
 export async function runDemoCli(sub: DemoSubcommand, flags: DemoFlags): Promise<number> {
+  if (sub === 'preview') return runPreview();
   if (sub === 'fetch') return runFetch();
   if (sub === 'load') return runLoadCli(flags);
   console.error(`demo-catalog ${sub}: not implemented`);
   return 1;
+}
+
+/** Writes the preview page into the source folder (nothing is downloaded, no database). */
+function runPreview(): number {
+  const dir = demoSourceDir(process.env);
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, 'preview.html');
+  writeFileSync(file, renderPreview(loadManifest()));
+  console.log(`demo-catalog preview: ${file}`);
+  return 0;
 }
 
 async function runFetch(): Promise<number> {

@@ -137,7 +137,7 @@ export const KIDS_PRODUCTS: DemoProduct[] = [
     countryOfOrigin: 'ליטא',
     warrantyMonths: 12,
     careHe: CARE.kids,
-    photos: photoIds('sitta-kids-chair', ['white']),
+    photos: ['sitta-kids-chair-1'],
   },
 
   // ---- Kids storage ----

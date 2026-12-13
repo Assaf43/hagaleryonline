@@ -61,6 +61,8 @@ export type DemoPhotoTarget =
 
 /** One manifest entry (spec §5): everything needed to credit the photo and download it. */
 export interface DemoPhoto {
+  /** Short English description of what the photo shows (for the preview page). */
+  description?: string;
   id: string;
   target: DemoPhotoTarget;
   /** Page of the photo on the source site. */
