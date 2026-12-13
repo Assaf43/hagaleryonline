@@ -4,27 +4,13 @@
  * loader converts to agorot), dates are relative to the moment of `load`, never absolute.
  */
 import type { HomeSectionKind, ProductSource } from '@hg/models';
+import type { Delivery, ProductSeed, SizeSeed } from '../seed/seed-data.js';
 
-/** Mirrors `Delivery` in `prisma/seed-data.ts` (the seed lives outside `src`, so it is not imported). */
-export type DemoDelivery =
-  | { mode: 'in_stock'; leadDays: number; stock: number }
-  | { mode: 'pre_order'; leadDays: number; expectedInDays: number }
-  | { mode: 'made_to_order'; leadDays: number; productionDays: number }
-  | { mode: 'out_of_stock'; leadDays: number };
+/** Delivery of a product (the dev seed's type). */
+export type DemoDelivery = Delivery;
 
-/** One size of a product (mirrors `SizeSeed`); dimensions in cm. */
-export interface DemoSize {
-  width: number;
-  depth: number;
-  height: number;
-  weight?: number;
-  seatHeight?: number;
-  seatDepth?: number;
-  chaiseWidth?: number;
-  chaiseDepth?: number;
-  /** ₪, VAT included. */
-  price: number;
-  compareAt?: number;
+/** One size of a product (the dev seed's `SizeSeed`, dimensions in cm, prices in ₪) plus an optional member price. */
+export interface DemoSize extends SizeSeed {
   /** ₪, below `price` (the DB CHECK), shown to signed-in members. */
   memberPrice?: number;
 }
@@ -52,29 +38,16 @@ export interface DemoAttributeValue {
   labelHe: string;
 }
 
-/** Same shape as `ProductSeed`, minus the placeholder drawing, plus rooms and photos. */
-export interface DemoProduct {
-  modelName: string;
-  slug: string;
-  nameHe: string;
-  descriptionHe: string;
-  category: string;
+/** The dev seed's `ProductSeed` without the placeholder drawing, plus rooms, care text, member prices and photos. */
+export interface DemoProduct extends Omit<ProductSeed, 'image' | 'sizes'> {
   /** Every room the product belongs to (many). */
   rooms: string[];
-  /** Attribute code → value codes (closed lists). */
-  attributes: Record<string, string[]>;
-  colors: string[];
-  fabrics?: string[];
-  sides?: string[];
   sizes: DemoSize[];
-  delivery: DemoDelivery;
-  createdDaysAgo: number;
-  popularity: number;
-  countryOfOrigin?: string;
-  warrantyMonths?: number;
-  requiresAssembly?: boolean;
   careHe?: string;
-  /** Photo ids from the manifest, in display order; the first is the main photo. */
+  /**
+   * Photo ids from the manifest, in display order; the first is the main photo. `<slug>-<colour>` is linked to that
+   * colour, `<slug>-1`, `<slug>-2` are product-level.
+   */
   photos: string[];
 }
 
@@ -137,6 +110,10 @@ export interface DemoBanner {
   ctaLabelHe?: string;
   linkUrl: string;
   altHe: string;
+  /** Manifest photo id of the desktop image (e.g. `banner-hero`). */
+  photo: string;
+  /** Manifest photo id of the mobile image; none = the desktop image on every screen. */
+  mobilePhoto?: string;
 }
 
 /** One home section: its kind, optional title, and settings with demo references by key / slug, not by id. */
@@ -169,8 +146,10 @@ export interface DemoLanding {
   introHtml: string;
   outroHtml?: string;
   altHe: string;
-  /** Key of the landing photo in the manifest. */
-  imageKey: string;
+  /** Manifest photo id of the landing image. */
+  photo: string;
+  /** Manifest photo id of the mobile image; none = the desktop image on every screen. */
+  mobilePhoto?: string;
   source: DemoProductSource;
   status: 'draft' | 'published';
   startsInDays: number;
@@ -225,4 +204,21 @@ export interface DemoFlags {
   replace: boolean;
   /** `remove`: delete the orders that used demo data instead of refusing. */
   deleteDemoOrders: boolean;
+}
+
+/** The whole demo catalog (`data/index.ts`). */
+export interface DemoData {
+  rooms: DemoRoom[];
+  categories: DemoCategory[];
+  /** Closed-list values the demo creates when missing (never deleted when the owner already had them). */
+  newAttributeValues: DemoAttributeValue[];
+  products: DemoProduct[];
+  /** Dev-seed product slug → extra demo rooms it is linked to. */
+  crossLinks: Record<string, string[]>;
+  /** Dev-seed product slug → product-level photo ids (replacing the placeholder drawing). */
+  seedPhotos: Record<string, string[]>;
+  promotions: DemoPromotion[];
+  banners: DemoBanner[];
+  home: DemoHome;
+  landing: DemoLanding;
 }
