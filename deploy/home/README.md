@@ -14,8 +14,8 @@ with the expected output of each check: [checklist.md](checklist.md).
 | `nesto-pull` + `.service` + `.timer` | systemd, every 3 minutes                                         | the deployer                                                                                                                 |
 | `nesto-staging`                      | root (`sudo`)                                                    | status, manual deploy, rollback, pause, smoke test, logs                                                                     |
 | `nesto-env`                          | root                                                             | the env file: init, set, staging login, check                                                                                |
-| `nesto-restore`                      | root                                                             | restore check and the disaster drill (identity on stdin)                                                                     |
-| `nesto-keepalive`                    | the scheduled task                                               | keeps the distro up with no one signed in                                                                                    |
+| `nesto-restore`                      | root                                                             | restore check, the disaster drill and a media restore (identity on stdin)                                                    |
+| `nesto-keepalive`                    | the scheduled task                                               | keeps the distro up with no one signed in (task at boot, repeated every 5 minutes)                                           |
 | `nesto-lib.sh`                       | sourced by the four helpers                                      | paths, compose arguments, deploy + smoke + rollback, prune                                                                   |
 
 ## Layout inside `nesto`
@@ -126,6 +126,7 @@ nesto-env check                 # check-env.mjs (both compose files, in the nest
 
 nesto-restore check  < <staging age identity file>   # restore-db into a temporary DB, then drop it
 nesto-restore drill [--order <n>] < <identity file>   # the full disaster drill (plan Task 14)
+nesto-restore media --prefix media/public/<prefix> < <identity file>   # restore one media prefix (existing objects skipped)
 ```
 
 **First deploy** (empty database): `nesto-staging deploy <sha> --allow-unmerged --first` brings the version up
@@ -137,7 +138,9 @@ timer does nothing until that first deploy exists, so it never deploys onto the 
 **Prompts need a terminal.** `nesto-env set` / `set-staging-auth` refuse to run without one: over `ssh` without `-t`
 the remote side has no tty and the local terminal echoes every key typed. Run them in an interactive session
 (`ssh nesto-home`, then `wsl -d nesto -u root`), or as one command with `ssh -t nesto-home wsl -d nesto -u root --
-nesto-env set CLOUDFLARED_TOKEN`. `--stdin` reads piped input instead (scripts and specs only). `nesto-restore` reads
+nesto-env set CLOUDFLARED_TOKEN`. `--stdin` reads piped input instead (scripts, specs, and a one-shot block that generates the password and sets it on
+both sides). In an `ssh -t` prompt, paste with a right-click; Backspace may enter a hidden character, so if a pasted
+value was edited, set it again. `nesto-restore` reads
 the identity from stdin: redirect a file (`ssh nesto-home wsl -d nesto -u root -- nesto-restore check < key.txt`; a
 file is never echoed), or paste it in an `ssh -t` session.
 
@@ -156,9 +159,12 @@ ends of a file saved on Windows are dropped in tmpfs) into
 `backup` container and is deleted when the script ends, also on failure. The backup-reader key comes from the env
 file: a staging simplification (9f keeps the reader key off the server).
 
-**Media restore (plan Task 14), by hand:** `restore-media` puts objects back into the bucket their backup prefix
-names and skips objects that exist, so the check is: delete one photo from the staging public bucket, then restore that
-one prefix. Inside `/opt/nesto/app`, with the identity in tmpfs as above (`/dev/shm/<dir>/identity`, uid 1000, 0400):
+**Media restore (plan Task 14):** `nesto-restore media --prefix media/public/<prefix> < <identity file>` (added during
+the bring-up). `restore-media` puts objects back into the bucket their backup prefix names and skips objects that
+exist, so the check is: note the sha256 of a few objects, delete them from the staging public bucket, restore that one
+prefix and compare (done 2026-12-13 for `media/public/products/27/`: 3 objects back, sha256 matched, `Cache-Control`
+and `Content-Type` kept). What the helper runs, by hand, inside `/opt/nesto/app`, with the identity in tmpfs as above
+(`/dev/shm/<dir>/identity`, uid 1000, 0400):
 
 ```sh
 set -a; . /opt/nesto/env/staging.env; set +a    # values into this shell only, never printed
@@ -172,8 +178,29 @@ IMAGE_TAG=$(cat /opt/nesto/state/current) docker compose -p nesto -f docker-comp
 
 Then close the shell (the values leave with it) and delete the tmpfs folder.
 
+**After changing a value a running service reads** (`nesto-env set-staging-auth`, or `nesto-env set` of e.g.
+`ALERT_EMAIL`): the file changes, the running containers do not. Recreate the service by hand (a `nesto-staging` command
+for this is still a TODO):
+
+```sh
+. /opt/nesto/bin/nesto-lib.sh
+nesto_dc "$(cat /opt/nesto/state/current)" up -d --no-deps --force-recreate --wait caddy   # or api, for ALERT_EMAIL
+nesto-staging smoke
+```
+
 **Updating the helpers:** they are copied from the clone by `setup-wsl.sh`. After a change in `deploy/home/`, run
 `bash /opt/nesto/app/deploy/home/setup-wsl.sh` again (the deployer never replaces itself).
+
+**The keepalive task** starts at boot and **repeats every 5 minutes** (a running instance makes the repeat a no-op).
+The repeat was added after Windows Update installed a new WSL on 2026-12-12: the update stopped the WSL VM, the task
+exited, and Task Scheduler does not restart a task that exits with an error, so staging stayed down until someone
+started the distro. Now it comes back within 5 minutes by itself (drill: `wsl --terminate nesto` → back in 192 s).
+
+**`systemd-binfmt` shows failed:** expected. Interop is off in `wsl.conf` (Linux cannot start Windows programs), so
+that unit has nothing to register. `systemctl --failed` listing only it is fine.
+
+**SSH shell:** the ASUS's default OpenSSH shell is cmd.exe, so `ssh nesto-home <command>` runs in cmd; start every
+Linux command with `wsl -d nesto -u root --`.
 
 **Windows password change:** the keepalive task stores the Windows user's password (it runs with no one signed in).
 After a Windows or Microsoft-account password change, run `setup-windows.ps1 -ResetTaskPassword` (it re-registers the task and

@@ -66,7 +66,26 @@ prints the full command). Until then every later migrate refuses to run; the old
 Staging runs on the owner's home computer (WSL2 distro `nesto`, Cloudflare Tunnel, no published port) and deploys
 itself: `nesto-pull` checks the `:staging` image on GHCR every 3 minutes and runs `deploy.sh` with the
 `deploy/home/docker-compose.home.yml` overlay. Setup, helpers and checks: [home/README.md](home/README.md) and
-[home/checklist.md](home/checklist.md).
+[home/checklist.md](home/checklist.md). Hosts: `staging.hagaleryonline.co.il` and `admin-staging.hagaleryonline.co.il`,
+both behind the staging gate (basic auth except `/api/health` and `/robots.txt`, `X-Robots-Tag: noindex, nofollow`).
+Live since 2026-12-12; the bring-up results are in the 9c-2 PR and the checklist.
+
+**Cloudflare cache rules** (free plan, in this order; the same rules go on production in 9f):
+
+1. Bypass cache: `(starts_with(http.request.uri.path, "/api/")) or (http.request.uri.path eq "/robots.txt")`.
+   `/robots.txt` is there because Cloudflare caches `.txt` by default (hours, from its browser TTL): the uptime monitor
+   on `/robots.txt` stayed "up" through a tunnel outage, and a cached `Disallow: /` could linger after the production
+   switch.
+2. `/media/` and `/static-media/` eligible for cache, edge TTL "respect origin".
+
+HTML keeps the default (not cached); no "cache everything" rule. Also: Always HTTPS, TLS 1.2 minimum, Automatic HTTPS
+Rewrites on, HSTS off at Cloudflare (Caddy sends it), Rocket Loader, E-mail Obfuscation, Cloudflare Fonts and Bot Fight
+Mode off.
+
+**Restore on staging** (identity on stdin, never in a file on the home computer): `nesto-restore check` (restore-db into a
+temporary DB and compare row counts), `nesto-restore drill [--order <n>]` (the full disaster drill) and
+`nesto-restore media --prefix media/public/<prefix>` (restore one media prefix from the backup bucket; existing objects
+are skipped). Backups on the same computer are a code proof, not a disaster copy; the off-site bucket is 9f.
 
 **Images and the pointer (spec 9c.4):** CI (`.github/workflows/ci.yml`, job `publish`) pushes
 `ghcr.io/assaf43/nesto-{app,caddy,backup}:<sha>` on every push to `main` and on a manual run from any branch, never
