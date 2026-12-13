@@ -535,7 +535,9 @@ esac
     // The distro is stopped only when the disk needs it, and the keepalive is started again at the end.
     // Only a missing cap stops the distro; a refused sparse flag alone never does. The resize needs the whole WSL VM
     // down (it keeps the VHD attached after the size check), so the keepalive is stopped and WSL shut down first.
-    expect(ps1).toMatch(/if \(-not \$capped\) \{[\s\S]*?Stop-ScheduledTask -TaskName \$TaskName[\s\S]*?Invoke-Wsl @\('--shutdown'\)[\s\S]*?\$terminated = \$true/);
+    expect(ps1).toMatch(
+      /if \(-not \$capped\) \{[\s\S]*?Stop-ScheduledTask -TaskName \$TaskName[\s\S]*?Invoke-Wsl @\('--shutdown'\)[\s\S]*?\$terminated = \$true/,
+    );
     expect(ps1).not.toMatch(/Invoke-Wsl @\('--terminate', \$DistroName\)/);
     expect(ps1).not.toMatch(/-not \$capped -or -not \$isSparse/);
     // The keepalive task falls back to `sleep infinity` until setup-wsl.sh installs nesto-keepalive.
