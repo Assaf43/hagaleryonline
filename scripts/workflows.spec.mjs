@@ -1,0 +1,295 @@
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import yaml from 'js-yaml';
+import { afterEach, describe, expect, it } from 'vitest';
+
+// Spec 9c.4 (decisions 103, 113): the GHCR publish job and the :staging pointer in ci.yml, and the staging-pin
+// workflow (the remote rollback of the home staging). The workflows are parsed as YAML; the shell steps that decide
+// (the pointer move, the sha checks) are also run in bash against fake docker / git or a throwaway git repository.
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const WORKFLOWS = ['ci.yml', 'staging-pin.yml'];
+const raw = Object.fromEntries(
+  WORKFLOWS.map((f) => [f, readFileSync(join(root, '.github/workflows', f), 'utf8').replaceAll('\r\n', '\n')]),
+);
+const wf = Object.fromEntries(WORKFLOWS.map((f) => [f, yaml.load(raw[f])]));
+const ci = wf['ci.yml'];
+const pin = wf['staging-pin.yml'];
+const hasBash = spawnSync('bash', ['-c', 'true']).status === 0;
+if (!hasBash) console.warn('workflows.spec: bash not found on PATH, the script cases are skipped');
+
+const SHA = 'a'.repeat(40);
+const OWNER = 'ghcr.io/assaf43';
+const IMAGES = ['nesto-app', 'nesto-caddy', 'nesto-backup'];
+const MAIN_ONLY = "github.event_name == 'push' && github.ref == 'refs/heads/main'";
+const SHA_PIN = /^[^@\s]+@[0-9a-f]{40}$/;
+
+/** Every job of every workflow as [file, id, job]. */
+const allJobs = () => WORKFLOWS.flatMap((f) => Object.entries(wf[f].jobs).map(([id, job]) => [f, id, job]));
+const stepOf = (job, name) => {
+  const step = job.steps.find((s) => s.name === name);
+  if (!step) throw new Error(`no step "${name}"`);
+  return step;
+};
+const stepIndex = (job, pred) => job.steps.findIndex(pred);
+/** All strings anywhere in a value (step `with`, env, run ...). */
+const strings = (v) =>
+  typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : [];
+
+let dirs = [];
+afterEach(() => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true });
+  dirs = [];
+});
+const tempDir = () => {
+  const d = mkdtempSync(join(tmpdir(), 'workflows-spec-')).replaceAll('\\', '/');
+  dirs.push(d);
+  return d;
+};
+const exe = (path, text) => {
+  writeFileSync(path, text);
+  chmodSync(path, 0o755);
+};
+/** Runs a step's `run:` script in bash, as the runner does, with its env plus `env`. */
+function runStep(step, env, { cwd, bin } = {}) {
+  const dir = tempDir();
+  const file = `${dir}/step.sh`;
+  writeFileSync(file, step.run);
+  const r = spawnSync('bash', ['-e', file], {
+    cwd: cwd ?? dir,
+    encoding: 'utf8',
+    env: { ...process.env, ...env, ...(bin ? { PATH: `${bin}${delimiter}${process.env.PATH}` } : {}) },
+  });
+  return { code: r.status, out: `${r.stdout}${r.stderr}` };
+}
+
+/** Fake docker (logs its arguments; `imagetools inspect --raw` prints one body per repository, or fails for the
+ * repositories in $FAKE_MISSING) and fake git (`ls-remote` answers $FAKE_HEAD for main). */
+function fakes() {
+  const bin = `${tempDir()}/bin`;
+  mkdirSync(bin);
+  const log = `${dirname(bin)}/docker.log`;
+  exe(
+    `${bin}/docker`,
+    `#!/usr/bin/env bash
+echo "$*" >> "${log}"
+if [[ "$1 $2 $3" == "buildx imagetools inspect" ]]; then
+  ref="\${@: -1}"
+  for m in \${FAKE_MISSING:-}; do [[ "$ref" == *"/$m:"* ]] && exit 1; done
+  echo "manifest of \${ref%:*}"
+fi
+exit 0
+`,
+  );
+  exe(
+    `${bin}/git`,
+    `#!/usr/bin/env bash
+if [[ "$1" == ls-remote ]]; then printf '%s\\trefs/heads/main\\n' "$FAKE_HEAD"; exit 0; fi
+exit 1
+`,
+  );
+  const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) : []);
+  return { bin, calls };
+}
+
+describe('workflows (spec 9c.4)', () => {
+  it('publish never tags latest', () => {
+    for (const f of WORKFLOWS) {
+      expect(raw[f], f).not.toMatch(/:latest\b|type=raw,value=latest|latest=true/);
+    }
+    const publish = ci.jobs.publish;
+    expect(publish.needs).toEqual(expect.arrayContaining(['check', 'docker']));
+    const builds = publish.steps.filter((s) => s.uses?.startsWith('docker/build-push-action@'));
+    expect(builds.map((s) => s.with.target).sort()).toEqual(['app', 'backup', 'caddy']);
+    for (const s of builds) {
+      const name = `nesto-${s.with.target}`;
+      // Exactly one tag: <owner>/<name>:<sha>.
+      expect(s.with.tags.trim().split(/[\n,]/)).toEqual([`${OWNER}/${name}:\${{ github.sha }}`]);
+      expect(s.with.push).toBe(true);
+      expect(s.with.platforms).toBe('linux/amd64');
+      expect(s.with.provenance).toBe(false);
+      expect(s.with.sbom).toBe(false);
+      expect(s.with['build-args']).toBe('APP_VERSION=${{ github.sha }}');
+      expect(s.with.labels).toContain('org.opencontainers.image.revision=${{ github.sha }}');
+      expect(s.with['cache-from']).toBe(`type=gha,scope=${name}`);
+    }
+    // Every tag any workflow writes with imagetools is :staging.
+    for (const [f, id, job] of allJobs()) {
+      for (const s of job.steps ?? []) {
+        for (const m of (s.run ?? '').matchAll(/imagetools create\b[^\n]*--tag "([^"]+)"/g)) {
+          expect(m[1], `${f} ${id}`).toBe(`${OWNER}/$name:staging`);
+        }
+      }
+    }
+  });
+
+  it('only main moves the staging tag', () => {
+    // The publish job runs on a push to main or a dispatch from any branch, and never touches :staging.
+    expect(ci.on).toHaveProperty('workflow_dispatch');
+    expect(ci.jobs.publish.if).toBe(`(${MAIN_ONLY}) || github.event_name == 'workflow_dispatch'`);
+    expect(JSON.stringify(ci.jobs.publish)).not.toContain('staging');
+    // In ci.yml only the staging job mentions :staging, and only a push to main runs it.
+    const movers = Object.entries(ci.jobs).filter(([, job]) => JSON.stringify(job.steps ?? []).includes(':staging'));
+    expect(movers.map(([id]) => id)).toEqual(['staging']);
+    const staging = ci.jobs.staging;
+    expect(staging.if).toBe(MAIN_ONLY);
+    expect(staging.needs).toBe('publish');
+    expect(staging.concurrency).toEqual({ group: 'staging-pointer', 'cancel-in-progress': false });
+    // staging-pin is the only other writer: a manual workflow, serialised with the move above.
+    expect(Object.keys(pin.on)).toEqual(['workflow_dispatch']);
+    expect(pin.jobs.pin.concurrency).toEqual({ group: 'staging-pointer', 'cancel-in-progress': false });
+
+    if (!hasBash) return;
+    const move = stepOf(staging, 'Move :staging (caddy, backup, then app)');
+    expect(move.env.SHA).toBe('${{ github.sha }}');
+
+    // Still the head of main: all three :<sha> are checked first, then caddy, backup and app LAST.
+    let f = fakes();
+    let r = runStep(move, { SHA, REPO_URL: 'https://example.test/repo.git', FAKE_HEAD: SHA }, { bin: f.bin });
+    expect(r.code, r.out).toBe(0);
+    const creates = f.calls().filter((c) => c.includes('imagetools create'));
+    expect(creates).toEqual(
+      ['nesto-caddy', 'nesto-backup', 'nesto-app'].map(
+        (n) => `buildx imagetools create --prefer-index=false --tag ${OWNER}/${n}:staging ${OWNER}/${n}:${SHA}`,
+      ),
+    );
+    const firstCreate = f.calls().findIndex((c) => c.includes('imagetools create'));
+    for (const n of IMAGES) {
+      expect(f.calls().indexOf(`buildx imagetools inspect --raw ${OWNER}/${n}:${SHA}`)).toBeLessThan(firstCreate);
+    }
+
+    // main moved on while this run built: an older run never moves :staging back.
+    f = fakes();
+    r = runStep(move, { SHA, REPO_URL: 'https://example.test/repo.git', FAKE_HEAD: 'b'.repeat(40) }, { bin: f.bin });
+    expect(r.code, r.out).toBe(0);
+    expect(f.calls().filter((c) => c.includes('imagetools create'))).toEqual([]);
+
+    // An image missing: nothing moves.
+    f = fakes();
+    r = runStep(
+      move,
+      { SHA, REPO_URL: 'https://example.test/repo.git', FAKE_HEAD: SHA, FAKE_MISSING: 'nesto-backup' },
+      { bin: f.bin },
+    );
+    expect(r.code).not.toBe(0);
+    expect(f.calls().filter((c) => c.includes('imagetools create'))).toEqual([]);
+  });
+
+  it('every job declares permissions', () => {
+    for (const f of WORKFLOWS) expect(wf[f].permissions, `${f} top level`).toEqual({});
+    const writers = { 'ci.yml publish': 1, 'ci.yml staging': 1, 'staging-pin.yml pin': 1 };
+    for (const [f, id, job] of allJobs()) {
+      const key = `${f} ${id}`;
+      expect(job.permissions, key).toBeTypeOf('object');
+      expect(job.permissions, key).toHaveProperty('contents', 'read');
+      for (const [scope, level] of Object.entries(job.permissions)) {
+        if (scope === 'packages' && writers[key]) expect(level, key).toBe('write');
+        else expect(level, `${key} ${scope}`).toBe('read');
+      }
+      if (writers[key]) expect(job.permissions, key).toEqual({ contents: 'read', packages: 'write' });
+    }
+  });
+
+  it('secret-using steps pin actions by sha', () => {
+    const seesSecrets = (job) =>
+      JSON.stringify(job).includes('secrets.') || Object.values(job.permissions ?? {}).includes('write');
+    const pinned = [];
+    for (const [f, id, job] of allJobs()) {
+      if (!seesSecrets(job)) continue;
+      for (const s of job.steps) {
+        if (s.uses) {
+          expect(s.uses, `${f} ${id}`).toMatch(SHA_PIN);
+          // The version sits in a comment on the same line.
+          expect(raw[f], s.uses).toMatch(new RegExp(`uses: ${s.uses.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')} # v\\d`));
+          pinned.push(`${f} ${id}`);
+        }
+        // A secret only as the docker/login-action password, never in a script or its env.
+        for (const [k, v] of Object.entries(s)) {
+          if (k === 'with' && s.uses?.startsWith('docker/login-action@')) {
+            expect(v.password).toBe('${{ secrets.GITHUB_TOKEN }}');
+            expect(v.registry).toBe('ghcr.io');
+            continue;
+          }
+          for (const text of strings(v)) expect(text, `${f} ${id} ${k}`).not.toContain('secrets.');
+        }
+      }
+    }
+    expect(new Set(pinned)).toEqual(new Set(['ci.yml publish', 'ci.yml staging', 'staging-pin.yml pin']));
+    // No workflow puts an expression an outsider controls straight into a script.
+    for (const [f, id, job] of allJobs()) {
+      for (const s of job.steps ?? []) {
+        expect(s.run ?? '', `${f} ${id}`).not.toMatch(/\$\{\{\s*(inputs\.|github\.event\.|github\.head_ref)/);
+      }
+    }
+    // The lint images are pinned by tag and digest.
+    const lint = JSON.stringify(ci.jobs['lint-deploy'].steps);
+    expect(lint).toMatch(/koalaman\/shellcheck:v[\d.]+@sha256:[0-9a-f]{64}/);
+    expect(lint).toMatch(/rhysd\/actionlint:[\d.]+@sha256:[0-9a-f]{64}/);
+  });
+
+  it('pin refuses a sha that is not on main', () => {
+    const job = pin.jobs.pin;
+    expect(pin.on.workflow_dispatch.inputs.sha).toMatchObject({ required: true, type: 'string' });
+    expect(pin.concurrency).toEqual({ group: 'staging-pin', 'cancel-in-progress': false });
+    const format = stepOf(job, 'Check the sha format');
+    const onMain = stepOf(job, 'Refuse a sha that is not on main');
+    const images = stepOf(job, 'Refuse a sha without all three images');
+    const move = stepOf(job, 'Move :staging (caddy, backup, then app)');
+    for (const s of [format, onMain, images, move]) expect(s.env.SHA).toBe('${{ inputs.sha }}');
+    const checkout = stepIndex(job, (s) => s.uses?.startsWith('actions/checkout@'));
+    expect(job.steps[checkout].with).toMatchObject({ ref: 'main', 'fetch-depth': 0, 'persist-credentials': false });
+    // Order: format, checkout of main, on main, images, move.
+    const order = [format, job.steps[checkout], onMain, images, move].map((s) => job.steps.indexOf(s));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(move.run.indexOf('nesto-caddy')).toBeLessThan(move.run.indexOf('nesto-app'));
+
+    if (!hasBash) return;
+    // The format check: only 40 lowercase hex; nothing in the input runs.
+    for (const bad of ['', SHA.slice(1), SHA.toUpperCase(), `${SHA}\n`, `$(touch pwned)${SHA.slice(15)}`, `${SHA};x`]) {
+      const dir = tempDir();
+      const r = runStep(format, { SHA: bad }, { cwd: dir });
+      expect(r.code, JSON.stringify(bad)).not.toBe(0);
+      expect(existsSync(`${dir}/pwned`)).toBe(false);
+      if (bad) expect(r.out).not.toContain(bad.trim());
+    }
+    expect(runStep(format, { SHA }).code).toBe(0);
+
+    // A real repository: main with two commits (as checked out with full history), a side branch with one more.
+    const repo = tempDir();
+    const git = (...args) => {
+      const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], {
+        cwd: repo,
+        encoding: 'utf8',
+      });
+      if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+      return r.stdout.trim();
+    };
+    git('init', '-q', '-b', 'main');
+    git('commit', '-q', '--allow-empty', '-m', 'one');
+    const old = git('rev-parse', 'HEAD');
+    git('commit', '-q', '--allow-empty', '-m', 'two');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    git('checkout', '-q', '-b', 'side');
+    git('commit', '-q', '--allow-empty', '-m', 'side');
+    const side = git('rev-parse', 'HEAD');
+    git('checkout', '-q', 'main');
+
+    expect(runStep(onMain, { SHA: old }, { cwd: repo }).code).toBe(0);
+    const offMain = runStep(onMain, { SHA: side }, { cwd: repo });
+    expect(offMain.code).not.toBe(0);
+    expect(offMain.out).toContain('not an ancestor of main');
+    const unknown = runStep(onMain, { SHA: 'c'.repeat(40) }, { cwd: repo });
+    expect(unknown.code).not.toBe(0);
+    expect(unknown.out).toContain('not a commit of this repository');
+
+    // A missing image is refused before anything moves.
+    const f = fakes();
+    const r = runStep(images, { SHA, FAKE_MISSING: 'nesto-caddy' }, { bin: f.bin });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain(`${OWNER}/nesto-caddy:${SHA} does not exist`);
+    expect(runStep(images, { SHA }, { bin: fakes().bin }).code).toBe(0);
+  });
+});

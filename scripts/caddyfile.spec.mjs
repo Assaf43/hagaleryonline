@@ -55,6 +55,11 @@ describe('global options', () => {
     expect(top).not.toMatch(/import (env|tls)-/);
   });
 
+  it('imports pki-<CADDY_TLS>.caddy inside the global options block only (decision 113)', () => {
+    expect(global).toMatch(/^\s*import pki-\{\$CADDY_TLS\}\.caddy$/m);
+    expect(config.match(/import pki-/g)).toHaveLength(1);
+  });
+
   it('filters the default (error) logger like the access log', () => {
     const filter = block(block(config, 'log default {'), 'format filter {');
     expect(filter).toMatch(/request>uri regexp \\\?\.\* ""/);

@@ -137,6 +137,16 @@ describe('tls-*.caddy', () => {
     expect(directives('tls-origin.caddy')).toBe('tls /etc/caddy/origin/cert.pem /etc/caddy/origin/key.pem');
     expect(directives('tls-auto.caddy')).toBe('');
   });
+
+  it('internal: tls internal, rooted in the pre-generated staging root (pki-internal.caddy, decision 113)', () => {
+    expect(directives('tls-internal.caddy')).toBe('tls internal');
+    const pki = block(directives('pki-internal.caddy'), 'pki {');
+    const root = block(block(pki, 'ca local {'), 'root {');
+    expect(root).toMatch(/^\s*cert \/etc\/nesto-ca\/root\.crt$/m);
+    expect(root).toMatch(/^\s*key \/etc\/nesto-ca\/root\.key$/m);
+    expect(directives('pki-origin.caddy')).toBe('');
+    expect(directives('pki-auto.caddy')).toBe('');
+  });
 });
 
 describe('cloudflare-ips.txt', () => {

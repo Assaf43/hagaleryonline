@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkResponse } from './check-security-headers.mjs';
+import { checkResponse, parseCurlUser } from './check-security-headers.mjs';
 
 const csp = (n = 'abc') =>
   `default-src 'self'; script-src 'self' 'nonce-${n}'; style-src 'self' 'nonce-${n}'; frame-ancestors 'none'`;
@@ -105,5 +105,17 @@ describe('checkResponse api', () => {
   });
   it('accepts a fetch Headers object', () => {
     expect(checkResponse(new Headers(api()), '{}', 'api')).toEqual([]);
+  });
+});
+
+describe('parseCurlUser (--auth-file)', () => {
+  it('reads the user line nesto-env writes, unescaping \\ and \"', () => {
+    expect(parseCurlUser('user = "nesto:a\\\\b\\"c"\n')).toBe('nesto:a\\b"c');
+  });
+  it('accepts --user and CRLF, ignores other lines', () => {
+    expect(parseCurlUser('# note\r\n--user "u:p"\r\n')).toBe('u:p');
+  });
+  it('returns null without a user line', () => {
+    expect(parseCurlUser('url = "https://x"\n')).toBeNull();
   });
 });

@@ -4,5 +4,11 @@
     "package": "effect",
     "reason": "ReDoS in effect Schema.TemplateLiteral decoding. effect is only a dependency of @prisma/config, which the Prisma CLI uses to load our own prisma.config.ts (generate, migrate deploy); the API process never loads it (the generated client and @prisma/adapter-pg do not import @prisma/config or effect) and no request input is ever decoded by it. prisma is a runtime dependency of @hg/api only so the image can run migrate deploy, seed and the localities script (spec 9b.1); those commands read only our own config file. npm's only 'fix' is a downgrade to Prisma 6. Re-check when Prisma ships effect >=3.22.1.",
     "reviewBy": "2027-01-31"
+  },
+  {
+    "id": "GHSA-2756-j7rr-9464",
+    "package": "unzipper",
+    "reason": "Zip Slip in unzipper Extract (writing archive entries to disk). unzipper is only a dependency of exceljs, and only exceljs' streaming WorkbookReader (lib/stream/xlsx/workbook-reader.js) requires it; the API reads uploads with workbook.xlsx.load (JSZip, in memory, apps/api/src/catalog-admin/excel/excel.service.ts) and never uses the streaming reader or extracts anything to disk. npm's only fix is a major downgrade of exceljs. Re-check when exceljs ships unzipper >=0.12.5 or drops it.",
+    "reviewBy": "2027-01-31"
   }
 ]
