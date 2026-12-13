@@ -1,5 +1,10 @@
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from '../app.module.js';
+import { StorageProvider } from '../media/storage.js';
+import { PrismaService } from '../prisma/prisma.service.js';
 import { demoSourceDir } from './demo-guard.js';
 import { fetchPhotos } from './fetch.js';
+import { runLoad } from './load-catalog.js';
 import { loadManifest } from './manifest.js';
 import { DEMO_SUBCOMMANDS, type DemoFlags, type DemoSubcommand } from './demo-types.js';
 
@@ -20,8 +25,8 @@ export function isDemoSubcommand(value: string | undefined): value is DemoSubcom
  * are filled in by later tasks; until then each prints "not implemented" and returns 1.
  */
 export async function runDemoCli(sub: DemoSubcommand, flags: DemoFlags): Promise<number> {
-  void flags;
   if (sub === 'fetch') return runFetch();
+  if (sub === 'load') return runLoadCli(flags);
   console.error(`demo-catalog ${sub}: not implemented`);
   return 1;
 }
@@ -38,4 +43,35 @@ async function runFetch(): Promise<number> {
     return 1;
   }
   return 0;
+}
+
+/**
+ * `load` with the real pieces: the application context (database, configured storage — local disk or S3), the
+ * manifest and `DEMO_SOURCE_DIR`. The manifest and the photo files are checked before anything is written.
+ */
+async function runLoadCli(flags: DemoFlags): Promise<number> {
+  let manifest;
+  try {
+    manifest = loadManifest();
+  } catch (e) {
+    console.error(`demo-catalog load: ${e instanceof Error ? e.message : String(e)}`);
+    return 1;
+  }
+  // The CLI never runs outbox jobs: that is the API's worker (as in cli.ts).
+  process.env.OUTBOX_WORKER = 'off';
+  const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'] });
+  try {
+    return await runLoad(
+      {
+        prisma: app.get(PrismaService),
+        storage: app.get(StorageProvider),
+        manifest,
+        sourceDir: demoSourceDir(process.env),
+        now: new Date(),
+      },
+      flags,
+    );
+  } finally {
+    await app.close();
+  }
 }

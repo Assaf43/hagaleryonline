@@ -1,0 +1,384 @@
+/**
+ * `demo-catalog load` (decision 114, spec §4, §4.5, §6), catalog part: rooms, categories, closed-list values, products
+ * with variants and photos, room links, and real photos for the dev seed's living-room products. Photos are processed
+ * and stored before the transaction; the database part runs in one transaction; the state file is written after it
+ * commits. Any failure deletes the photos this run stored, so no demo row and no demo file remain.
+ */
+import { ImageKind, type Prisma, type PrismaClient } from '../generated/prisma/client.js';
+import { SearchIndexer } from '../catalog/search/search-indexer.js';
+import type { StorageProvider } from '../media/storage.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import { ATTRIBUTES, CATEGORIES, PRODUCTS, ROOMS, SYNONYMS } from '../seed/seed-data.js';
+import {
+  createSeedAttribute,
+  createSeedCategoryTree,
+  createSeedProduct,
+  SAMPLE_DEFAULT_RATE,
+  type ProductBuildContext,
+  type SeedCategory,
+} from '../seed/seed-catalog.js';
+import { DEMO, DEMO_SKU_PREFIX, demoVariantSkus } from './data/index.js';
+import {
+  locateDemoPhotos,
+  removeDemoImages,
+  storeDemoImages,
+  demoImageFiles,
+  type StoredDemoImage,
+} from './demo-images.js';
+import type { DemoCreatedIds, DemoData, DemoFlags, DemoPhoto, DemoState } from './demo-types.js';
+import { databaseFingerprint, statePath, writeState } from './state.js';
+
+type Tx = Prisma.TransactionClient;
+
+/** Everything `load` works with, passed in so the e2e can use a fixture manifest and fixture photos. */
+export interface DemoLoadContext {
+  prisma: PrismaClient;
+  storage: StorageProvider;
+  manifest: readonly DemoPhoto[];
+  /** `DEMO_SOURCE_DIR`: photos in `<dir>/photos/`, the state file in `<dir>/state.json`. */
+  sourceDir: string;
+  now: Date;
+  /** Default `DEMO`. */
+  data?: DemoData;
+}
+
+/** What `loadCatalog` created; `loadDemo` adds the storage keys and (Task 5b) the content part. */
+export interface CatalogLoadResult {
+  created: Omit<DemoCreatedIds, 'storageKeys' | 'contentImages' | 'banners' | 'promotions' | 'landingPages'>;
+  replacedPlaceholderSlugs: string[];
+  /** Products created or changed (for the summary). */
+  productIds: number[];
+}
+
+/** `load` refused because demo data is already there; nothing was written. */
+export class DemoAlreadyLoaded extends Error {}
+
+/** A large catalog in one transaction: well above Prisma's 5-second default. */
+const TX_OPTIONS = { timeout: 10 * 60_000, maxWait: 30_000 };
+/** New demo products sort after the dev seed's 27 living-room products ("recommended" order). */
+const PRODUCT_SORT_BASE = 100;
+const PLACEHOLDER_URL_PREFIX = '/images/placeholder/';
+
+/** Photo ids the catalog part needs, in a stable order: the new products', then the living-room products'. */
+export function catalogPhotoIds(data: DemoData = DEMO): string[] {
+  return [...new Set([...data.products.flatMap((p) => p.photos), ...Object.values(data.seedPhotos).flat()])];
+}
+
+/** True when a `DEMO-` SKU or one of the demo rooms is in the database (spec §6: `load` refuses then). */
+export async function demoPresent(db: Tx | PrismaClient, data: DemoData = DEMO): Promise<boolean> {
+  const [variant, room] = await Promise.all([
+    db.variant.findFirst({ where: { sku: { startsWith: DEMO_SKU_PREFIX } }, select: { id: true } }),
+    db.room.findFirst({ where: { slug: { in: data.rooms.map((r) => r.slug) } }, select: { id: true } }),
+  ]);
+  return !!variant || !!room;
+}
+
+/**
+ * The colour a product photo is linked to (decision 62): `<slug>-<colour>` for one of the product's colours, otherwise
+ * product-level (null). The manifest must list the photo for that product and, when it names a colour, the same one.
+ */
+function photoColor(manifest: Map<string, DemoPhoto>, photoId: string, slug: string, colors: readonly string[]) {
+  const entry = manifest.get(photoId);
+  if (!entry) throw new Error(`Demo photo ${photoId} is not in the photo manifest`);
+  if (entry.target.kind !== 'product' || entry.target.slug !== slug)
+    throw new Error(`Demo photo ${photoId}: the manifest gives it to another target, not ${slug}`);
+  const color = colors.find((c) => photoId === `${slug}-${c}`) ?? null;
+  if ((entry.target.color ?? null) !== color)
+    throw new Error(`Demo photo ${photoId}: the manifest colour does not match the photo id`);
+  return color;
+}
+
+/** Checks every catalog photo against the manifest before anything is processed. */
+function checkManifest(ctx: DemoLoadContext, data: DemoData): void {
+  const manifest = new Map(ctx.manifest.map((p) => [p.id, p]));
+  for (const p of data.products) for (const id of p.photos) photoColor(manifest, id, p.slug, p.colors);
+  for (const [slug, ids] of Object.entries(data.seedPhotos)) for (const id of ids) photoColor(manifest, id, slug, []);
+}
+
+/**
+ * The whole `load`: refuse when demo data is present, find and store the photos, write the catalog in one
+ * transaction, then the state file. Returns the state that was written.
+ */
+export async function loadDemo(ctx: DemoLoadContext, flags: Pick<DemoFlags, 'replace'>): Promise<DemoState> {
+  const data = ctx.data ?? DEMO;
+  if (await demoPresent(ctx.prisma, data)) {
+    if (!flags.replace)
+      throw new DemoAlreadyLoaded(
+        'Demo data is already loaded (a DEMO- SKU or a demo room exists). Run `demo-catalog remove` first, or `load --replace`.',
+      );
+    // Task 6 adds `removeDemo`; `--replace` runs it here before loading again.
+    throw new Error('load --replace is not implemented yet (it needs `demo-catalog remove`).');
+  }
+
+  checkManifest(ctx, data);
+  const files = await locateDemoPhotos(ctx.sourceDir, catalogPhotoIds(data));
+  const photos = await storeDemoImages(ctx.storage, files, 'product');
+
+  let state: DemoState;
+  try {
+    state = await ctx.prisma.$transaction(async (tx) => {
+      const catalog = await loadCatalog(ctx, tx, photos);
+      // Task 5b: `loadContent(ctx, tx, catalog)` (promotions, member prices, banners, home sections, landing page).
+      return {
+        version: 1 as const,
+        databaseId: await databaseFingerprint(tx),
+        loadedAt: ctx.now.toISOString(),
+        created: {
+          ...catalog.created,
+          contentImages: [],
+          banners: [],
+          promotions: [],
+          landingPages: [],
+          storageKeys: [...photos.values()].flatMap(demoImageFiles).map((f) => f.key),
+        },
+        previousHome: [],
+        replacedPlaceholderSlugs: catalog.replacedPlaceholderSlugs,
+      };
+    }, TX_OPTIONS);
+  } catch (e) {
+    await removeDemoImages(ctx.storage, [...photos.values()]);
+    throw e;
+  }
+  await writeState(ctx.sourceDir, state);
+  return state;
+}
+
+/** `demo-catalog load`: prints a summary, or the reason it refused / failed. Returns the exit code. */
+export async function runLoad(ctx: DemoLoadContext, flags: Pick<DemoFlags, 'replace'>): Promise<number> {
+  try {
+    const state = await loadDemo(ctx, flags);
+    const c = state.created;
+    console.log(
+      `demo-catalog load: ${c.rooms.length} rooms, ${c.categories.length} categories, ${c.attributeValues.length} values, ` +
+        `${c.products.length} products created, ${state.replacedPlaceholderSlugs.length} living-room products got photos, ` +
+        `${c.storageKeys.length} files stored. State: ${statePath(ctx.sourceDir)}. ` +
+        'A running API shows the change within a minute.',
+    );
+    return 0;
+  } catch (e) {
+    console.error(`demo-catalog load: ${e instanceof Error ? e.message : String(e)}`);
+    return 1;
+  }
+}
+
+/** The catalog part, inside the `load` transaction. `photos` are the stored product photos by id. */
+export async function loadCatalog(
+  ctx: DemoLoadContext,
+  tx: Tx,
+  photos: Map<string, StoredDemoImage>,
+): Promise<CatalogLoadResult> {
+  const data = ctx.data ?? DEMO;
+  const now = ctx.now.getTime();
+  const created: CatalogLoadResult['created'] = {
+    attributes: [],
+    searchSynonyms: [],
+    shippingRates: [],
+    rooms: [],
+    categories: [],
+    attributeValues: [],
+    products: [],
+  };
+  const touched = new Set<number>();
+  const manifest = new Map(ctx.manifest.map((p) => [p.id, p]));
+
+  // ---- Base structure of the dev seed, only what is missing (spec §6 "fresh database") ----
+  for (const [index, a] of ATTRIBUTES.entries()) {
+    const attribute = await tx.attribute.findUnique({ where: { code: a.code }, include: { values: true } });
+    if (!attribute) {
+      created.attributes.push((await createSeedAttribute(tx, a, index)).id);
+      continue;
+    }
+    for (const [i, [code, labelHe, hex]] of a.values.entries())
+      if (!attribute.values.some((v) => v.code === code))
+        created.attributeValues.push(
+          (
+            await tx.attributeValue.create({
+              data: { attributeId: attribute.id, code, labelHe, swatchHex: hex ?? null, sortOrder: i },
+            })
+          ).id,
+        );
+  }
+  for (const v of data.newAttributeValues) {
+    const attribute = await tx.attribute.findUnique({ where: { code: v.attribute }, include: { values: true } });
+    if (!attribute) throw new Error(`Unknown attribute ${v.attribute}`);
+    if (attribute.values.some((x) => x.code === v.code)) continue;
+    const sortOrder = Math.max(-1, ...attribute.values.map((x) => x.sortOrder)) + 1;
+    created.attributeValues.push(
+      (
+        await tx.attributeValue.create({
+          data: { attributeId: attribute.id, code: v.code, labelHe: v.labelHe, sortOrder },
+        })
+      ).id,
+    );
+  }
+  const attributes = await tx.attribute.findMany({ include: { values: true } });
+  const attributeIds = new Map(attributes.map((a) => [a.code, a.id]));
+  const values = new Map<string, { id: number; labelHe: string }>();
+  const labels = new Map<number, string>();
+  for (const a of attributes)
+    for (const v of a.values) {
+      values.set(`${a.code}:${v.code}`, { id: v.id, labelHe: v.labelHe });
+      labels.set(v.id, v.labelHe);
+    }
+
+  const categories = new Map<string, SeedCategory>();
+  const existingCategory = (slug: string) => tx.category.findUnique({ where: { slug }, select: { id: true } });
+  for (const [i, seed] of CATEGORIES.entries())
+    await createSeedCategoryTree(tx, seed, i, attributeIds, categories, undefined, existingCategory, (id) =>
+      created.categories.push(id),
+    );
+
+  for (const [i, r] of ROOMS.entries())
+    if (!(await tx.room.findUnique({ where: { slug: r.slug }, select: { id: true } })))
+      created.rooms.push((await tx.room.create({ data: { slug: r.slug, nameHe: r.nameHe, sortOrder: i } })).id);
+
+  if ((await tx.searchSynonym.count()) === 0)
+    for (const terms of SYNONYMS) created.searchSynonyms.push((await tx.searchSynonym.create({ data: { terms } })).id);
+
+  if (!(await tx.shippingRate.findFirst({ where: { categoryId: null }, select: { id: true } }))) {
+    const [deliveryPrice, assemblyPrice] = SAMPLE_DEFAULT_RATE;
+    created.shippingRates.push(
+      (await tx.shippingRate.create({ data: { categoryId: null, deliveryPrice, assemblyPrice } })).id,
+    );
+  }
+
+  // ---- Demo rooms and furniture types ----
+  for (const r of data.rooms)
+    created.rooms.push((await tx.room.create({ data: { slug: r.slug, nameHe: r.nameHe, sortOrder: r.sortOrder } })).id);
+
+  const topOrder = await tx.category.aggregate({ where: { parentId: null }, _max: { sortOrder: true } });
+  let nextTop = (topOrder._max.sortOrder ?? -1) + 1;
+  for (const c of data.categories) {
+    const found = await tx.category.findUnique({
+      where: { slug: c.slug },
+      select: { id: true, nameHe: true, parent: { select: { slug: true } } },
+    });
+    if (found) {
+      categories.set(c.slug, { id: found.id, nameHe: found.nameHe, parentSlug: found.parent?.slug ?? null });
+      continue;
+    }
+    const category = await tx.category.create({
+      data: {
+        slug: c.slug,
+        nameHe: c.nameHe,
+        sortOrder: nextTop++,
+        attributes: {
+          create: c.attributes.map((code, i) => {
+            const attributeId = attributeIds.get(code);
+            if (!attributeId) throw new Error(`Unknown attribute ${code} on category ${c.slug}`);
+            return { attributeId, sortOrder: i };
+          }),
+        },
+      },
+    });
+    created.categories.push(category.id);
+    categories.set(c.slug, { id: category.id, nameHe: c.nameHe, parentSlug: null });
+  }
+  // Categories the demo products use that neither the seed nor the demo lists (e.g. ones the owner made).
+  const needed = new Set(data.products.map((p) => p.category).filter((slug) => !categories.has(slug)));
+  for (const c of await tx.category.findMany({
+    where: { slug: { in: [...needed] } },
+    select: { id: true, slug: true, nameHe: true, parent: { select: { slug: true } } },
+  }))
+    categories.set(c.slug, { id: c.id, nameHe: c.nameHe, parentSlug: c.parent?.slug ?? null });
+
+  const roomIds = new Map((await tx.room.findMany({ select: { id: true, slug: true } })).map((r) => [r.slug, r.id]));
+  const roomId = (slug: string) => {
+    const id = roomIds.get(slug);
+    if (!id) throw new Error(`Unknown room ${slug}`);
+    return id;
+  };
+
+  const build: ProductBuildContext = {
+    valueId: (code, value) => {
+      const v = values.get(`${code}:${value}`);
+      if (!v) throw new Error(`Unknown attribute value ${code}:${value}`);
+      return v.id;
+    },
+    valueLabel: (id) => labels.get(id)!,
+    categories,
+    now,
+  };
+  const imageRows = (nameHe: string, slug: string, colors: readonly string[], ids: readonly string[]) =>
+    ids.map((id, sortOrder) => {
+      const photo = photos.get(id);
+      if (!photo) throw new Error(`Demo photo ${id} was not stored`);
+      const color = photoColor(manifest, id, slug, colors);
+      const colorValue = color ? values.get(`color:${color}`) : undefined;
+      if (color && !colorValue) throw new Error(`Unknown colour ${color} of photo ${id}`);
+      return {
+        colorValueId: colorValue?.id ?? null,
+        url: photo.url,
+        storageKey: photo.storageKey,
+        widths: photo.widths,
+        width: photo.width,
+        height: photo.height,
+        altHe: colorValue ? `${nameHe} – ${colorValue.labelHe}` : nameHe,
+        kind: id.endsWith('-2') ? ImageKind.LIFESTYLE : ImageKind.CUTOUT,
+        sortOrder,
+      };
+    });
+
+  // ---- The dev seed's living-room products: real photos in place of the drawings, or the products themselves ----
+  const replacedPlaceholderSlugs: string[] = [];
+  const livingRoomId = roomId(ROOMS[0]!.slug);
+  for (const [index, p] of PRODUCTS.entries()) {
+    const ids = data.seedPhotos[p.slug] ?? [];
+    const existing = await tx.product.findUnique({
+      where: { slug: p.slug },
+      select: { id: true, images: { select: { id: true, url: true, storageKey: true } } },
+    });
+    if (existing) {
+      const placeholders = existing.images.filter((i) => !i.storageKey && i.url.startsWith(PLACEHOLDER_URL_PREFIX));
+      // A product whose drawings the owner already replaced keeps its photos.
+      if (placeholders.length === 0 || ids.length === 0) continue;
+      await tx.image.deleteMany({ where: { id: { in: placeholders.map((i) => i.id) } } });
+      const last = await tx.image.aggregate({ where: { productId: existing.id }, _max: { sortOrder: true } });
+      const base = (last._max.sortOrder ?? -1) + 1;
+      await tx.image.createMany({
+        data: imageRows(p.nameHe, p.slug, [], ids).map((row) => ({
+          ...row,
+          productId: existing.id,
+          sortOrder: base + row.sortOrder,
+        })),
+      });
+      replacedPlaceholderSlugs.push(p.slug);
+      touched.add(existing.id);
+      continue;
+    }
+    const { id } = await createSeedProduct(tx, p, build, {
+      sortOrder: index,
+      roomIds: [livingRoomId],
+      images: imageRows(p.nameHe, p.slug, [], ids),
+      skus: demoVariantSkus(p),
+    });
+    created.products.push(id);
+    touched.add(id);
+  }
+
+  // ---- The new demo products ----
+  for (const [index, p] of data.products.entries()) {
+    const { id } = await createSeedProduct(tx, p, build, {
+      sortOrder: PRODUCT_SORT_BASE + index,
+      roomIds: p.rooms.map(roomId),
+      images: imageRows(p.nameHe, p.slug, p.colors, p.photos),
+      skus: demoVariantSkus(p),
+    });
+    created.products.push(id);
+    touched.add(id);
+  }
+
+  // ---- Dev-seed products shown in the new rooms too (a product has many rooms) ----
+  for (const [slug, rooms] of Object.entries(data.crossLinks)) {
+    const product = await tx.product.findUnique({ where: { slug }, select: { id: true } });
+    if (!product) continue;
+    await tx.productRoom.createMany({
+      data: rooms.map((room) => ({ productId: product.id, roomId: roomId(room) })),
+      skipDuplicates: true,
+    });
+  }
+
+  // The indexer only uses the client it is given (`tx`); its own is never touched here.
+  await new SearchIndexer(ctx.prisma as unknown as PrismaService).reindex([...touched], tx);
+  return { created, replacedPlaceholderSlugs, productIds: [...touched] };
+}

@@ -161,6 +161,10 @@ export interface DemoLanding {
 
 /** Ids a run created, per table, so `remove` is exact. */
 export interface DemoCreatedIds {
+  /** Base structure created on a database without the dev seed (spec §6 "fresh database"): attributes (with values). */
+  attributes: number[];
+  searchSynonyms: number[];
+  shippingRates: number[];
   rooms: number[];
   categories: number[];
   attributeValues: number[];
@@ -169,7 +173,10 @@ export interface DemoCreatedIds {
   banners: number[];
   promotions: number[];
   landingPages: number[];
-  /** Storage keys written (public and private), so `remove` deletes exactly these files. */
+  /**
+   * Storage file keys written (public copies and private originals; an original's key starts with `originals/`), so
+   * `remove` deletes exactly these files.
+   */
   storageKeys: string[];
 }
 
@@ -185,7 +192,7 @@ export interface DemoPreviousHomeSection {
 /** Written to `DEMO_SOURCE_DIR` by `load`. */
 export interface DemoState {
   version: 1;
-  /** `current_database()` plus a fingerprint (first row of `system_marks` or the database creation time). */
+  /** `<current_database()>:<finished_at of the oldest _prisma_migrations row, ISO>` (`databaseFingerprint`). */
   databaseId: string;
   loadedAt: string;
   created: DemoCreatedIds;
