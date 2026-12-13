@@ -34,7 +34,7 @@ async function runFetch(): Promise<number> {
     `demo-catalog fetch: ${r.downloaded} downloaded (${(r.bytes / 1_048_576).toFixed(1)} MB), ${r.skipped} already there, ${r.failed.length} failed -> ${dir}`,
   );
   if (r.failed.length > 0) {
-    console.error(`Failed photo ids: ${r.failed.join(', ')}`);
+    for (const id of r.failed) console.error(`  ${id}: ${r.reasons[id]}`);
     return 1;
   }
   return 0;

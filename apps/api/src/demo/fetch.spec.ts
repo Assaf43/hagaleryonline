@@ -159,4 +159,40 @@ describe('fetchPhotos', () => {
     expect(signals.every((s) => s instanceof AbortSignal)).toBe(true);
     expect(await readFile(join(dir, 'photos', 'p0.jpg'))).toEqual(jpg);
   });
+
+  it('follows allowed redirects, never requests a disallowed Location, caps hops', async () => {
+    const jpg = await image('jpeg');
+    const requested: string[] = [];
+    const redirect = (to: string): Response => new Response(null, { status: 302, headers: { location: to } });
+    const impl = (async (url: string, init?: RequestInit) => {
+      requested.push(url);
+      expect(init?.redirect).toBe('manual');
+      if (url === `${U}hop`) return redirect('https://images.pexels.com/final');
+      if (url === `${U}rel`) return redirect('/final2');
+      if (url === `${U}bad`) return redirect('https://evil.example.com/x.jpg');
+      if (url === `${U}loop`) return redirect(`${U}loop`);
+      return respond(jpg, 'image/jpeg');
+    }) as unknown as typeof fetch;
+    const r = await fetchPhotos(
+      [photo('hop', `${U}hop`), photo('rel', `${U}rel`), photo('bad', `${U}bad`), photo('loop', `${U}loop`)],
+      dir,
+      impl,
+    );
+    expect(r.downloaded).toBe(2);
+    expect(r.failed.sort()).toEqual(['bad', 'loop']);
+    expect(r.reasons.bad).toMatch(/not allowed/);
+    expect(requested).not.toContain('https://evil.example.com/x.jpg');
+  });
+
+  it('rejects an unsafe photo id without writing anything', async () => {
+    let called = 0;
+    const impl = (async () => {
+      called++;
+      return respond(await image('jpeg'), 'image/jpeg');
+    }) as unknown as typeof fetch;
+    const r = await fetchPhotos([photo('../evil', `${U}a`), photo('Up', `${U}b`)], dir, impl);
+    expect(called).toBe(0);
+    expect(r.failed.sort()).toEqual(['../evil', 'Up']);
+    await expect(readdir(join(dir, 'photos'))).resolves.toEqual([]);
+  });
 });

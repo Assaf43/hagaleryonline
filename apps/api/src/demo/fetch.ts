@@ -12,6 +12,8 @@ export const ALLOWED_PHOTO_HOSTS: readonly string[] = [
 ];
 const REQUEST_TIMEOUT_MS = 30_000;
 const PARALLEL = 4;
+const MAX_REDIRECTS = 3;
+const ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 const EXTENSIONS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const FORMATS: Record<string, string> = { jpg: 'jpeg', png: 'png', webp: 'webp' };
 
@@ -19,6 +21,8 @@ export interface FetchResult {
   downloaded: number;
   skipped: number;
   failed: string[];
+  /** Why each failed id failed. */
+  reasons: Record<string, string>;
   /** Bytes written by this run. */
   bytes: number;
 }
@@ -51,7 +55,7 @@ export async function fetchPhotos(
       existing.add(name.slice(0, dot));
     }
   }
-  const result: FetchResult = { downloaded: 0, skipped: 0, failed: [], bytes: 0 };
+  const result: FetchResult = { downloaded: 0, skipped: 0, failed: [], reasons: {}, bytes: 0 };
   const queue = [...manifest];
 
   async function one(photo: DemoPhoto): Promise<void> {
@@ -59,15 +63,25 @@ export async function fetchPhotos(
       result.skipped++;
       return;
     }
-    if (!isAllowedPhotoUrl(photo.downloadUrl)) {
+    const fail = (reason: string): void => {
       result.failed.push(photo.id);
-      return;
-    }
+      result.reasons[photo.id] = reason;
+    };
+    if (!ID_PATTERN.test(photo.id)) return fail('invalid photo id');
+    if (!isAllowedPhotoUrl(photo.downloadUrl)) return fail('host not allowed');
     let tmp: string | null = null;
     try {
-      const res = await fetchImpl(photo.downloadUrl, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      let current = photo.downloadUrl;
+      let res: Response;
+      for (let hop = 0; ; hop++) {
+        res = await fetchImpl(current, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS), redirect: 'manual' });
+        if (res.status < 300 || res.status >= 400) break;
+        const location = res.headers.get('location');
+        if (hop >= MAX_REDIRECTS || !location) throw new Error('too many redirects or no Location');
+        current = new URL(location, current).toString();
+        if (!isAllowedPhotoUrl(current)) throw new Error('redirected to a host that is not allowed');
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      if (res.url && !isAllowedPhotoUrl(res.url)) throw new Error('redirected to a host that is not allowed');
       const type = (res.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
       const ext = EXTENSIONS[type];
       if (!ext) throw new Error(`unexpected content type ${type}`);
@@ -80,8 +94,8 @@ export async function fetchPhotos(
       tmp = null;
       result.downloaded++;
       result.bytes += bytes.length;
-    } catch {
-      result.failed.push(photo.id);
+    } catch (error) {
+      fail(error instanceof Error ? error.message : 'failed');
       if (tmp) await rm(tmp, { force: true });
     }
   }
