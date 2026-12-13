@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 /**
  * NFR-07 (Phase 9a): checks the security headers and the CSP nonces of live responses.
- * Usage: node scripts/check-security-headers.mjs [--kind=storefront|api] <base-url> <path…>
+ * Usage: node scripts/check-security-headers.mjs [--kind=storefront|api] [--auth-file <path>] <base-url> <path…>
+ * --auth-file: a curl config file with one `user = "name:password"` line (the staging gate, decision 113);
+ * the pair is sent as HTTP Basic auth and never appears in argv or the output.
  * One line per path (OK or the problems); exit 1 when any path has a problem.
  * `checkResponse(headers, html, kind)` is pure and unit-tested; it returns a list of problem strings.
  */
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -97,13 +100,37 @@ export function checkResponse(headers, html, kind, options = {}) {
   return problems;
 }
 
+/** The `user = "name:password"` pair of a curl config file (`\\` and `\"` unescaped), or null. */
+export function parseCurlUser(text) {
+  for (const line of String(text).split(/\r?\n/)) {
+    const m = /^\s*(?:-u|--user|user)\s*[=:]?\s*"((?:[^"\\]|\\.)*)"\s*$/.exec(line);
+    if (m) return m[1].replace(/\\(.)/g, '$1');
+  }
+  return null;
+}
+
 async function main() {
-  const args = process.argv.slice(2);
+  const raw = process.argv.slice(2);
+  const authAt = raw.indexOf('--auth-file');
+  let authHeader;
+  if (authAt >= 0) {
+    const file = raw[authAt + 1];
+    const pair = file ? parseCurlUser(readFileSync(file, 'utf8')) : null;
+    if (!pair || !pair.includes(':')) {
+      console.error('--auth-file needs a curl config file with a user = "name:password" line');
+      process.exit(2);
+    }
+    authHeader = `Basic ${Buffer.from(pair, 'utf8').toString('base64')}`;
+    raw.splice(authAt, 2);
+  }
+  const args = raw;
   const kindFlag = args.find((a) => a.startsWith('--kind='));
   const requireEnforce = args.includes('--require-enforce');
   const [base, ...paths] = args.filter((a) => !a.startsWith('--'));
   if (!base || paths.length === 0) {
-    console.error('usage: check-security-headers.mjs [--kind=storefront|api] [--require-enforce] <base-url> <path…>');
+    console.error(
+      'usage: check-security-headers.mjs [--kind=storefront|api] [--require-enforce] [--auth-file <path>] <base-url> <path…>',
+    );
     process.exit(2);
   }
   const kind = kindFlag ? kindFlag.slice(7) : paths.every((p) => p.startsWith('/api')) ? 'api' : 'storefront';
@@ -115,7 +142,11 @@ async function main() {
   for (const path of paths) {
     let line;
     try {
-      const res = await fetch(new URL(path, base), { redirect: 'manual', signal: AbortSignal.timeout(15_000) });
+      const res = await fetch(new URL(path, base), {
+        redirect: 'manual',
+        signal: AbortSignal.timeout(15_000),
+        headers: authHeader ? { authorization: authHeader } : {},
+      });
       const body = await res.text();
       const problems = checkResponse(res.headers, body, kind, { requireEnforce });
       line = problems.length ? `FAIL ${res.status} ${path}: ${problems.join('; ')}` : `OK   ${res.status} ${path}`;
