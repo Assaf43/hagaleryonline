@@ -20,7 +20,9 @@ import { LucideMinus, LucidePlus } from '@lucide/angular';
       >
         <svg lucideMinus aria-hidden="true"></svg>
       </button>
-      <span class="qty num" aria-live="polite">{{ value() }}</span>
+      <span class="qty num" aria-live="polite" aria-atomic="true"
+        ><span class="visually-hidden">כמות: </span>{{ value() }}</span
+      >
       <button
         type="button"
         class="step"

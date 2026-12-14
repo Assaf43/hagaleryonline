@@ -50,7 +50,7 @@ const DEBOUNCE_MS = 200;
     />
     <div class="visually-hidden" role="status" aria-live="polite">
       @if (open()) {
-        {{ results().length ? results().length + ' יישובים' : 'לא נמצא יישוב בשם הזה' }}
+        {{ countText() }}
       }
     </div>
     @if (open()) {
@@ -149,6 +149,12 @@ export class LocalityField {
 
   protected readonly text = signal('');
   protected readonly results = signal<LocalityOption[]>([]);
+  /** The polite count (audit A-08: one is "יישוב אחד", never "1 יישובים"). */
+  protected readonly countText = computed(() => {
+    const n = this.results().length;
+    if (!n) return 'לא נמצא יישוב בשם הזה';
+    return n === 1 ? 'נמצא יישוב אחד' : `נמצאו ${n} יישובים`;
+  });
   protected readonly open = signal(false);
   protected readonly activeIndex = signal(-1);
 

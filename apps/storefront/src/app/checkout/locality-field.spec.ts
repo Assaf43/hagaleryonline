@@ -138,6 +138,18 @@ describe('LocalityField', () => {
     expect(fixture.componentInstance.value()).toBeNull();
   });
 
+  // Audit A-08: "1 יישובים" is not Hebrew.
+  it('announces the result count in Hebrew, one and many', async () => {
+    const status = () => el.querySelector('[role="status"]')!.textContent!.trim();
+    await open('רמת', [ROWS[2]]);
+    expect(status()).toBe('נמצא יישוב אחד');
+    type('תל');
+    vi.advanceTimersByTime(200);
+    localityRequests()[0].flush(ROWS);
+    fixture.detectChanges();
+    expect(status()).toBe('נמצאו 3 יישובים');
+  });
+
   it('says when nothing was found', async () => {
     await open('zz', []);
     expect(el.textContent).toContain('לא נמצא יישוב בשם הזה');

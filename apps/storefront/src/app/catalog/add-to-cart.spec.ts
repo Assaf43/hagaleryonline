@@ -35,7 +35,8 @@ describe('AddToCart', () => {
       main: () => el.querySelector<HTMLButtonElement>('button.add')!,
       plus: () => el.querySelector<HTMLButtonElement>('button[aria-label="הגדלת הכמות"]')!,
       minus: () => el.querySelector<HTMLButtonElement>('button[aria-label="הקטנת הכמות"]')!,
-      qty: () => el.querySelector('.qty')?.textContent?.trim(),
+      // The visible number; the word before it ("כמות: ") is for screen readers only.
+      qty: () => el.querySelector('.qty')?.textContent?.replace('כמות:', '').trim(),
       status: () => el.querySelector('[role="status"]')?.textContent?.trim(),
     };
   }
