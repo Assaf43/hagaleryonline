@@ -212,3 +212,43 @@ describe('SiteHeader height for scroll padding', () => {
     vi.unstubAllGlobals();
   });
 });
+
+// Audit A-05: the phone "תפריט" button opens a modal drawer but said neither that nor whether it is open.
+describe('SiteHeader phone menu button', () => {
+  it('says it opens a dialog and whether it is open', () => {
+    const proto = HTMLDialogElement.prototype as Partial<HTMLDialogElement>;
+    const native = { showModal: proto.showModal, close: proto.close };
+    proto.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    proto.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+      this.dispatchEvent(new Event('close'));
+    };
+    try {
+      TestBed.configureTestingModule({
+        providers: [
+          { provide: PLATFORM_ID, useValue: 'server' },
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          provideRouter([]),
+        ],
+      });
+      const fixture = TestBed.createComponent(SiteHeader);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const button = el.querySelector<HTMLButtonElement>('button.only-mobile[aria-label="תפריט"]')!;
+      expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      button.click();
+      fixture.detectChanges();
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      el.querySelector<HTMLDialogElement>('dialog.drawer')!.close();
+      fixture.detectChanges();
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+    } finally {
+      proto.showModal = native.showModal;
+      proto.close = native.close;
+    }
+  });
+});

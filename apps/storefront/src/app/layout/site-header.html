@@ -4,7 +4,14 @@
 
 <header #headerEl class="header">
   <div class="container header-row">
-    <button type="button" class="icon-btn only-mobile" aria-label="תפריט" (click)="openDrawer()">
+    <button
+      type="button"
+      class="icon-btn only-mobile"
+      aria-label="תפריט"
+      aria-haspopup="dialog"
+      [attr.aria-expanded]="drawerOpen()"
+      (click)="openDrawer()"
+    >
       <svg lucideMenu></svg>
     </button>
     <a routerLink="/" class="logo">{{ brand }}</a>
@@ -101,7 +108,7 @@
   </nav>
 </header>
 
-<dialog #drawer class="drawer" aria-label="תפריט" (click)="drawerClick($event)">
+<dialog #drawer class="drawer" aria-label="תפריט" (click)="drawerClick($event)" (close)="drawerOpen.set(false)">
   <div class="drawer-panel">
     <div class="drawer-head">
       <span class="logo">{{ brand }}</span>

@@ -150,8 +150,12 @@ export class SiteHeader {
     this.cart.miniCartOpen.set(true);
   }
 
+  /** Whether the phone drawer is open, for the menu button's aria-expanded (audit A-05). */
+  protected readonly drawerOpen = signal(false);
+
   protected openDrawer() {
     this.drawer().nativeElement.showModal();
+    this.drawerOpen.set(true);
   }
 
   protected closeDrawer() {

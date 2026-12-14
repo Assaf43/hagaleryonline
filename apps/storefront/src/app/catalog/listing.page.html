@@ -135,7 +135,9 @@
             }
           </div>
         } @else {
-          <ul class="product-grid" [attr.aria-busy]="loading()">
+          <!-- The card titles are h3: this keeps the heading levels in order under the page h1 (audit A-06). -->
+          <h2 id="products-title" class="visually-hidden">מוצרים</h2>
+          <ul class="product-grid" aria-labelledby="products-title" [attr.aria-busy]="loading()">
             @for (p of items(); track p.slug; let i = $index) {
               <li><hg-product-card [product]="p" [priority]="i < 4" /></li>
             }

@@ -150,6 +150,11 @@ describe('ListingPage focus and announcements', () => {
     await harness.fixture.whenStable();
     await new Promise((r) => setTimeout(r));
     expect(live(el)).toBe(`נטענו עוד 3 מוצרים (${PAGE_SIZE + 3} מתוך ${PAGE_SIZE + 3})`);
+    // Audit A-06: the card titles (h3) sit under an h2, not straight under the h1.
+    const h2 = el.querySelector('#products-title');
+    expect(h2?.tagName).toBe('H2');
+    expect(h2?.classList.contains('visually-hidden')).toBe(true);
+    expect(el.querySelector('ul.product-grid')?.getAttribute('aria-labelledby')).toBe('products-title');
     const cards = el.querySelectorAll('ul.product-grid > li');
     expect(cards.length).toBe(PAGE_SIZE + 3);
     expect(cards[PAGE_SIZE].contains(document.activeElement)).toBe(true);
