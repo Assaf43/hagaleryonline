@@ -48,6 +48,15 @@ html {
       corner-large: var(--radius-lg),
     )
   );
+
+  // Audit F-10 (WCAG 2.4.7): a visible focus ring on every Material control, in the brand focus-ring colour
+  // (≥3:1 on the backgrounds in both themes, checked in the tokens spec) instead of the faint state layer only.
+  @include mat.strong-focus-indicators(
+    (
+      border-color: var(--color-focus-ring),
+      border-width: var(--focus-ring-width),
+    )
+  );
 }
 
 // ---------- Admin layout pieces shared by several screens ----------
