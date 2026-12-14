@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   PendingTasks,
+  computed,
   effect,
   inject,
   input,
@@ -14,6 +15,7 @@ import type { InfoPageView } from '@hg/models';
 import { PageMeta } from '../core/page-meta';
 import { ContentApi } from './content.api';
 import { RichText } from './rich-text';
+import { SiteContentStore } from './site-content.store';
 
 /** "28.05.2026" in Israel time. */
 export function formatPageDate(iso: string): string {
@@ -43,6 +45,32 @@ export function formatPageDate(iso: string): string {
       } @else if (page(); as p) {
         <h1>{{ p.titleHe }}</h1>
         <hg-rich-text [html]="p.bodyHtml" />
+        @if (p.slug === 'accessibility') {
+          <section class="coordinator" aria-labelledby="coordinator-title">
+            <h2 id="coordinator-title">רכז/ת הנגישות</h2>
+            @if (coordinator(); as c) {
+              <p class="name">{{ c.name }}</p>
+              @if (c.phone) {
+                <p>
+                  טלפון:
+                  <a [href]="'tel:' + c.phone"
+                    ><bdi dir="ltr">{{ c.phone }}</bdi></a
+                  >
+                </p>
+              }
+              @if (c.email) {
+                <p>
+                  דוא״ל:
+                  <a [href]="'mailto:' + c.email"
+                    ><bdi dir="ltr">{{ c.email }}</bdi></a
+                  >
+                </p>
+              }
+            } @else {
+              <p>פרטי רכז/ת הנגישות יפורסמו בקרוב.</p>
+            }
+          </section>
+        }
         <p class="updated">
           עודכן לאחרונה: <bdi>{{ date(p.updatedAt) }}</bdi>
         </p>
@@ -61,6 +89,20 @@ export function formatPageDate(iso: string): string {
       margin: 0;
     }
 
+    .coordinator {
+      display: grid;
+      gap: var(--space-2);
+
+      h2,
+      p {
+        margin: 0;
+      }
+
+      .name {
+        font-weight: 600;
+      }
+    }
+
     .updated {
       margin: 0;
       color: var(--color-text-secondary);
@@ -74,11 +116,13 @@ export class InfoPage {
   private readonly api = inject(ContentApi);
   private readonly meta = inject(PageMeta);
   private readonly tasks = inject(PendingTasks);
+  private readonly siteContent = inject(SiteContentStore);
 
   protected readonly page = signal<InfoPageView | null>(null);
   protected readonly notFound = signal(false);
   protected readonly failed = signal(false);
   protected readonly date = formatPageDate;
+  protected readonly coordinator = computed(() => this.siteContent.site()?.accessibilityCoordinator ?? null);
   private generation = 0;
 
   constructor() {
@@ -96,6 +140,8 @@ export class InfoPage {
       this.failed.set(false);
       try {
         const page = await this.api.page(slug);
+        if (generation !== this.generation) return;
+        if (page.slug === 'accessibility') await this.siteContent.load();
         if (generation !== this.generation) return;
         this.page.set(page);
         this.meta.set({

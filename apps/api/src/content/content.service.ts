@@ -10,6 +10,7 @@ import {
   type SiteContent,
 } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { accessibilityCoordinator } from './accessibility.js';
 import { currentAnnouncement, isLive } from './content-window.js';
 import { notFound } from './content-errors.js';
 
@@ -76,6 +77,7 @@ export class ContentService {
       supportEmail: site.supportEmail,
       whatsapp: site.whatsapp,
       shippingHtml: site.shippingHtml,
+      accessibilityCoordinator: accessibilityCoordinator(site),
       announcement: current ? announcementView(current) : null,
       footerPages: pages
         .filter((p) => p.showInFooter)

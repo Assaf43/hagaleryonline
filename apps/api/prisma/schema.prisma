@@ -1391,6 +1391,10 @@ model SiteContent {
   shippingHtml String   @map("shipping_html")
   /// Seeded interim values not yet saved by an editor (decision 100).
   interim      Boolean  @default(true)
+  /// Accessibility coordinator shown on the accessibility statement page (9d-1); all optional.
+  a11yCoordinatorName  String? @map("a11y_coordinator_name")
+  a11yCoordinatorPhone String? @map("a11y_coordinator_phone")
+  a11yCoordinatorEmail String? @map("a11y_coordinator_email")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   @@map("site_content")

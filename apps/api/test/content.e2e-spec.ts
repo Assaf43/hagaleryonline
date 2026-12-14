@@ -22,7 +22,7 @@ import type { InfoPage, SiteContent } from './../src/generated/prisma/client.js'
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { acceptAndSignIn, resetAdminData, signInOwnerAnd, type AdminBrowser } from './admin-session.js';
 
-const SYSTEM_SLUGS = ['shipping', 'returns', 'warranty', 'terms', 'privacy'];
+const SYSTEM_SLUGS = ['shipping', 'returns', 'warranty', 'terms', 'privacy', 'accessibility'];
 const HOSTILE =
   '<script>alert(1)</script><p onclick="steal()" style="color:red">שלום <strong>עולם</strong> ' +
   '<a href="javascript:alert(1)">קישור רע</a> <a href="//evil.example/x">רחוק</a> ' +
@@ -176,6 +176,7 @@ describe('Content API (e2e, NAV-04, SRV-04, ADM-06, Phase 8 §4–6)', () => {
         supportEmail: seededSite.supportEmail,
         whatsapp: seededSite.whatsapp,
         shippingHtml: seededSite.shippingHtml,
+        accessibilityCoordinator: null,
         announcement: null,
         footerPages: [
           { slug: 'shipping', labelHe: 'משלוחים' },
@@ -183,6 +184,7 @@ describe('Content API (e2e, NAV-04, SRV-04, ADM-06, Phase 8 §4–6)', () => {
           { slug: 'warranty', labelHe: 'אחריות' },
           { slug: 'terms', labelHe: 'תקנון' },
           { slug: 'privacy', labelHe: 'פרטיות' },
+          { slug: 'accessibility', labelHe: 'הצהרת נגישות' },
         ],
       });
     });
@@ -433,6 +435,68 @@ describe('Content API (e2e, NAV-04, SRV-04, ADM-06, Phase 8 §4–6)', () => {
   });
 
   describe('site details and FAQ (admin)', () => {
+    it('the accessibility page is a system page: no delete, fixed slug, always published', async () => {
+      const a11y = await systemPage('accessibility');
+      expect(a11y.systemKey).toBe('accessibility');
+      const del = await editor.delete(`/content/pages/${a11y.id}`).expect(409);
+      expect(del.body.code).toBe('system_page');
+      const slug = await editor.put(`/content/pages/${a11y.id}`, pageBody(a11y, { slug: 'zz-a11y' })).expect(400);
+      expect(slug.body).toMatchObject({ code: 'system_page', field: 'slug' });
+      const unpublish = await editor.put(`/content/pages/${a11y.id}`, pageBody(a11y, { published: false })).expect(400);
+      expect(unpublish.body).toMatchObject({ code: 'system_page', field: 'published' });
+    });
+
+    it('saves the accessibility coordinator: null in the public view without a name, the object with one', async () => {
+      const current = (await editor.get('/content/site').expect(200)).body as AdminSiteContent;
+      const body = {
+        supportPhone: current.supportPhone,
+        supportEmail: current.supportEmail,
+        whatsapp: current.whatsapp,
+        shippingHtml: current.shippingHtml,
+      };
+      const noName = (
+        await editor
+          .put('/content/site', {
+            ...body,
+            a11yCoordinatorName: '',
+            a11yCoordinatorPhone: '03-7654321',
+            a11yCoordinatorEmail: '',
+            expectedUpdatedAt: current.updatedAt,
+          })
+          .expect(200)
+      ).body as AdminSiteContent;
+      expect(noName).toMatchObject({ a11yCoordinatorName: null, a11yCoordinatorPhone: '03-7654321' });
+      expect((await site()).accessibilityCoordinator).toBeNull();
+      const named = (
+        await editor
+          .put('/content/site', {
+            ...body,
+            a11yCoordinatorName: 'דנה כהן',
+            a11yCoordinatorPhone: '03-7654321',
+            a11yCoordinatorEmail: 'access@example.test',
+            expectedUpdatedAt: noName.updatedAt,
+          })
+          .expect(200)
+      ).body as AdminSiteContent;
+      expect((await site()).accessibilityCoordinator).toEqual({
+        name: 'דנה כהן',
+        phone: '03-7654321',
+        email: 'access@example.test',
+      });
+      for (const [field, value] of [
+        ['a11yCoordinatorName', 'א'.repeat(101)],
+        ['a11yCoordinatorPhone', 'call us'],
+        ['a11yCoordinatorEmail', 'not-an-email'],
+      ])
+        expect(
+          (
+            await editor
+              .put('/content/site', { ...body, [field]: value, expectedUpdatedAt: named.updatedAt })
+              .expect(400)
+          ).body,
+        ).toMatchObject({ code: 'invalid', field });
+    });
+
     it('saves the site details, clears interim, and the public answer changes right away (cache cleared)', async () => {
       await site(); // warm the cache
       const current = (await editor.get('/content/site').expect(200)).body as AdminSiteContent;

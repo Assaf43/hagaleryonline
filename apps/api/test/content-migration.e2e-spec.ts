@@ -30,14 +30,14 @@ describe('Content migration (e2e, SRV-04, decision 100)', () => {
     ).rejects.toThrow();
   });
 
-  it('has the five published system info pages, each with its slug as key', async () => {
+  it('has the six published system info pages, each with its slug as key', async () => {
     const pages = await prisma.infoPage.findMany({
       where: { systemKey: { not: null } },
       select: { systemKey: true, slug: true, published: true },
       orderBy: { systemKey: 'asc' },
     });
     expect(pages).toEqual(
-      ['privacy', 'returns', 'shipping', 'terms', 'warranty'].map((key) => ({
+      ['accessibility', 'privacy', 'returns', 'shipping', 'terms', 'warranty'].map((key) => ({
         systemKey: key,
         slug: key,
         published: true,

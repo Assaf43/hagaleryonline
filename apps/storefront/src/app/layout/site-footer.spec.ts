@@ -64,10 +64,12 @@ describe('SiteFooter', () => {
       supportEmail: '',
       whatsapp: '',
       shippingHtml: '',
+      accessibilityCoordinator: null,
       announcement: null,
       footerPages: [
         { slug: 'shipping', labelHe: 'משלוחים' },
         { slug: 'terms', labelHe: 'תקנון' },
+        { slug: 'accessibility', labelHe: 'הצהרת נגישות' },
       ],
     });
     const fixture = TestBed.createComponent(SiteFooter);
@@ -76,6 +78,7 @@ describe('SiteFooter', () => {
     expect(links.map((a) => [a.textContent?.trim(), a.getAttribute('href')])).toEqual([
       ['משלוחים', '/info/shipping'],
       ['תקנון', '/info/terms'],
+      ['הצהרת נגישות', '/info/accessibility'],
       ['שאלות ותשובות', '/faq'],
       ['מדריך מידות', '/sizing-guide'],
       ['החזרות והחלפות', '/returns'],

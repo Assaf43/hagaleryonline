@@ -54,6 +54,7 @@ describe('ContactPage (/contact, SRV-05)', () => {
       supportEmail: 'a@b.test',
       whatsapp: '972501112222',
       shippingHtml: '',
+      accessibilityCoordinator: null,
       announcement: null,
       footerPages: [],
     });
