@@ -124,12 +124,12 @@ command. Without `-t` the tools refuse (your own terminal would echo what you ty
 
 ## Remote rollback (Staging pin)
 
-<!-- TODO drill result: drill 3 (pin to the previous sha, pin back, then `nesto-staging rollback` once) -->
-
-- [ ] `main`'s CI run has finished (a run still in progress can move `:staging` forward over the pin).
-- [ ] Run the `Staging pin` workflow with the full 40-character sha -> the run finishes green, not "cancelled" (a
+- [x] `main`'s CI run has finished (a run still in progress can move `:staging` forward over the pin).
+- [x] Run the `Staging pin` workflow with the full 40-character sha -> the run finishes green, not "cancelled" (a
       pending pin is cancelled without notice when a merge's pointer move queues behind it; run it again).
-- [ ] `nesto-staging status` -> the pinned sha is current within about 5 minutes.
+- [x] `nesto-staging status` -> the pinned sha is current within about 5 minutes.
+      Done 2026-12-13 (drill 3): pin to the previous sha green 19:30:15, live 19:31:39; pin back to the merge green
+      19:32:19, live 19:35:05; then `nesto-staging rollback` (smoke ok) and `nesto-staging deploy <merge sha>` back.
 
 ## After every change on this computer, and after the reboot drill
 
@@ -166,11 +166,12 @@ media/public/products/27/` put back 3 deleted objects, sha256 matched.
       started -> UP mail; cloudflared stopped -> 530, back after the start.
 - [x] `ALERT_EMAIL` set by the owner. Done 2026-12-13: a test error -> a `system_alert` row in `notification_log` (mock
       provider: no real e-mail until 9f).
-- [ ] Drill 1: a merge to `main` reaches staging by itself. <!-- TODO drill result -->
+- [x] Drill 1: a merge to `main` reaches staging by itself. Done 2026-12-13: PR #36 merge, main CI green (publish +
+      staging) 19:24:34Z, `nesto-pull` deployed it and the smoke test passed at 19:28:42Z (~4 minutes).
 - [x] Drill 2: a broken build never replaces the running one. Done 2026-12-13: (a) a branch whose `check` fails
       published nothing (no `nesto-*:<sha>` in GHCR); (b) an `api` that exits at start, deployed with
       `--allow-unmerged`: the health gate failed, back on the previous tag by itself, the sha recorded as failed; a
       curl loop through Cloudflare saw 18 x 200 and 2 x 502 (~15 s while the broken api replaced the old one —
-      accepted on staging by the owner; a pre-start check / zero-downtime swap is 9f); (c) the pin's refusal of a sha
-      off `main` runs after the merge (the workflow exists only on `main`), the fake-registry spec covers it.
-- [ ] Drill 3: rollback with `Staging pin` and `nesto-staging rollback` (section above). <!-- TODO drill result -->
+      accepted on staging by the owner; a pre-start check / zero-downtime swap is 9f); (c) after the merge, the pin
+      workflow run with the scratch sha failed at "Refuse a sha that is not on main".
+- [x] Drill 3: rollback with `Staging pin` and `nesto-staging rollback` (section above). Done 2026-12-13.
