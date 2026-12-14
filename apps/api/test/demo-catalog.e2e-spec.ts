@@ -381,7 +381,18 @@ describe('Demo catalog load (e2e)', () => {
       expect((await cart()).discount).toMatchObject({ source: 'coupon', code: 'NESTO10', amount: 84_800 });
 
       // Member prices: on the listed variants (agorot), and a signed-in member's cart is charged at them.
-      expect(await prisma.variant.count({ where: { memberPrice: { not: null } } })).toBeGreaterThanOrEqual(8);
+      const memberPriced = DEMO.products.reduce(
+        (n, p) =>
+          n +
+          p.sizes.filter((size) => size.memberPrice !== undefined).length *
+            p.colors.length *
+            (p.fabrics?.length ?? 1) *
+            (p.sides?.length ?? 1),
+        0,
+      );
+      expect(
+        await prisma.variant.count({ where: { sku: { startsWith: DEMO_SKU_PREFIX }, memberPrice: { not: null } } }),
+      ).toBe(memberPriced);
       const leka = (await site('/api/products/leka-kids-table-set').expect(200)).body as ProductDetail;
       expect(leka.variants[0]!.memberPrice).toBe(89_000);
       const customer = await prisma.customer.create({
@@ -407,6 +418,23 @@ describe('Demo catalog load (e2e)', () => {
         .expect(200);
       const memberCart = (await member.get('/api/cart').expect(200)).body as CartView;
       expect(memberCart).toMatchObject({ pricing: 'member', subtotal: 89_000 });
+
+      // A bedroom item for a member: the sale applies to member prices too, so the 15% comes off the member price
+      // (SOLVEN 160: 4,190 ₪ instead of 4,490 ₪) and the member pays less than a guest with the same cart.
+      const bed = await variantId('DEMO-SOLVEN-160-GRAY');
+      const lekaId = await variantId('DEMO-LEKA-70-WHITE');
+      await member.post('/api/cart/items').set('Origin', ORIGIN).send({ variantId: bed, quantity: 1 }).expect(200);
+      const withBed = (await member.get('/api/cart').expect(200)).body as CartView;
+      expect(withBed).toMatchObject({ pricing: 'member', subtotal: 89_000 + 419_000 });
+      expect(withBed.discount!.source).toBe('automatic');
+      expect(Math.abs(withBed.discount!.amount - 0.15 * 419_000)).toBeLessThanOrEqual(100);
+      const other = request.agent(app.getHttpServer() as App);
+      for (const id of [lekaId, bed])
+        await other.post('/api/cart/items').set('Origin', ORIGIN).send({ variantId: id, quantity: 1 }).expect(200);
+      const guestCart = (await other.get('/api/cart').expect(200)).body as CartView;
+      expect(guestCart.pricing).toBe('regular');
+      const total = (c: CartView) => c.subtotal - (c.discount?.amount ?? 0);
+      expect(total(withBed)).toBeLessThan(total(guestCart));
 
       // Home page: the spec §4.4 order with the demo banners.
       const home = (await site('/api/content/home').expect(200)).body as HomeView;
@@ -477,7 +505,7 @@ describe('Demo catalog load (e2e)', () => {
     expect(await prisma.banner.count({ where: { nameHe: { startsWith: DEMO_PROMO_PREFIX } } })).toBe(0);
   }, 180_000);
 
-  it('refuses when any demo marker is left: a "הדגמה:" promotion, a demo photo key', async () => {
+  it('refuses when any demo marker is left: a "הדגמה:" promotion, a demo photo key, a demo content photo', async () => {
     const leftovers: (() => Promise<{ id: number }>)[] = [
       () =>
         prisma.promotion.create({
@@ -499,6 +527,10 @@ describe('Demo catalog load (e2e)', () => {
             altHe: 'שארית',
           },
         }),
+      () =>
+        prisma.contentImage.create({
+          data: { storageKey: 'demo/content/leftover', widths: [480], width: 1600, height: 1200, originalExt: 'jpg' },
+        }),
     ];
     for (const create of leftovers) {
       const row = await create();
@@ -509,6 +541,7 @@ describe('Demo catalog load (e2e)', () => {
       } finally {
         await prisma.promotion.deleteMany({ where: { id: row.id, name: { startsWith: DEMO_PROMO_PREFIX } } });
         await prisma.image.deleteMany({ where: { id: row.id, storageKey: 'demo/products/leftover' } });
+        await prisma.contentImage.deleteMany({ where: { id: row.id, storageKey: 'demo/content/leftover' } });
       }
     }
   }, 180_000);

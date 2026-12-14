@@ -229,6 +229,8 @@ export async function loadContent(
   };
 
   // ---- Home page (spec §4.4): the previous rows go into the state, the demo order replaces them ----
+  // Like the admin save (`HomeService.saveHome`): one writer of the home rows at a time; readers are not blocked.
+  await tx.$executeRaw`LOCK TABLE home_sections IN EXCLUSIVE MODE`;
   const previous = await tx.homeSection.findMany({ orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] });
   const previousHome: DemoPreviousHomeSection[] = previous.map((row) => ({
     sortOrder: row.sortOrder,

@@ -6,7 +6,8 @@ export const BEDROOM_SALE_NAME = `${DEMO_PROMO_PREFIX} מבצע חדר שינה`
 
 /**
  * Spec §4.3: an automatic 15% bedroom sale and the NESTO10 coupon (10%, minimum ₪2,000), both from `load` for 60
- * days. Neither is members-only nor applies to member prices (the cart takes the better of the two totals).
+ * days. Neither is members-only. The sale also applies to member prices (decision 92), so a member's bedroom item gets
+ * the 15% on the member price and a member never pays more than a guest; the coupon does not.
  */
 export const DEMO_PROMOTIONS: DemoPromotion[] = [
   {
@@ -17,7 +18,7 @@ export const DEMO_PROMOTIONS: DemoPromotion[] = [
     target: 'categories',
     targetSlugs: ['beds', 'nightstands', 'dressers', 'wardrobes', 'mirrors'],
     minSubtotal: 0,
-    appliesToMemberPrices: false,
+    appliesToMemberPrices: true,
     startsInDays: 0,
     endsInDays: 60,
   },

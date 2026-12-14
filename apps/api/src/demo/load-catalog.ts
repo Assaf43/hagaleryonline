@@ -66,12 +66,15 @@ export function catalogPhotoIds(data: DemoData = DEMO): string[] {
   return [...new Set([...data.products.flatMap((p) => p.photos), ...Object.values(data.seedPhotos).flat()])];
 }
 
-/** Any constant: one `load` at a time per database (a transaction-level advisory lock). */
-const LOAD_LOCK = 114_001;
+/**
+ * One `load` at a time per database (a transaction-level advisory lock). The two-int form has its own key space, so it
+ * can never collide with the app's single-key `hashtext(...)` locks (orders, marketing).
+ */
+const LOAD_LOCK = [114, 1] as const;
 
 /**
  * True when any demo marker is in the database (spec §6: `load` refuses then): a `DEMO-` SKU, a demo room, a product
- * photo under `demo/`, a promotion or banner named `הדגמה:…`, or the demo landing page. Sequential queries: `db` may be
+ * or content photo under `demo/`, a promotion or banner named `הדגמה:…`, or the demo landing page. Sequential queries: `db` may be
  * a transaction client.
  */
 export async function demoPresent(db: Tx | PrismaClient, data: DemoData = DEMO): Promise<boolean> {
@@ -81,6 +84,7 @@ export async function demoPresent(db: Tx | PrismaClient, data: DemoData = DEMO):
     !!(await db.room.findFirst({ where: { slug: { in: data.rooms.map((r) => r.slug) } }, ...id })) ||
     !!(await db.image.findFirst({ where: { storageKey: { startsWith: 'demo/' } }, ...id })) ||
     !!(await db.promotion.findFirst({ where: { name: { startsWith: DEMO_PROMO_PREFIX } }, ...id })) ||
+    !!(await db.contentImage.findFirst({ where: { storageKey: { startsWith: 'demo/' } }, ...id })) ||
     !!(await db.banner.findFirst({ where: { nameHe: { startsWith: DEMO_PROMO_PREFIX } }, ...id })) ||
     !!(await db.landingPage.findFirst({ where: { slug: data.landing.slug }, ...id }))
   );
@@ -142,7 +146,7 @@ export async function loadDemo(ctx: DemoLoadContext, flags: Pick<DemoFlags, 'rep
   try {
     state = await ctx.prisma.$transaction(async (tx) => {
       // One load at a time; a run that waited here sees the other's rows and refuses.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LOAD_LOCK}::bigint)`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LOAD_LOCK[0]}::int, ${LOAD_LOCK[1]}::int)`;
       if (await demoPresent(tx, data)) throw new DemoAlreadyLoaded(ALREADY_LOADED);
       const catalog = await loadCatalog(ctx, tx, photos);
       const content = await loadContent(ctx, tx, contentPhotos);
