@@ -46,6 +46,13 @@ case "$cmd" in
     if [[ -s "$NESTO_STATE/failed-shas" ]]; then
       echo "failed:    $(wc -l <"$NESTO_STATE/failed-shas") sha(s), refused by rollback without --force"
     fi
+    helpers_from="$(nesto_state_get helpers-from)"
+    if [[ -n "$helpers_from" ]]; then echo "helpers:   from ${helpers_from:0:12}"; fi
+    if nesto_setup_pending; then
+      needed="$(nesto_state_get setup-needed)"
+      if [[ -n "$needed" ]]; then needed="${needed:0:12}"; else needed='an earlier merge'; fi
+      echo "setup:     setup-wsl.sh needed (deploy/home changed in $needed)"
+    fi
     if [[ -n "$current" ]]; then nesto_dc "$current" ps; fi
     ;;
 

@@ -90,8 +90,24 @@ pointer() {
 if [[ "${1:-}" == pointer ]]; then
   pointer
   exit 0
+elif [[ "${1:-}" == setup-hash ]]; then
+  # The value setup-wsl.sh records in state/setup-applied, for the files in NESTO_SETUP_DIR (default: the checkout).
+  nesto_setup_hash "${NESTO_SETUP_DIR:-$NESTO_APP/deploy/home}"
+  exit
+elif [[ "${1:-}" == self-test ]]; then
+  # Run by the old puller on a new copy before installing it: this file and the library next to it load, and every
+  # function a run needs is defined. Touches nothing (no lock, no network, no state).
+  for fn in nesto_log nesto_lock nesto_fetch nesto_on_main nesto_retag nesto_deploy_sha nesto_prune \
+    nesto_history_add nesto_report_deploy_failure nesto_report_message nesto_self_update nesto_setup_hash; do
+    declare -F "$fn" >/dev/null || {
+      echo "self-test: $fn missing" >&2
+      exit 1
+    }
+  done
+  echo "self-test ok"
+  exit 0
 elif [[ $# -gt 0 ]]; then
-  echo "Usage: nesto-pull [pointer]" >&2
+  echo "Usage: nesto-pull [pointer | setup-hash | self-test]" >&2
   exit 2
 fi
 
@@ -192,3 +208,5 @@ nesto_prune
 nesto_state_put last-seen "$digest"
 rm -f "$NESTO_STATE/last-refusal"
 nesto_log "pull: done, running $sha"
+# The helpers of the sha now running (never after a failed deploy: the run ended above).
+nesto_self_update "$sha" || nesto_log "pull: the helper update stopped early; the old helpers keep running"

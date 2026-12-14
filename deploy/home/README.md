@@ -5,18 +5,18 @@ Engine from Docker's apt repository). It is reached **only** through Cloudflare 
 from GHCR. Test data only: never a production secret, real customer, order or payment on this machine. Step by step
 with the expected output of each check: [checklist.md](checklist.md).
 
-| File                                 | Where it runs                                                    | What it does                                                                                                                 |
-| ------------------------------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `setup-windows.ps1`                  | Windows, administrator, once (idempotent)                        | WSL checks and `.wslconfig` caps, the distro, the keepalive task (D1), key-only SSH from the dev computer (D2), active hours |
-| `setup-wsl.sh`                       | `nesto`, root, once (idempotent; again after the helpers change) | `wsl.conf`, security updates, Docker, time zone, `/opt/nesto`, the helpers, `nesto-pull.timer`                               |
-| `docker-compose.home.yml`            | with `docker-compose.prod.yml`, project `nesto`                  | no published port, `cloudflared`, MinIO, internal TLS                                                                        |
-| `minio-staging-setup.sh`             | the `minio-setup` one-shot                                       | the `nesto-stg-*` buckets, their rules and the three users                                                                   |
-| `nesto-pull` + `.service` + `.timer` | systemd, every 3 minutes                                         | the deployer                                                                                                                 |
-| `nesto-staging`                      | root (`sudo`)                                                    | status, manual deploy, rollback, pause, smoke test, logs                                                                     |
-| `nesto-env`                          | root                                                             | the env file: init, set, staging login, check                                                                                |
-| `nesto-restore`                      | root                                                             | restore check, the disaster drill and a media restore (identity on stdin)                                                    |
-| `nesto-keepalive`                    | the scheduled task                                               | keeps the distro up with no one signed in (task at boot, repeated every 5 minutes)                                           |
-| `nesto-lib.sh`                       | sourced by the four helpers                                      | paths, compose arguments, deploy + smoke + rollback, prune                                                                   |
+| File                                 | Where it runs                                                                     | What it does                                                                                                                 |
+| ------------------------------------ | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `setup-windows.ps1`                  | Windows, administrator, once (idempotent)                                         | WSL checks and `.wslconfig` caps, the distro, the keepalive task (D1), key-only SSH from the dev computer (D2), active hours |
+| `setup-wsl.sh`                       | `nesto`, root, once (idempotent; again when `nesto-staging status` says `setup:`) | `wsl.conf`, security updates, Docker, time zone, `/opt/nesto`, the helpers, `nesto-pull.timer`                               |
+| `docker-compose.home.yml`            | with `docker-compose.prod.yml`, project `nesto`                                   | no published port, `cloudflared`, MinIO, internal TLS                                                                        |
+| `minio-staging-setup.sh`             | the `minio-setup` one-shot                                                        | the `nesto-stg-*` buckets, their rules and the three users                                                                   |
+| `nesto-pull` + `.service` + `.timer` | systemd, every 3 minutes                                                          | the deployer                                                                                                                 |
+| `nesto-staging`                      | root (`sudo`)                                                                     | status, manual deploy, rollback, pause, smoke test, logs                                                                     |
+| `nesto-env`                          | root                                                                              | the env file: init, set, staging login, check                                                                                |
+| `nesto-restore`                      | root                                                                              | restore check, the disaster drill and a media restore (identity on stdin)                                                    |
+| `nesto-keepalive`                    | the scheduled task                                                                | keeps the distro up with no one signed in (task at boot, repeated every 5 minutes)                                           |
+| `nesto-lib.sh`                       | sourced by the four helpers                                                       | paths, compose arguments, deploy + smoke + rollback, prune                                                                   |
 
 ## Layout inside `nesto`
 
@@ -202,11 +202,20 @@ nesto-staging apply caddy   # or api, for ALERT_EMAIL
 nesto-staging smoke
 ```
 
-**Updating the helpers:** they are copied from the clone by `setup-wsl.sh`. After a change in `deploy/home/`, run
-`bash /opt/nesto/app/deploy/home/setup-wsl.sh` again (the deployer never replaces itself).
-A merge to `main` updates the images and the clone, never the installed helpers: until this runs, the box keeps
-the old `nesto-pull` / `nesto-staging` / `nesto-lib.sh` (after 9d-1 merged, the failed-deploy report and
-`nesto-staging apply` only worked once it ran).
+**Updating the helpers (since 9d-2, the owner's choice):** after a successful deploy and smoke test, `nesto-pull`
+installs the helpers of the sha it now runs (`nesto-lib.sh`, `nesto-pull`, `nesto-staging`, `nesto-env`,
+`nesto-restore`, `nesto-keepalive`) into `/opt/nesto/bin` when they differ. All or nothing: every changed file must
+pass `bash -n` and the new `nesto-pull self-test` (run with the new library next to it); otherwise nothing is
+installed, the old helpers keep running, the log says `helpers NOT updated from <sha>` and one event "staging helpers
+not updated: <sha>" reaches the system screen. Each replaced file is kept as `<name>.prev`; `nesto-staging status`
+shows `helpers: from <sha>`. A failed deploy never touches the helpers.
+
+**What still needs `setup-wsl.sh` by hand:** changes to `setup-wsl.sh` itself or to `nesto-pull.service` /
+`nesto-pull.timer` (system settings and units are never self-applied). `setup-wsl.sh` records what it applied in
+`state/setup-applied`; when a deployed sha changes one of those files the pull log warns once and
+`nesto-staging status` shows `setup: setup-wsl.sh needed (deploy/home changed in <sha>)` until
+`bash /opt/nesto/app/deploy/home/setup-wsl.sh` runs. The first box update to this behaviour is itself a
+`setup-wsl.sh` run (the old puller does not update itself).
 
 **The keepalive task** starts at boot and **repeats every 5 minutes** (a running instance makes the repeat a no-op).
 The repeat was added after Windows Update installed a new WSL on 2026-12-12: the update stopped the WSL VM, the task

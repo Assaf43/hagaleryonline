@@ -187,5 +187,14 @@ media/public/products/27/` put back 3 deleted objects, sha256 matched.
       `system_alert` row in `notification_log` 3 s later (mock provider).
 - [x] Accessibility statement on staging. Done 2026-12-14: `/info/accessibility` (interim text, coordinator fallback),
       footer link "הצהרת נגישות", admin "פרטי האתר" coordinator fields.
-- [ ] `staging-verify` failure e-mail: the puller paused before a merge -> the run fails after 15 minutes naming the
-      pause, GitHub e-mails the owner; then `nesto-staging resume`.
+- [x] `staging-verify` failure e-mail: the puller paused before a merge -> the run fails after 15 minutes naming the
+      pause, GitHub e-mails the owner; then `nesto-staging resume`. Done 2026-12-14 (PR #40 merge `a29d5a3`): the run
+      failed at 13:12Z in 15m22s with the message naming the pause, the owner got the GitHub e-mail at 15:12 Israel
+      time; `nesto-staging resume`, staging caught up within ~2 minutes.
+
+## 9d-2 (after the 9d-2 PR)
+
+- [ ] `bash /opt/nesto/app/deploy/home/setup-wsl.sh` once (owner OK first): installs the self-updating puller and
+      writes `state/setup-applied`; `nesto-staging status` then shows no `setup:` line.
+- [ ] The next merge that changes a helper: the pull log says `helpers updated from <sha>`, `nesto-staging status`
+      shows `helpers: from <sha>`.

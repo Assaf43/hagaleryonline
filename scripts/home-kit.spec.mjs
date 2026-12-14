@@ -494,6 +494,11 @@ esac
       expect(logrotate).toMatch(/^\s+rotate \d+$/m);
       expect(readFileSync(`${box.dir}/installed`, 'utf8')).toMatch(/^logrotate$/m);
       expect(readFileSync(`${box.dir}/enabled`, 'utf8')).toContain('nesto-pull.timer');
+      // 9d-2 Task 11: what this run applied, the same value the puller computes (nesto_setup_hash).
+      const applied = readFileSync(`${sys}/opt/nesto/state/setup-applied`, 'utf8').trim();
+      const hash = box.run('nesto-pull', ['setup-hash'], { NESTO_SETUP_DIR: `${root}/deploy/home` }).stdout.trim();
+      expect(applied).toMatch(/^[0-9a-f]{64}$/);
+      expect(applied).toBe(hash);
 
       const second = box.run('setup-wsl.sh', [], env);
       expect(second.code, second.out).toBe(0);

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { digestOf } from './fixtures/fake-registry.mjs';
-import { SECRETS, hasBash, sandbox } from './fixtures/home-sandbox.mjs';
+import { SECRETS, hasBash, root, sandbox } from './fixtures/home-sandbox.mjs';
 
 // Spec 9c.1 (decision 113, Review Focus 4): the home staging puller against a fake GHCR, docker, git and smoke test.
 if (!hasBash) console.warn('nesto-pull.spec: bash not found on PATH, specs skipped');
@@ -491,5 +491,120 @@ describe.skipIf(!hasBash)('nesto-pull', { timeout: 300_000 }, () => {
     ].join('\n');
     for (const secret of Object.values(SECRETS)) expect(everything).not.toContain(secret);
     expect(readFileSync(`${box.nestoRoot}/log/pull.log`, 'utf8')).toMatch(/pull: done, running 2{39}c/);
+  });
+});
+
+// 9d-2 Task 11 (owner's choice A): after a successful deploy the puller installs the helpers of the deployed sha into
+// /opt/nesto/bin, only when every changed file passes its check; systemd units and setup-wsl.sh changes are never
+// self-applied (a warning and state/setup-needed instead).
+describe.skipIf(!hasBash)('nesto-pull helper self-update', { timeout: 300_000 }, () => {
+  const HELPERS = ['nesto-lib.sh', 'nesto-pull', 'nesto-staging', 'nesto-env', 'nesto-restore', 'nesto-keepalive'];
+  const SETUP = ['setup-wsl.sh', 'nesto-pull.service', 'nesto-pull.timer'];
+  const binOf = (f) => `${box.nestoRoot}/bin/${f}`;
+  const appOf = (f) => `${box.app}/deploy/home/${f}`;
+  const repoFile = (f) => readFileSync(new URL(`../deploy/home/${f}`, import.meta.url), 'utf8');
+  const reports = () => docker().filter((l) => l.includes(' exec -T api node '));
+
+  /** The box runs today's helpers and the checkout of the deployed sha carries the same files, unless changed. */
+  function seed(changed = {}) {
+    mkdirSync(`${box.nestoRoot}/bin`, { recursive: true });
+    for (const f of [...HELPERS, ...SETUP]) {
+      const text = repoFile(f);
+      if (HELPERS.includes(f)) writeFileSync(binOf(f), text);
+      writeFileSync(appOf(f), changed[f] ?? text);
+    }
+    // setup-wsl.sh last ran on today's files.
+    const hash = box.run('nesto-pull', ['setup-hash'], { NESTO_SETUP_DIR: `${root}/deploy/home` }).stdout.trim();
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    box.setState('setup-applied', hash);
+  }
+  const deployS1 = (extra = {}) => {
+    box.registry(registryFor(S1, [S0, S1]));
+    return box.run('nesto-pull', [], extra);
+  };
+
+  it('unchanged helpers: nothing is installed and nothing is logged about them', () => {
+    seed();
+    const r = deployS1();
+    expect(r.code, r.out).toBe(0);
+    expect(box.state('current')).toBe(S1);
+    for (const f of HELPERS) expect(existsSync(`${binOf(f)}.prev`), f).toBe(false);
+    expect(pullLog()).not.toMatch(/helpers|setup-wsl/);
+    expect(box.state('setup-needed')).toBeNull();
+  });
+
+  it('a changed helper is installed after the deploy, the old copy kept as .prev', () => {
+    const newer = `${repoFile('nesto-staging')}\n# newer\n`;
+    seed({ 'nesto-staging': newer });
+    const r = deployS1();
+    expect(r.code, r.out).toBe(0);
+    expect(box.read(binOf('nesto-staging'))).toBe(newer);
+    expect(box.read(`${binOf('nesto-staging')}.prev`)).toBe(repoFile('nesto-staging'));
+    expect(pullLog()).toContain(`pull: helpers updated from ${S1.slice(0, 12)}: nesto-staging`);
+    expect(box.state('helpers-from')).toBe(S1);
+    expect(reports()).toEqual([]);
+    // Not after the deploy's own log line "done": the deploy is finished first.
+    expect(pullLog().indexOf('pull: helpers updated')).toBeGreaterThan(pullLog().indexOf(`pull: done, running ${S1}`));
+  });
+
+  it('a changed helper that fails its syntax check installs nothing and posts one event', () => {
+    const newer = `${repoFile('nesto-staging')}\n# newer\n`;
+    seed({ 'nesto-staging': newer, 'nesto-env': `${repoFile('nesto-env')}\nif then fi\n` });
+    const r = deployS1();
+    expect(r.code, r.out).toBe(0);
+    expect(box.state('current')).toBe(S1);
+    // All or nothing: the good change waits too.
+    expect(box.read(binOf('nesto-staging'))).toBe(repoFile('nesto-staging'));
+    expect(box.read(binOf('nesto-env'))).toBe(repoFile('nesto-env'));
+    expect(existsSync(`${binOf('nesto-env')}.prev`)).toBe(false);
+    expect(pullLog()).toContain(`pull: helpers NOT updated from ${S1.slice(0, 12)}: nesto-env failed its check`);
+    const [report, ...more] = reports();
+    expect(more).toEqual([]);
+    expect(report.endsWith(` staging helpers not updated: ${S1.slice(0, 12)}`)).toBe(true);
+    expect(box.state('helpers-from')).toBeNull();
+  });
+
+  it('a new nesto-pull whose self-test fails installs nothing', () => {
+    // A library that loads but lacks what the puller needs.
+    seed({
+      'nesto-pull': `${repoFile('nesto-pull')}\n# newer\n`,
+      'nesto-lib.sh': repoFile('nesto-lib.sh').replace(/^nesto_deploy_sha\(\) \{/m, 'nesto_deploy_sha_gone() {'),
+    });
+    const r = deployS1();
+    expect(r.code, r.out).toBe(0);
+    expect(box.read(binOf('nesto-pull'))).toBe(repoFile('nesto-pull'));
+    expect(box.read(binOf('nesto-lib.sh'))).toBe(repoFile('nesto-lib.sh'));
+    expect(pullLog()).toContain('failed its check');
+    expect(reports()).toHaveLength(1);
+  });
+
+  it('a failed deploy never touches the helpers', () => {
+    seed({ 'nesto-staging': `${repoFile('nesto-staging')}\n# newer\n` });
+    const r = deployS1({ FAKE_FAIL: 'migrate' });
+    expect(r.code).toBe(1);
+    expect(box.read(binOf('nesto-staging'))).toBe(repoFile('nesto-staging'));
+    expect(pullLog()).not.toContain('helpers');
+  });
+
+  it('a changed systemd unit or setup-wsl.sh is never applied: a warning, state/setup-needed and a status line', () => {
+    seed({ 'nesto-pull.timer': `${repoFile('nesto-pull.timer')}\n# newer\n` });
+    const r = deployS1();
+    expect(r.code, r.out).toBe(0);
+    expect(pullLog()).toContain(
+      `pull: warning: setup-wsl.sh files changed in ${S1.slice(0, 12)}; run bash /opt/nesto/app/deploy/home/setup-wsl.sh`,
+    );
+    expect(box.state('setup-needed')).toBe(S1);
+    const status = box.run('nesto-staging', ['status']);
+    expect(status.stdout).toContain(`setup:     setup-wsl.sh needed (deploy/home changed in ${S1.slice(0, 12)})`);
+  });
+
+  it('the setup warning clears once setup-wsl.sh has run on the new files', () => {
+    seed({ 'nesto-pull.timer': `${repoFile('nesto-pull.timer')}\n# newer\n` });
+    expect(deployS1().code).toBe(0);
+    // setup-wsl.sh writes state/setup-applied from the files it installed.
+    const now = box.run('nesto-pull', ['setup-hash'], { NESTO_SETUP_DIR: `${box.app}/deploy/home` }).stdout.trim();
+    box.setState('setup-applied', now);
+    const status = box.run('nesto-staging', ['status']);
+    expect(status.stdout).not.toContain('setup-wsl.sh needed');
   });
 });
