@@ -120,8 +120,16 @@ export async function loadDemo(
   flags: Pick<DemoFlags, 'replace'> & Partial<Pick<DemoFlags, 'deleteDemoOrders'>>,
 ): Promise<DemoState> {
   const data = ctx.data ?? DEMO;
-  if (await demoPresent(ctx.prisma, data)) {
-    if (!flags.replace) throw new DemoAlreadyLoaded(ALREADY_LOADED);
+  const present = await demoPresent(ctx.prisma, data);
+  if (present && !flags.replace) throw new DemoAlreadyLoaded(ALREADY_LOADED);
+
+  // The manifest and the photo files first: a missing photo refuses before anything (even `--replace`'s remove) runs.
+  checkManifest(ctx, data);
+  checkContentManifest(ctx.manifest, data);
+  const files = await locateDemoPhotos(ctx.sourceDir, catalogPhotoIds(data));
+  const contentFiles = await locateDemoPhotos(ctx.sourceDir, contentPhotoIds(data));
+
+  if (present) {
     // `--replace`: the same `remove` first, with the same refusal when orders used a demo promotion.
     const removed = await removeDemo(ctx, { deleteDemoOrders: flags.deleteDemoOrders === true });
     if (removed.refused) throw new Error(refusalMessage('demo-catalog load --replace', removed.blockingOrders));
@@ -129,10 +137,6 @@ export async function loadDemo(
     if (removed.fileError) throw new Error(`deleting the old demo files failed (${removed.fileError})`);
   }
 
-  checkManifest(ctx, data);
-  checkContentManifest(ctx.manifest, data);
-  const files = await locateDemoPhotos(ctx.sourceDir, catalogPhotoIds(data));
-  const contentFiles = await locateDemoPhotos(ctx.sourceDir, contentPhotoIds(data));
   const photos = await storeDemoImages(ctx.storage, files, 'product');
   let contentPhotos: Map<string, StoredDemoImage>;
   try {

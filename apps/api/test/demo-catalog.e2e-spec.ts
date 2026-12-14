@@ -30,11 +30,16 @@ import { defaultHomeSections } from './../src/demo/default-home.js';
 import { runRemove, type DemoRemoveContext } from './../src/demo/remove.js';
 import { demoStatus } from './../src/demo/status.js';
 import { deleteOrders, TEST_ORDERS } from './test-orders.js';
+import { InvoicingService } from './../src/invoicing/invoicing.service.js';
+import { OutboxService } from './../src/outbox/outbox.service.js';
+import { sign } from './../src/payments/webhook-signature.js';
 import {
   DiscountType,
   FulfillmentMode,
+  InvoiceType,
   PromotionKind,
   PromotionTarget,
+  RefundStatus,
   type HomeSection,
 } from './../src/generated/prisma/client.js';
 import type { DemoPhoto, DemoState } from './../src/demo/demo-types.js';
@@ -204,7 +209,7 @@ describe('Demo catalog load (e2e)', () => {
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = configureApp(moduleRef.createNestApplication<NestExpressApplication>());
+    app = configureApp(moduleRef.createNestApplication<NestExpressApplication>({ rawBody: true }));
     await app.init();
     prisma = app.get(PrismaService);
     await assertTestDatabase();
@@ -743,6 +748,21 @@ describe('Demo catalog load (e2e)', () => {
       });
       return payment.order;
     };
+    /** Paid through the signed sandbox webhook (as the checkout e2e does), then its outbox jobs run (tax invoice). */
+    const pay = async (o: { id: string; total: number }) => {
+      const { transactionId } = await prisma.payment.findFirstOrThrow({ where: { orderId: o.id } });
+      const body = JSON.stringify({ transactionId, status: 'succeeded', amount: o.total, installments: 1 });
+      await request(app.getHttpServer() as App)
+        .post('/api/payments/webhook')
+        .set('Content-Type', 'application/json')
+        .set('x-sandbox-signature', sign(body, process.env.PAYMENT_SANDBOX_SECRET ?? ''))
+        .send(body)
+        .expect(200);
+      await app.get(OutboxService).runDue(100);
+      return prisma.order.findUniqueOrThrow({ where: { id: o.id } });
+    };
+    const privateFile = (key: string) => join(media, 'private', key);
+    const jobsBefore = (await prisma.outboxJob.findMany({ select: { id: true } })).map((j) => j.id);
     const inStock = (where: object) =>
       prisma.variant.findFirstOrThrow({
         where: { stock: { gt: 2 }, fulfillment: FulfillmentMode.IN_STOCK, active: true, ...where },
@@ -767,14 +787,45 @@ describe('Demo catalog load (e2e)', () => {
       expect(demoOnly.promotionId).toBeNull();
       // A dev-seed sofa: not a demo order, never touched.
       const sofa = await inStock({ sku: { not: { startsWith: DEMO_SKU_PREFIX } } });
-      const other = await order(sofa.id);
+      const other = await pay(await order(sofa.id));
       const otherItems = await prisma.orderItem.findMany({ where: { orderId: other.id } });
+      const otherInvoice = await prisma.invoice.findFirstOrThrow({ where: { orderId: other.id } });
+      expect(existsSync(privateFile(otherInvoice.fileKey!))).toBe(true);
+      // A PAID NESTO10 order with its tax invoice, a succeeded refund and its credit note (tax documents and refunds
+      // RESTRICT deleting the order and the payment): `--delete-demo-orders` must clear them in the right order.
+      const paidCoupon = await pay(await order(table.id, 'nesto10'));
+      expect(paidCoupon.status).toBe('PAID');
+      const payment = await prisma.payment.findFirstOrThrow({ where: { orderId: paidCoupon.id } });
+      const refund = await prisma.refund.create({
+        data: {
+          orderId: paidCoupon.id,
+          paymentId: payment.id,
+          amount: 10_000,
+          reason: 'בדיקה',
+          provider: 'sandbox',
+          status: RefundStatus.SUCCEEDED,
+          idempotencyKey: `zz-demo-refund-${paidCoupon.id}`,
+        },
+      });
+      await app
+        .get(InvoicingService)
+        .issueCreditNote(
+          { orderId: paidCoupon.id, refundId: refund.id },
+          { dedupeKey: `invoice.credit_note:${refund.id}`, createdAt: new Date() },
+        );
+      const paidDocs = await prisma.invoice.findMany({ where: { orderId: paidCoupon.id } });
+      expect(paidDocs.map((d) => d.type).sort()).toEqual(
+        [InvoiceType.CREDIT_NOTE, InvoiceType.TAX_INVOICE_RECEIPT].sort(),
+      );
+      for (const d of paidDocs) expect(existsSync(privateFile(d.fileKey!))).toBe(true);
+      expect(await prisma.notificationLog.count({ where: { orderId: paidCoupon.id } })).toBeGreaterThan(0);
 
       // Refused: nothing removed, the blocking order listed with its status and date.
       const refused = await captured(() => remove());
       expect(refused.result).toBe(1);
       expect(refused.out).toContain(`#${couponOrder.number} pending_payment ${couponOrder.createdAt.toISOString()}`);
       expect(refused.out).toContain('--delete-demo-orders');
+      expect(refused.out).toContain(`#${paidCoupon.number} paid ${paidCoupon.createdAt.toISOString()}`);
       expect(refused.out).not.toContain(`#${other.number}`);
       expect(await demoSkuCount()).toBeGreaterThan(0);
       expect(existsSync(statePath(sourceDir))).toBe(true);
@@ -790,7 +841,17 @@ describe('Demo catalog load (e2e)', () => {
       expect(forced.result, forced.out).toBe(0);
       expect(forced.out).toContain(`#${couponOrder.number}`);
       expect(forced.out).toContain(`#${demoOnly.number}`);
+      expect(forced.out).toContain(`#${paidCoupon.number}`);
       expect(forced.out).not.toContain(`#${other.number}`);
+      const gone = [couponOrder.id, demoOnly.id, paidCoupon.id];
+      expect(await prisma.order.count({ where: { id: { in: gone } } })).toBe(0);
+      expect(await prisma.invoice.count({ where: { orderId: { in: gone } } })).toBe(0);
+      expect(await prisma.refund.count({ where: { id: refund.id } })).toBe(0);
+      expect(await prisma.notificationLog.count({ where: { orderId: { in: gone } } })).toBe(0);
+      for (const d of paidDocs) expect(existsSync(privateFile(d.fileKey!))).toBe(false);
+      // The non-demo paid order keeps its tax invoice and its file.
+      expect(await prisma.invoice.findUniqueOrThrow({ where: { id: otherInvoice.id } })).toEqual(otherInvoice);
+      expect(existsSync(privateFile(otherInvoice.fileKey!))).toBe(true);
       expect(await prisma.order.count({ where: { id: { in: [couponOrder.id, demoOnly.id] } } })).toBe(0);
       expect(await prisma.payment.count({ where: { orderId: { in: [couponOrder.id, demoOnly.id] } } })).toBe(0);
       expect(await prisma.orderItem.findMany({ where: { orderId: other.id } })).toEqual(otherItems);
@@ -799,7 +860,11 @@ describe('Demo catalog load (e2e)', () => {
       expect(await prisma.promotion.count({ where: { name: { startsWith: DEMO_PROMO_PREFIX } } })).toBe(0);
       expect(await demoFiles()).toEqual([]);
     } finally {
+      for (const inv of await prisma.invoice.findMany({ where: { order: TEST_ORDERS } }))
+        if (inv.fileKey) await rm(privateFile(inv.fileKey), { force: true });
+      await prisma.notificationLog.deleteMany({ where: { order: TEST_ORDERS } });
       await deleteOrders(prisma, TEST_ORDERS);
+      await prisma.outboxJob.deleteMany({ where: { id: { notIn: jobsBefore } } });
       await prisma.cart.deleteMany({ where: { id: { notIn: cartsBefore } } });
       await restoreSeed();
     }
@@ -828,6 +893,17 @@ describe('Demo catalog load (e2e)', () => {
           },
         },
       });
+      // The owner's own photo on a dev-seed product while the demo is loaded: no drawings come back for it.
+      const alba = await prisma.product.findUniqueOrThrow({ where: { slug: 'alba-corner-sofa' } });
+      const ownerPhoto = await prisma.image.create({
+        data: {
+          productId: alba.id,
+          url: '/media/products/owner-640.webp',
+          storageKey: `products/${alba.id}/owner`,
+          widths: [480, 640],
+          altHe: 'צילום של הבעלים',
+        },
+      });
       // Later than the state's loadedAt (the commit time).
       await new Promise((r) => setTimeout(r, 20));
       await prisma.product.update({ where: { slug: 'solven-upholstered-bed' }, data: { nameHe: 'מיטה שנערכה' } });
@@ -854,6 +930,11 @@ describe('Demo catalog load (e2e)', () => {
         include: { rooms: { include: { room: true } } },
       });
       expect(lamp.rooms.map((r) => r.room.slug)).toEqual(['living-room']);
+      // The owner's photo stays alone; every other living-room product has its two drawings again.
+      expect(await prisma.image.findMany({ where: { productId: alba.id } })).toEqual([ownerPhoto]);
+      expect(await prisma.image.count({ where: { url: { startsWith: '/images/placeholder/' } } })).toBe(
+        (PRODUCTS.length - 1) * 2,
+      );
       expect(await demoFiles()).toEqual([]);
     } finally {
       await restoreSeed();
@@ -898,6 +979,20 @@ describe('Demo catalog load (e2e)', () => {
       expect(await load()).toBe(0);
       const first = (await readState(sourceDir))!;
       const skus = await demoSkuCount();
+
+      // A missing photo file: refused before the remove, so the loaded demo is untouched.
+      const missing = DEMO.products[2]!.photos[0]!;
+      await rm(join(sourceDir, 'photos', `${missing}.jpg`));
+      const refused = await captured(() => runLoad(ctx(), { replace: true, deleteDemoOrders: false }));
+      await writePhoto(missing, await fixture(640, 480));
+      expect(refused.result).toBe(1);
+      expect(refused.out).toContain(missing);
+      expect(refused.out).not.toContain('demo-catalog remove:');
+      expect(await readState(sourceDir)).toEqual(first);
+      expect(await demoSkuCount()).toBe(skus);
+      expect(await prisma.banner.count({ where: { nameHe: { startsWith: DEMO_PROMO_PREFIX } } })).toBe(
+        DEMO.banners.length,
+      );
       const { result, out } = await captured(() => runLoad(ctx(), { replace: true, deleteDemoOrders: false }));
       await invalidate();
       expect(result, out).toBe(0);

@@ -223,9 +223,10 @@ export async function removeDemo(
           where: { slug: seed.slug },
           select: {
             id: true,
-            images: { where: { url: { startsWith: '/images/placeholder/' } }, select: { id: true } },
+            images: { select: { id: true } },
           },
         });
+        // Like `load`: a product with photos of its own (the owner's) keeps them and gets no drawings back.
         if (!product || productIds.includes(product.id) || product.images.length > 0) continue;
         await tx.image.createMany({ data: placeholderImages(seed).map((i) => ({ ...i, productId: product.id })) });
         count('placeholder photos restored', 2);
