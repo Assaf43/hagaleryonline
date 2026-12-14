@@ -12,6 +12,7 @@ import {
 import { isPlatformBrowser } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { CODE_SENT_MESSAGE_HE, type CustomerMe, type OtpChannel } from '@hg/models';
+import { focusFirstInvalid } from '../core/focus-invalid';
 import { PageMeta } from '../core/page-meta';
 import { AccountApi, accountErrorMessage, accountFailure } from './account.api';
 import {
@@ -162,7 +163,7 @@ export class SignInPage {
     if (!this.passwordText()) errors.password = PASSWORD_REQUIRED_MESSAGE_HE;
     this.errors.set(errors);
     this.formError.set('');
-    if (errors.email || errors.password) return;
+    if (errors.email || errors.password) return focusFirstInvalid(event.target, this.injector);
     this.busy.set(true);
     try {
       const { customer } = await this.api.signIn({ email, password: this.passwordText() });
@@ -185,7 +186,7 @@ export class SignInPage {
     this.formError.set('');
     if (!valid) {
       this.errors.set({ target: channel === 'sms' ? PHONE_MESSAGE_HE : EMAIL_MESSAGE_HE });
-      return;
+      return focusFirstInvalid(event.target, this.injector);
     }
     this.errors.set({});
     this.busy.set(true);
@@ -284,7 +285,7 @@ export class SignInPage {
     this.formError.set('');
     if (!isEmail(email)) {
       this.errors.set({ email: EMAIL_MESSAGE_HE });
-      return;
+      return focusFirstInvalid(event.target, this.injector);
     }
     this.errors.set({});
     this.busy.set(true);
@@ -328,7 +329,11 @@ export class SignInPage {
     this.errors.set(errors);
     this.formError.set('');
     this.codeError.set(errors.code ?? '');
-    if (errors.code || errors.password) return;
+    if (errors.code || errors.password) {
+      // A missing code: the first code box; else the password field.
+      if (errors.code) return this.focusCode();
+      return focusFirstInvalid(event.target, this.injector);
+    }
     this.busy.set(true);
     try {
       const { customer } = await this.api.reset({

@@ -72,10 +72,13 @@ describe('SignUpPage', () => {
       expect(field.getAttribute('aria-invalid')).toBe('true');
       expect(q(`#${field.getAttribute('aria-describedby')}`)).not.toBeNull();
     }
+    // Audit F-05: the first invalid field takes the focus, so its error is read out.
+    expect(document.activeElement).toBe(q('#su-name'));
     fillDetails({ password: 'short' });
     submit();
     await settle();
     expect(q('#su-password').getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(q('#su-password'));
     http.expectNone('/api/account/sign-up');
   });
 
