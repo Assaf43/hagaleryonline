@@ -51,9 +51,11 @@ COPY --from=build /app/apps/api/package.json /app/apps/api/prisma.config.ts apps
 COPY --from=build /app/apps/api/node_modules apps/api/node_modules
 COPY --from=build /app/apps/api/dist apps/api/dist
 COPY --from=build /app/apps/api/prisma apps/api/prisma
-# The seed and the localities script run with tsx and import the generated client source and the search-text helper.
+# The seed and the localities script run with tsx and import the generated client source, the search-text helper and
+# the seed data (`prisma/seed-data.ts` re-exports `src/seed/seed-data.ts`).
 COPY --from=build /app/apps/api/src/generated apps/api/src/generated
 COPY --from=build /app/apps/api/src/catalog/search/search-text.ts apps/api/src/catalog/search/
+COPY --from=build /app/apps/api/src/seed apps/api/src/seed
 COPY --from=build /app/apps/storefront/package.json apps/storefront/
 COPY --from=build /app/apps/storefront/node_modules apps/storefront/node_modules
 COPY --from=build /app/apps/storefront/dist apps/storefront/dist

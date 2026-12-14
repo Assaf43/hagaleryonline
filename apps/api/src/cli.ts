@@ -11,6 +11,10 @@
  *   npm run admin -w @hg/api -- copy-media-to-s3 [--dry-run]
  *     (one-time copy of MEDIA_DIR/public and /private into the S3_* buckets; skips objects that exist, never
  *     deletes; prints counts and the keys that failed)
+ *   npm run admin -w @hg/api -- demo-catalog <preview|fetch|load|status|remove> [--replace] [--delete-demo-orders]
+ *     (decision 114: a five-room demo catalog with free stock photos for dev and staging; `remove` deletes exactly
+ *     what `load` added. Refuses under NODE_ENV=production unless APP_ENV=staging, before any application starts;
+ *     photos live in DEMO_SOURCE_DIR, default <repo>/storage/demo-source)
  *   node apps/api/dist/cli.js apply-db-grants
  *     (Phase 9b: run by the migrate service right after `prisma migrate deploy`, connected as the table owner; grants
  *     DB_APP_ROLE / DB_BACKUP_ROLE their privileges, skips a role that does not exist; safe to run again. It does not
@@ -27,9 +31,10 @@
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { resolve } from 'node:path';
-import { parseArgs } from 'node:util';
 import { AppModule } from './app.module.js';
 import { AdminUsersService } from './auth/admin-users.service.js';
+import { parseAdminArgs } from './cli-args.js';
+import { demoMain } from './demo/demo-cli.js';
 import { copyMediaToS3 } from './media/copy-media.js';
 import { createStorage } from './media/media.module.js';
 import { S3Storage } from './media/s3-storage.js';
@@ -38,10 +43,6 @@ import { PrismaService } from './prisma/prisma.service.js';
 import { applyDbGrantsCli } from './system/db-grants.js';
 
 const [command, ...rest] = process.argv.slice(2);
-const { values } = parseArgs({
-  args: rest,
-  options: { email: { type: 'string' }, name: { type: 'string' }, 'dry-run': { type: 'boolean' } },
-});
 
 if (command === 'apply-db-grants') {
   // No application context: only DATABASE_URL is needed (in dev it comes from the .env files that importing
@@ -52,7 +53,12 @@ if (command === 'apply-db-grants') {
     console.error(e instanceof Error ? e.message : e);
     process.exitCode = 1;
   }
+} else if (command === 'demo-catalog') {
+  // The demo branch checks the production guard first, then parses its own flags strictly (decision 114).
+  process.exitCode = await demoMain(rest);
 } else {
+  // Strict, as before the demo command: a stray word or an unknown option fails before anything starts.
+  const values = parseAdminArgs(rest);
   // The CLI never runs outbox jobs: that is the API's worker.
   process.env.OUTBOX_WORKER = 'off';
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'] });
@@ -86,7 +92,7 @@ if (command === 'apply-db-grants') {
       if (failed.length) process.exitCode = 1;
     } else {
       console.error(
-        'Usage:\n  create-super-admin --email <e-mail> --name "<name>"\n  replace-super-admin --email <e-mail> --name "<name>"\n  reset-2fa --email <e-mail>\n  seal-order-tokens\n  copy-media-to-s3 [--dry-run]\n  apply-db-grants',
+        'Usage:\n  create-super-admin --email <e-mail> --name "<name>"\n  replace-super-admin --email <e-mail> --name "<name>"\n  reset-2fa --email <e-mail>\n  seal-order-tokens\n  copy-media-to-s3 [--dry-run]\n  apply-db-grants\n  demo-catalog <preview|fetch|load|status|remove>',
       );
       process.exitCode = 1;
     }
