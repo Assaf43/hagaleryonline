@@ -7,11 +7,15 @@ import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import sharp from 'sharp';
 import request from 'supertest';
-import type { ProductDetail, ProductListResponse, RoomMenuItem } from '@hg/models';
+import type { CartView, HomeView, LandingResponse, ProductDetail, ProductListResponse, RoomMenuItem } from '@hg/models';
+import { App } from 'supertest/types.js';
+import { hashPassword } from './../src/auth/passwords.js';
 import { AppModule } from './../src/app.module.js';
 import { CacheStore } from './../src/cache/cache-store.js';
 import { configureApp } from './../src/configure-app.js';
-import { DEMO, DEMO_SKU_PREFIX } from './../src/demo/data/index.js';
+import { BEDROOM_SALE_NAME, DEMO, DEMO_PROMO_PREFIX, DEMO_SKU_PREFIX } from './../src/demo/data/index.js';
+import { contentPhotoIds } from './../src/demo/load-content.js';
+import { DiscountType, PromotionKind, PromotionTarget, type HomeSection } from './../src/generated/prisma/client.js';
 import type { DemoPhoto, DemoState } from './../src/demo/demo-types.js';
 import { catalogPhotoIds, runLoad, type DemoLoadContext } from './../src/demo/load-catalog.js';
 import { readState, statePath } from './../src/demo/state.js';
@@ -19,17 +23,23 @@ import { StorageProvider } from './../src/media/storage.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { ATTRIBUTES, PRODUCTS, SYNONYMS } from './../src/seed/seed-data.js';
 
+const ORIGIN = 'http://localhost:4200';
+const PASSWORD = 'correct horse 18';
+const CUSTOMER_EMAIL = 'member@demo-catalog.e2e.test';
+
 /**
- * `demo-catalog load`, catalog part (decision 114, spec §4, §4.5, §6). Fixture photos (small generated JPEGs) and a
- * fixture manifest in a temp DEMO_SOURCE_DIR, never the real photos or `data/photos.json`; files go to the e2e
- * MEDIA_DIR. Every test leaves the `_test` database as the global setup made it (the dev seed is run again) and
- * deletes its demo files.
+ * `demo-catalog load` (decision 114, spec §4, §4.3–§4.5, §6). Fixture photos (small generated JPEGs) and a fixture
+ * manifest in a temp DEMO_SOURCE_DIR, never the real photos or `data/photos.json`; files go to the e2e MEDIA_DIR.
+ * Every test leaves the `_test` database as the global setup made it (the dev seed is run again, the demo content rows
+ * are deleted and the home sections put back exactly) and deletes its demo files.
  */
 describe('Demo catalog load (e2e)', () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
   let sourceDir: string;
   let manifest: DemoPhoto[];
+  /** The home sections as the test database had them before this file (put back after every test). */
+  let homeBefore: HomeSection[];
   const media = process.env.MEDIA_DIR!;
   const demoDirs = [join(media, 'public', 'demo'), join(media, 'private', 'originals', 'demo')];
   const ROOM_ORDER = ['living-room', 'bedroom', 'dining', 'home-office', 'kids'];
@@ -45,6 +55,7 @@ describe('Demo catalog load (e2e)', () => {
   const load = async () => {
     const code = await runLoad(ctx(), { replace: false });
     await app.get(CacheStore).invalidate('catalog:');
+    await app.get(CacheStore).invalidate('content:');
     return code;
   };
   const demoSkuCount = () => prisma.variant.count({ where: { sku: { startsWith: DEMO_SKU_PREFIX } } });
@@ -63,12 +74,30 @@ describe('Demo catalog load (e2e)', () => {
       .toBuffer();
   const writePhoto = async (id: string, data: Buffer) => writeFile(join(sourceDir, 'photos', `${id}.jpg`), data);
 
-  /** The dev seed again (what the e2e global setup runs), then no demo files, no state file and a fresh cache. */
+  /** Refuses to TRUNCATE or restore anything but the e2e database. */
+  const assertTestDatabase = async () => {
+    const [{ db }] = await prisma.$queryRaw<{ db: string }[]>`SELECT current_database() AS db`;
+    if (!db.endsWith('_test')) throw new Error(`Refusing to change a non-test database: ${db}`);
+  };
+
+  /**
+   * The dev seed again (what the e2e global setup runs; it also empties promotions), the demo content rows deleted and
+   * the home sections put back as they were, then no demo files, no state file and a fresh cache.
+   */
   const restoreSeed = async () => {
+    await assertTestDatabase();
+    await prisma.landingPage.deleteMany({ where: { slug: DEMO.landing.slug } });
+    await prisma.banner.deleteMany({ where: { nameHe: { startsWith: DEMO_PROMO_PREFIX } } });
+    await prisma.contentImage.deleteMany({ where: { storageKey: { startsWith: 'demo/' } } });
+    await prisma.homeSection.deleteMany({});
+    await prisma.homeSection.createMany({
+      data: homeBefore.map((h) => ({ ...h, config: h.config as object })),
+    });
     execSync('npx tsx prisma/seed.ts', { env: process.env, stdio: 'pipe' });
     for (const dir of demoDirs) await rm(dir, { recursive: true, force: true });
-    await rm(statePath(sourceDir), { force: true });
+    await rm(statePath(sourceDir), { recursive: true, force: true });
     await app.get(CacheStore).invalidate('catalog:');
+    await app.get(CacheStore).invalidate('content:');
   };
 
   beforeAll(async () => {
@@ -76,6 +105,8 @@ describe('Demo catalog load (e2e)', () => {
     app = configureApp(moduleRef.createNestApplication<NestExpressApplication>());
     await app.init();
     prisma = app.get(PrismaService);
+    await assertTestDatabase();
+    homeBefore = await prisma.homeSection.findMany({ orderBy: { id: 'asc' } });
 
     sourceDir = await mkdtemp(join(tmpdir(), 'hagalery-demo-source-'));
     await mkdir(join(sourceDir, 'photos'));
@@ -83,6 +114,9 @@ describe('Demo catalog load (e2e)', () => {
     const photo = await fixture(640, 480);
     const ids = catalogPhotoIds();
     for (const id of ids) await writePhoto(id, photo);
+    // Content photos need a 1200 px long side (CONTENT_IMAGE).
+    const wide = await fixture(1600, 1200);
+    for (const id of contentPhotoIds()) await writePhoto(id, wide);
 
     const target = new Map<string, DemoPhoto['target']>();
     for (const p of DEMO.products)
@@ -92,7 +126,12 @@ describe('Demo catalog load (e2e)', () => {
       }
     for (const [slug, photoIds] of Object.entries(DEMO.seedPhotos))
       for (const id of photoIds) target.set(id, { kind: 'product', slug });
-    manifest = ids.map((id) => ({
+    for (const b of DEMO.banners) {
+      target.set(b.photo, { kind: 'banner', key: b.key, variant: 'desktop' });
+      if (b.mobilePhoto) target.set(b.mobilePhoto, { kind: 'banner', key: b.key, variant: 'mobile' });
+    }
+    target.set(DEMO.landing.photo, { kind: 'landing', key: DEMO.landing.slug, variant: 'desktop' });
+    manifest = [...ids, ...contentPhotoIds()].map((id) => ({
       id,
       target: target.get(id)!,
       pageUrl: `https://unsplash.com/photos/${id}`,
@@ -244,6 +283,7 @@ describe('Demo catalog load (e2e)', () => {
 
   it('on a database without the dev seed, creates the base structure and the 27 living-room products as demo products', async () => {
     try {
+      await assertTestDatabase();
       await prisma.$executeRawUnsafe(
         'TRUNCATE orders, promotions, products, categories, rooms, attributes, search_synonyms, shipping_rates RESTART IDENTITY CASCADE',
       );
@@ -281,5 +321,212 @@ describe('Demo catalog load (e2e)', () => {
     // The standard e2e seed is back.
     expect(await prisma.product.count({ where: { slug: { in: PRODUCTS.map((p) => p.slug) } } })).toBe(PRODUCTS.length);
     expect(await prisma.variant.count({ where: { sku: { startsWith: DEMO_SKU_PREFIX } } })).toBe(0);
+  }, 180_000);
+
+  it('adds the promotions, member prices, banners, home page and landing page; an owner promotion stays as it was', async () => {
+    const cartsBefore = (await prisma.cart.findMany({ select: { id: true } })).map((c) => c.id);
+    const owner = await prisma.promotion.create({
+      data: {
+        name: 'ZZ מבצע של הבעלים',
+        kind: PromotionKind.AUTOMATIC,
+        discountType: DiscountType.PERCENT,
+        value: 5,
+        target: PromotionTarget.PRODUCTS,
+        targetIds: [(await prisma.product.findUniqueOrThrow({ where: { slug: 'alba-corner-sofa' } })).id],
+      },
+    });
+    try {
+      const loadedAt = Date.now();
+      expect(await load()).toBe(0);
+      expect(await prisma.promotion.findUnique({ where: { id: owner.id } })).toEqual(owner);
+
+      // Promotions: the bedroom sale on the bedroom categories and NESTO10, both for 60 days from the load.
+      const sale = await prisma.promotion.findFirstOrThrow({ where: { name: BEDROOM_SALE_NAME } });
+      expect(sale).toMatchObject({ kind: PromotionKind.AUTOMATIC, value: 15, target: PromotionTarget.CATEGORIES });
+      const bedroomCategories = await prisma.category.findMany({
+        where: { slug: { in: ['beds', 'nightstands', 'dressers', 'wardrobes', 'mirrors'] } },
+      });
+      expect([...sale.targetIds].sort((a, b) => a - b)).toEqual(
+        bedroomCategories.map((c) => c.id).sort((a, b) => a - b),
+      );
+      expect(Math.abs(sale.startsAt!.getTime() - loadedAt)).toBeLessThan(60_000);
+      expect(sale.endsAt!.getTime() - sale.startsAt!.getTime()).toBe(60 * 24 * 60 * 60 * 1000);
+      const coupon = await prisma.promotion.findUniqueOrThrow({ where: { code: 'NESTO10' } });
+      expect(coupon).toMatchObject({
+        kind: PromotionKind.COUPON,
+        value: 10,
+        target: PromotionTarget.ORDER,
+        minSubtotal: 200_000,
+        membersOnly: false,
+      });
+      expect(coupon.name.startsWith(DEMO_PROMO_PREFIX)).toBe(true);
+
+      // A guest cart: the bedroom sale on a bed; with NESTO10 the better of the two discounts wins (one per order).
+      const variantId = async (sku: string) => (await prisma.variant.findUniqueOrThrow({ where: { sku } })).id;
+      const guest = request.agent(app.getHttpServer() as App);
+      const cart = async () => (await guest.get('/api/cart').expect(200)).body as CartView;
+      const add = async (sku: string) =>
+        guest
+          .post('/api/cart/items')
+          .set('Origin', ORIGIN)
+          .send({ variantId: await variantId(sku), quantity: 1 })
+          .expect(200);
+      await add('DEMO-SOLVEN-140-GRAY'); // 3,990 ₪
+      expect((await cart()).discount).toMatchObject({ source: 'automatic', amount: 59_900 });
+      await guest.post('/api/cart/coupon').set('Origin', ORIGIN).send({ code: 'nesto10' }).expect(200);
+      // 10% of 3,990 < 15% of it: the sale still wins, the coupon waits with a notice.
+      expect((await cart()).discount).toMatchObject({ source: 'automatic', amount: 59_900 });
+      expect((await cart()).couponCode).toBe('NESTO10');
+      await add('DEMO-CORVA-180-NATURAL-OAK'); // 4,490 ₪, not in the sale: 10% of 8,480 > 15% of 3,990
+      expect((await cart()).discount).toMatchObject({ source: 'coupon', code: 'NESTO10', amount: 84_800 });
+
+      // Member prices: on the listed variants (agorot), and a signed-in member's cart is charged at them.
+      expect(await prisma.variant.count({ where: { memberPrice: { not: null } } })).toBeGreaterThanOrEqual(8);
+      const leka = (await site('/api/products/leka-kids-table-set').expect(200)).body as ProductDetail;
+      expect(leka.variants[0]!.memberPrice).toBe(89_000);
+      const customer = await prisma.customer.create({
+        data: {
+          fullName: 'ZZ חבר מועדון',
+          phone: '0529990114',
+          email: CUSTOMER_EMAIL,
+          passwordHash: await hashPassword(PASSWORD),
+          phoneVerifiedAt: new Date(),
+          emailVerifiedAt: new Date(),
+        },
+      });
+      const member = request.agent(app.getHttpServer() as App);
+      await member
+        .post('/api/account/sign-in')
+        .set('Origin', ORIGIN)
+        .send({ email: customer.email, password: PASSWORD })
+        .expect(200);
+      await member
+        .post('/api/cart/items')
+        .set('Origin', ORIGIN)
+        .send({ variantId: await variantId('DEMO-LEKA-70-WHITE'), quantity: 1 })
+        .expect(200);
+      const memberCart = (await member.get('/api/cart').expect(200)).body as CartView;
+      expect(memberCart).toMatchObject({ pricing: 'member', subtotal: 89_000 });
+
+      // Home page: the spec §4.4 order with the demo banners.
+      const home = (await site('/api/content/home').expect(200)).body as HomeView;
+      expect(home.sections.map((s) => s.kind)).toEqual([
+        'hero',
+        'trust',
+        'rooms',
+        'products',
+        'banner_pair',
+        'products',
+        'categories',
+        'banner_pair',
+        'products',
+      ]);
+      const [hero, , rooms, , pair1, saleRow, categories, pair2] = home.sections;
+      if (hero!.kind !== 'hero' || pair1!.kind !== 'banner_pair' || pair2!.kind !== 'banner_pair') throw new Error();
+      expect(hero.banner!.headlineHe).toBe(DEMO.banners[0]!.headlineHe);
+      expect(hero.banner!.image.url).toMatch(/^\/media\/demo\/content\/banner-hero-\d+\.webp$/);
+      expect(hero.banner!.mobileImage!.url).toMatch(/^\/media\/demo\/content\/banner-hero-mobile-\d+\.webp$/);
+      await site(hero.banner!.image.url).expect(200);
+      expect(pair1.banners.map((b) => b.linkUrl)).toEqual(['/room/bedroom', '/room/dining']);
+      expect(pair2.banners.map((b) => b.linkUrl)).toEqual(['/room/home-office', '/room/kids']);
+      if (rooms!.kind !== 'rooms' || saleRow!.kind !== 'products' || categories!.kind !== 'categories')
+        throw new Error();
+      expect(rooms.rooms.map((r) => r.slug)).toEqual(ROOM_ORDER);
+      expect(saleRow.titleHe).toBe('מבצע חדר שינה');
+      expect(saleRow.items.length).toBeGreaterThan(0);
+      expect(categories.categories.length).toBe(8);
+
+      // The previous home rows are kept in the state, exactly.
+      const state = (await readState(sourceDir)) as DemoState;
+      expect(state.previousHome).toEqual(
+        [...homeBefore]
+          .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
+          .map((h) => ({
+            sortOrder: h.sortOrder,
+            kind: h.kind.toLowerCase(),
+            titleHe: h.titleHe,
+            visible: h.visible,
+            config: h.config,
+          })),
+      );
+      expect(state.created.promotions).toHaveLength(2);
+      expect(state.created.banners).toHaveLength(DEMO.banners.length);
+      expect(state.created.contentImages).toHaveLength(contentPhotoIds().length);
+      expect(state.created.landingPages).toHaveLength(1);
+      expect(state.created.storageKeys).toEqual(expect.arrayContaining(['demo/content/banner-hero-480.webp']));
+
+      // Landing page: published, the sale's products and dates, noindex, the ended link.
+      const response = (await site('/api/content/landing/bedroom-sale').expect(200)).body as LandingResponse;
+      expect(response.state).toBe('live');
+      const landing = response.page;
+      expect(landing.noindex).toBe(true);
+      const saleSlugs = DEMO.products
+        .filter((p) => ['beds', 'nightstands', 'dressers', 'wardrobes', 'mirrors'].includes(p.category))
+        .map((p) => p.slug);
+      expect(landing.items.length).toBeGreaterThan(0);
+      expect(landing.items.every((i) => saleSlugs.includes(i.slug))).toBe(true);
+      const page = await prisma.landingPage.findUniqueOrThrow({ where: { slug: 'bedroom-sale' } });
+      expect(page).toMatchObject({ endedLinkUrl: '/room/bedroom', startsAt: sale.startsAt, endsAt: sale.endsAt });
+      expect(page.source).toEqual({ kind: 'promotion', id: sale.id });
+    } finally {
+      await prisma.cart.deleteMany({ where: { id: { notIn: cartsBefore } } });
+      await prisma.customer.deleteMany({ where: { email: CUSTOMER_EMAIL } });
+      await restoreSeed();
+    }
+    expect(await prisma.homeSection.findMany({ orderBy: { id: 'asc' } })).toEqual(homeBefore);
+    expect(await prisma.banner.count({ where: { nameHe: { startsWith: DEMO_PROMO_PREFIX } } })).toBe(0);
+  }, 180_000);
+
+  it('refuses when any demo marker is left: a "הדגמה:" promotion, a demo photo key', async () => {
+    const leftovers: (() => Promise<{ id: number }>)[] = [
+      () =>
+        prisma.promotion.create({
+          data: {
+            name: `${DEMO_PROMO_PREFIX} שארית`,
+            kind: PromotionKind.AUTOMATIC,
+            discountType: DiscountType.PERCENT,
+            value: 5,
+            target: PromotionTarget.ORDER,
+          },
+        }),
+      async () =>
+        prisma.image.create({
+          data: {
+            productId: (await prisma.product.findUniqueOrThrow({ where: { slug: 'alba-corner-sofa' } })).id,
+            url: '/media/demo/products/leftover-640.webp',
+            storageKey: 'demo/products/leftover',
+            widths: [480, 640],
+            altHe: 'שארית',
+          },
+        }),
+    ];
+    for (const create of leftovers) {
+      const row = await create();
+      try {
+        expect(await load()).toBe(1);
+        expect(await demoSkuCount()).toBe(0);
+        expect(await demoFiles()).toEqual([]);
+      } finally {
+        await prisma.promotion.deleteMany({ where: { id: row.id, name: { startsWith: DEMO_PROMO_PREFIX } } });
+        await prisma.image.deleteMany({ where: { id: row.id, storageKey: 'demo/products/leftover' } });
+      }
+    }
+  }, 180_000);
+
+  it('a state file that cannot be written: says the demo IS loaded and that remove will use the markers', async () => {
+    // A folder where the state file goes: the rename onto it fails.
+    await mkdir(join(statePath(sourceDir), 'blocked'), { recursive: true });
+    const errors: string[] = [];
+    const spy = vi.spyOn(console, 'error').mockImplementation((m: string) => void errors.push(m));
+    try {
+      expect(await load()).toBe(1);
+      expect(errors.join('\n')).toContain('The demo IS loaded');
+      expect(errors.join('\n')).toContain('demo-catalog remove');
+      expect(await demoSkuCount()).toBeGreaterThan(0);
+    } finally {
+      spy.mockRestore();
+      await rm(`${statePath(sourceDir)}.part`, { force: true });
+      await restoreSeed();
+    }
   }, 180_000);
 });

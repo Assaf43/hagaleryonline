@@ -1,8 +1,9 @@
 /**
- * `demo-catalog load` (decision 114, spec §4, §4.5, §6), catalog part: rooms, categories, closed-list values, products
- * with variants and photos, room links, and real photos for the dev seed's living-room products. Photos are processed
- * and stored before the transaction; the database part runs in one transaction; the state file is written after it
- * commits. Any failure deletes the photos this run stored, so no demo row and no demo file remain.
+ * `demo-catalog load` (decision 114, spec §4, §4.5, §6): rooms, categories, closed-list values, products with variants
+ * and photos, room links, real photos for the dev seed's living-room products, and (`load-content.ts`) promotions,
+ * member prices, banners, the home page and the landing page. Photos (product and content) are processed and stored
+ * before the transaction; the database part runs in one transaction; the state file is written after it commits. Any
+ * failure deletes the photos this run stored, so no demo row and no demo file remain.
  */
 import { ImageKind, type Prisma, type PrismaClient } from '../generated/prisma/client.js';
 import { SearchIndexer } from '../catalog/search/search-indexer.js';
@@ -17,7 +18,7 @@ import {
   type ProductBuildContext,
   type SeedCategory,
 } from '../seed/seed-catalog.js';
-import { DEMO, DEMO_SKU_PREFIX, demoVariantSkus } from './data/index.js';
+import { DEMO, DEMO_PROMO_PREFIX, DEMO_SKU_PREFIX, demoVariantSkus } from './data/index.js';
 import {
   locateDemoPhotos,
   removeDemoImages,
@@ -26,6 +27,7 @@ import {
   type StoredDemoImage,
 } from './demo-images.js';
 import type { DemoCreatedIds, DemoData, DemoFlags, DemoPhoto, DemoState } from './demo-types.js';
+import { checkContentManifest, contentPhotoIds, loadContent } from './load-content.js';
 import { databaseFingerprint, statePath, writeState } from './state.js';
 
 type Tx = Prisma.TransactionClient;
@@ -42,7 +44,7 @@ export interface DemoLoadContext {
   data?: DemoData;
 }
 
-/** What `loadCatalog` created; `loadDemo` adds the storage keys and (Task 5b) the content part. */
+/** What `loadCatalog` created; `loadDemo` adds the storage keys and the content part. */
 export interface CatalogLoadResult {
   created: Omit<DemoCreatedIds, 'storageKeys' | 'contentImages' | 'banners' | 'promotions' | 'landingPages'>;
   replacedPlaceholderSlugs: string[];
@@ -64,14 +66,29 @@ export function catalogPhotoIds(data: DemoData = DEMO): string[] {
   return [...new Set([...data.products.flatMap((p) => p.photos), ...Object.values(data.seedPhotos).flat()])];
 }
 
-/** True when a `DEMO-` SKU or one of the demo rooms is in the database (spec §6: `load` refuses then). */
+/** Any constant: one `load` at a time per database (a transaction-level advisory lock). */
+const LOAD_LOCK = 114_001;
+
+/**
+ * True when any demo marker is in the database (spec §6: `load` refuses then): a `DEMO-` SKU, a demo room, a product
+ * photo under `demo/`, a promotion or banner named `הדגמה:…`, or the demo landing page. Sequential queries: `db` may be
+ * a transaction client.
+ */
 export async function demoPresent(db: Tx | PrismaClient, data: DemoData = DEMO): Promise<boolean> {
-  const [variant, room] = await Promise.all([
-    db.variant.findFirst({ where: { sku: { startsWith: DEMO_SKU_PREFIX } }, select: { id: true } }),
-    db.room.findFirst({ where: { slug: { in: data.rooms.map((r) => r.slug) } }, select: { id: true } }),
-  ]);
-  return !!variant || !!room;
+  const id = { select: { id: true } } as const;
+  return (
+    !!(await db.variant.findFirst({ where: { sku: { startsWith: DEMO_SKU_PREFIX } }, ...id })) ||
+    !!(await db.room.findFirst({ where: { slug: { in: data.rooms.map((r) => r.slug) } }, ...id })) ||
+    !!(await db.image.findFirst({ where: { storageKey: { startsWith: 'demo/' } }, ...id })) ||
+    !!(await db.promotion.findFirst({ where: { name: { startsWith: DEMO_PROMO_PREFIX } }, ...id })) ||
+    !!(await db.banner.findFirst({ where: { nameHe: { startsWith: DEMO_PROMO_PREFIX } }, ...id })) ||
+    !!(await db.landingPage.findFirst({ where: { slug: data.landing.slug }, ...id }))
+  );
 }
+
+const ALREADY_LOADED =
+  'Demo data is already loaded (a DEMO- SKU, a demo room, a demo photo, a "הדגמה:" promotion or banner, or the demo ' +
+  'landing page exists). Run `demo-catalog remove` first, or `load --replace`.';
 
 /**
  * The colour a product photo is linked to (decision 62): `<slug>-<colour>` for one of the product's colours, otherwise
@@ -102,44 +119,60 @@ function checkManifest(ctx: DemoLoadContext, data: DemoData): void {
 export async function loadDemo(ctx: DemoLoadContext, flags: Pick<DemoFlags, 'replace'>): Promise<DemoState> {
   const data = ctx.data ?? DEMO;
   if (await demoPresent(ctx.prisma, data)) {
-    if (!flags.replace)
-      throw new DemoAlreadyLoaded(
-        'Demo data is already loaded (a DEMO- SKU or a demo room exists). Run `demo-catalog remove` first, or `load --replace`.',
-      );
+    if (!flags.replace) throw new DemoAlreadyLoaded(ALREADY_LOADED);
     // Task 6 adds `removeDemo`; `--replace` runs it here before loading again.
     throw new Error('load --replace is not implemented yet (it needs `demo-catalog remove`).');
   }
 
   checkManifest(ctx, data);
+  checkContentManifest(ctx.manifest, data);
   const files = await locateDemoPhotos(ctx.sourceDir, catalogPhotoIds(data));
+  const contentFiles = await locateDemoPhotos(ctx.sourceDir, contentPhotoIds(data));
   const photos = await storeDemoImages(ctx.storage, files, 'product');
+  let contentPhotos: Map<string, StoredDemoImage>;
+  try {
+    contentPhotos = await storeDemoImages(ctx.storage, contentFiles, 'content');
+  } catch (e) {
+    await removeDemoImages(ctx.storage, [...photos.values()]);
+    throw e;
+  }
+  const stored = [...photos.values(), ...contentPhotos.values()];
 
   let state: DemoState;
   try {
     state = await ctx.prisma.$transaction(async (tx) => {
+      // One load at a time; a run that waited here sees the other's rows and refuses.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LOAD_LOCK}::bigint)`;
+      if (await demoPresent(tx, data)) throw new DemoAlreadyLoaded(ALREADY_LOADED);
       const catalog = await loadCatalog(ctx, tx, photos);
-      // Task 5b: `loadContent(ctx, tx, catalog)` (promotions, member prices, banners, home sections, landing page).
+      const content = await loadContent(ctx, tx, contentPhotos);
       return {
         version: 1 as const,
         databaseId: await databaseFingerprint(tx),
         loadedAt: ctx.now.toISOString(),
         created: {
           ...catalog.created,
-          contentImages: [],
-          banners: [],
-          promotions: [],
-          landingPages: [],
-          storageKeys: [...photos.values()].flatMap(demoImageFiles).map((f) => f.key),
+          ...content.created,
+          storageKeys: stored.flatMap(demoImageFiles).map((f) => f.key),
         },
-        previousHome: [],
+        previousHome: content.previousHome,
         replacedPlaceholderSlugs: catalog.replacedPlaceholderSlugs,
       };
     }, TX_OPTIONS);
   } catch (e) {
-    await removeDemoImages(ctx.storage, [...photos.values()]);
+    // Refused inside the lock: another run committed the same files (the keys come from the photo ids), so they stay.
+    if (!(e instanceof DemoAlreadyLoaded)) await removeDemoImages(ctx.storage, stored);
     throw e;
   }
-  await writeState(ctx.sourceDir, state);
+  try {
+    await writeState(ctx.sourceDir, state);
+  } catch (e) {
+    throw new Error(
+      `The demo IS loaded (the database part committed), but the state file ${statePath(ctx.sourceDir)} could not be ` +
+        `written (${e instanceof Error ? e.message : String(e)}). \`demo-catalog remove\` will use the demo markers ` +
+        'instead and restore the default home page.',
+    );
+  }
   return state;
 }
 
@@ -151,6 +184,8 @@ export async function runLoad(ctx: DemoLoadContext, flags: Pick<DemoFlags, 'repl
     console.log(
       `demo-catalog load: ${c.rooms.length} rooms, ${c.categories.length} categories, ${c.attributeValues.length} values, ` +
         `${c.products.length} products created, ${state.replacedPlaceholderSlugs.length} living-room products got photos, ` +
+        `${c.promotions.length} promotions, ${c.banners.length} banners, ${c.landingPages.length} landing page, ` +
+        `home page replaced (${state.previousHome.length} previous sections kept), ` +
         `${c.storageKeys.length} files stored. State: ${statePath(ctx.sourceDir)}. ` +
         'A running API shows the change within a minute.',
     );
