@@ -1,12 +1,12 @@
 // Cache headers, font requests and TTFB through the tunnel, as markdown appended to the baseline summary.
-import { median } from './summary.mjs';
+import { authFor, median } from './summary.mjs';
 
 const CACHE_KEYS = ['cache-control', 'cf-cache-status', 'age', 'etag', 'content-type', 'content-encoding'];
 
 const absolute = (base, ref) => new URL(ref, base).toString();
 
-async function headersOf(url, headers) {
-  const res = await fetch(url, { headers, method: 'GET' });
+async function headersOf(get, url) {
+  const res = await get(url);
   await res.arrayBuffer();
   return { status: res.status, headers: Object.fromEntries(CACHE_KEYS.map((k) => [k, res.headers.get(k) ?? '-'])) };
 }
@@ -16,18 +16,20 @@ const row = (label, url, r) =>
 
 /** @returns {Promise<string>} */
 export async function runExtras(base, headers, pages) {
-  const html = await (await fetch(base + '/', { headers })).text();
+  // the staging credentials go to the staging origin only; page content may point to any other address
+  const get = (ref) => fetch(absolute(base, ref), { headers: authFor(ref, base, headers) });
+  const html = await (await get('/')).text();
   const script = /<script[^>]+src="([^"]+\.js)"/.exec(html)?.[1];
   const stylesheet = /<link[^>]+href="([^"]+\.css)"/.exec(html)?.[1];
   let font = /["'(]([^"'()\s]*\/static-media\/[^"'()\s]+\.woff2)/.exec(html)?.[1];
   if (!font && stylesheet) {
-    const css = await (await fetch(absolute(base, stylesheet), { headers })).text();
+    const css = await (await get(stylesheet)).text();
     font = /url\(["']?([^"')]*\/static-media\/[^"')]+\.woff2)/.exec(css)?.[1];
   }
   let photo;
   const slug = pages.product?.split('/').pop();
   if (slug) {
-    const product = await (await fetch(`${base}/api/products/${slug}`, { headers })).json();
+    const product = await (await get(`/api/products/${slug}`)).json();
     // a real /media photo; the dev seed still points at /images/placeholder SVGs, which are listed as such
     photo = product.images?.[0]?.url;
   }
@@ -48,13 +50,13 @@ export async function runExtras(base, headers, pages) {
       continue;
     }
     const url = absolute(base, ref);
-    lines.push(row(label, url, await headersOf(url, headers)));
+    lines.push(row(label, url, await headersOf(get, url)));
   }
 
   const timings = [];
   for (let i = 0; i < 5; i++) {
     const start = performance.now();
-    const res = await fetch(base + '/api/health', { headers });
+    const res = await get('/api/health');
     timings.push(performance.now() - start);
     await res.arrayBuffer();
   }

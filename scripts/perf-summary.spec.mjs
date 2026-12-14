@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { median, summarize, toMarkdown } from '../e2e/perf/summary.mjs';
+import { authFor, foreignOrigins, median, summarize, toMarkdown } from '../e2e/perf/summary.mjs';
 
 const lhr = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
 
@@ -34,5 +34,61 @@ describe('toMarkdown', () => {
     const md = toMarkdown({ home: summarize([lhr('lhr-a.json')]) });
     expect(md).toContain('| Page | LCP | CLS | TBT | FCP | TTFB | JS KB | Transfer KB |');
     expect(md).toContain('| home |');
+  });
+});
+
+describe('median with nothing to measure', () => {
+  it('is null for an empty list and ignores null values', () => {
+    expect(median([])).toBeNull();
+    expect(median([null, 4, null, 2])).toBe(3);
+    expect(median([null])).toBeNull();
+  });
+});
+
+describe('missing audits', () => {
+  it('summarize gives null for a metric no run has and toMarkdown shows n/a', () => {
+    const bare = { audits: { 'largest-contentful-paint': { numericValue: 1000 } } };
+    const s = summarize([bare]);
+    expect(s.lcp).toBe(1000);
+    expect(s.cls).toBeNull();
+    expect(s.ttfb).toBeNull();
+    expect(toMarkdown({ x: s })).toContain('| x | 1000 ms | n/a | n/a | n/a | n/a |');
+  });
+  it('summarize of no runs is a clear error', () => {
+    expect(() => summarize([])).toThrow('no Lighthouse runs');
+  });
+});
+
+describe('authFor', () => {
+  const base = 'https://staging.example.com';
+  const headers = { Authorization: 'Basic x' };
+  it('sends the credentials to the same origin only', () => {
+    expect(authFor('https://staging.example.com/a.js', base, headers)).toEqual(headers);
+    expect(authFor('/a.js', base, headers)).toEqual(headers);
+    expect(authFor('https://cdn.example.net/a.js', base, headers)).toEqual({});
+    expect(authFor('//cdn.example.net/a.js', base, headers)).toEqual({});
+    expect(authFor('http://staging.example.com/a.js', base, headers)).toEqual({});
+    expect(authFor('https://staging.example.com.evil.net/a.js', base, headers)).toEqual({});
+  });
+});
+
+describe('foreignOrigins', () => {
+  const base = 'https://staging.example.com';
+  const item = (url, statusCode = 200) => ({ url, statusCode });
+  const lhr = (...items) => ({ audits: { 'network-requests': { details: { items } } } });
+  it('lists every other origin that got a request, once', () => {
+    const run = lhr(
+      item('https://staging.example.com/a.js'),
+      item('https://static.cloudflareinsights.com/beacon.min.js'),
+      item('https://static.cloudflareinsights.com/other.js'),
+      item('http://staging.example.com/insecure'),
+      item('data:image/png;base64,AAAA'),
+    );
+    expect(foreignOrigins(run, base)).toEqual(['https://static.cloudflareinsights.com', 'http://staging.example.com']);
+  });
+  it('is empty when everything is on the base origin, and ignores requests that never got a response (blocked)', () => {
+    expect(foreignOrigins(lhr(item('https://staging.example.com/')), base)).toEqual([]);
+    expect(foreignOrigins(lhr(item('https://static.cloudflareinsights.com/b.js', -1)), base)).toEqual([]);
+    expect(foreignOrigins({ audits: {} }, base)).toEqual([]);
   });
 });
