@@ -3,6 +3,12 @@ import { join } from 'node:path';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { DemoState } from './demo-types.js';
 
+/**
+ * One `load` / `remove` at a time per database (a transaction-level advisory lock). The two-int form has its own key
+ * space, so it can never collide with the app's single-key `hashtext(...)` locks (orders, marketing).
+ */
+export const DEMO_LOCK = [114, 1] as const;
+
 /** The run's state file, next to the downloaded photos (spec §6). */
 export const STATE_FILE = 'state.json';
 

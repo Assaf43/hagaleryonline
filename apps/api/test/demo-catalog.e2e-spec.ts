@@ -2,12 +2,22 @@ import { execSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import sharp from 'sharp';
 import request from 'supertest';
-import type { CartView, HomeView, LandingResponse, ProductDetail, ProductListResponse, RoomMenuItem } from '@hg/models';
+import type {
+  CartView,
+  CheckoutRequest,
+  CheckoutResponse,
+  ShippingQuote,
+  HomeView,
+  LandingResponse,
+  ProductDetail,
+  ProductListResponse,
+  RoomMenuItem,
+} from '@hg/models';
 import { App } from 'supertest/types.js';
 import { hashPassword } from './../src/auth/passwords.js';
 import { AppModule } from './../src/app.module.js';
@@ -15,10 +25,21 @@ import { CacheStore } from './../src/cache/cache-store.js';
 import { configureApp } from './../src/configure-app.js';
 import { BEDROOM_SALE_NAME, DEMO, DEMO_PROMO_PREFIX, DEMO_SKU_PREFIX } from './../src/demo/data/index.js';
 import { contentPhotoIds } from './../src/demo/load-content.js';
-import { DiscountType, PromotionKind, PromotionTarget, type HomeSection } from './../src/generated/prisma/client.js';
+import { DB_KIND } from './../src/content/home/home-config.js';
+import { defaultHomeSections } from './../src/demo/default-home.js';
+import { runRemove, type DemoRemoveContext } from './../src/demo/remove.js';
+import { demoStatus } from './../src/demo/status.js';
+import { deleteOrders, TEST_ORDERS } from './test-orders.js';
+import {
+  DiscountType,
+  FulfillmentMode,
+  PromotionKind,
+  PromotionTarget,
+  type HomeSection,
+} from './../src/generated/prisma/client.js';
 import type { DemoPhoto, DemoState } from './../src/demo/demo-types.js';
 import { catalogPhotoIds, runLoad, type DemoLoadContext } from './../src/demo/load-catalog.js';
-import { readState, statePath } from './../src/demo/state.js';
+import { readState, statePath, writeState } from './../src/demo/state.js';
 import { StorageProvider } from './../src/media/storage.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { ATTRIBUTES, PRODUCTS, SYNONYMS } from './../src/seed/seed-data.js';
@@ -26,6 +47,8 @@ import { ATTRIBUTES, PRODUCTS, SYNONYMS } from './../src/seed/seed-data.js';
 const ORIGIN = 'http://localhost:4200';
 const PASSWORD = 'correct horse 18';
 const CUSTOMER_EMAIL = 'member@demo-catalog.e2e.test';
+/** תל אביב - יפו: in no shipping zone. */
+const LOCALITY = 5000;
 
 /**
  * `demo-catalog load` (decision 114, spec §4, §4.3–§4.5, §6). Fixture photos (small generated JPEGs) and a fixture
@@ -58,6 +81,85 @@ describe('Demo catalog load (e2e)', () => {
     await app.get(CacheStore).invalidate('content:');
     return code;
   };
+  const invalidate = async () => {
+    await app.get(CacheStore).invalidate('catalog:');
+    await app.get(CacheStore).invalidate('content:');
+  };
+  const removeCtx = (): DemoRemoveContext => ({ prisma, storage: app.get(StorageProvider), sourceDir });
+  const remove = async (deleteDemoOrders = false) => {
+    const code = await runRemove(removeCtx(), { deleteDemoOrders });
+    await invalidate();
+    return code;
+  };
+  /** Runs `fn` with console.log / console.error captured; returns its result and everything printed. */
+  const captured = async <T>(fn: () => Promise<T>) => {
+    const out: string[] = [];
+    const log = vi.spyOn(console, 'log').mockImplementation((m: unknown) => void out.push(String(m)));
+    const err = vi.spyOn(console, 'error').mockImplementation((m: unknown) => void out.push(String(m)));
+    try {
+      return { result: await fn(), out: out.join('\n') };
+    } finally {
+      log.mockRestore();
+      err.mockRestore();
+    }
+  };
+  const omit = (rows: object[], keys: string[]) =>
+    rows.map((row) => Object.fromEntries(Object.entries(row).filter(([k]) => !keys.includes(k))));
+  /** Every file under the e2e MEDIA_DIR, relative, sorted. */
+  const mediaFiles = async () => {
+    const files: string[] = [];
+    if (existsSync(media))
+      for (const entry of await readdir(media, { recursive: true, withFileTypes: true }))
+        if (entry.isFile()) files.push(relative(media, join(entry.parentPath, entry.name)).replaceAll('\\', '/'));
+    return files.sort();
+  };
+  const homeRows = async () =>
+    omit(await prisma.homeSection.findMany({ orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] }), ['id', 'updatedAt']);
+  /**
+   * What `load` touches and `remove` must put back (spec §6). Recreated rows (placeholder photos, home sections) are
+   * compared without their ids and timestamps.
+   */
+  const snapshot = async () => ({
+    products: await prisma.product.findMany({
+      orderBy: { id: 'asc' },
+      include: {
+        rooms: { orderBy: { roomId: 'asc' } },
+        attributeValues: { orderBy: { attributeValueId: 'asc' } },
+      },
+    }),
+    variants: await prisma.variant.findMany({
+      orderBy: { id: 'asc' },
+      include: { attributeValues: { orderBy: { attributeValueId: 'asc' } } },
+    }),
+    images: omit(
+      await prisma.image.findMany({ orderBy: [{ productId: 'asc' }, { sortOrder: 'asc' }, { url: 'asc' }] }),
+      ['id', 'createdAt'],
+    ),
+    rooms: await prisma.room.findMany({ orderBy: { id: 'asc' } }),
+    categories: await prisma.category.findMany({
+      orderBy: { id: 'asc' },
+      include: { attributes: { orderBy: { attributeId: 'asc' } } },
+    }),
+    attributes: await prisma.attribute.findMany({ orderBy: { id: 'asc' } }),
+    attributeValues: await prisma.attributeValue.findMany({ orderBy: { id: 'asc' } }),
+    home: await homeRows(),
+    promotions: await prisma.promotion.findMany({ orderBy: { id: 'asc' } }),
+    banners: await prisma.banner.findMany({ orderBy: { id: 'asc' } }),
+    landingPages: await prisma.landingPage.findMany({ orderBy: { id: 'asc' } }),
+    contentImages: await prisma.contentImage.findMany({ orderBy: { id: 'asc' } }),
+    synonyms: await prisma.searchSynonym.findMany({ orderBy: { id: 'asc' } }),
+    shippingRates: await prisma.shippingRate.findMany({ orderBy: { id: 'asc' } }),
+    files: await mediaFiles(),
+  });
+  /** The default home rows (the home_sections migration) as `homeRows` shows them. */
+  const defaultHomeRows = () =>
+    defaultHomeSections().map((h) => ({
+      sortOrder: h.sortOrder,
+      kind: DB_KIND[h.kind],
+      titleHe: h.titleHe,
+      visible: h.visible,
+      config: h.config,
+    }));
   const demoSkuCount = () => prisma.variant.count({ where: { sku: { startsWith: DEMO_SKU_PREFIX } } });
   /** Files (not folders: an emptied folder may stay) under the demo storage prefixes. */
   const demoFiles = async () => {
@@ -562,4 +664,259 @@ describe('Demo catalog load (e2e)', () => {
       await restoreSeed();
     }
   }, 180_000);
+
+  it('remove puts back exactly what was there before load; status reports what is loaded', async () => {
+    const before = await snapshot();
+    try {
+      expect(await load()).toBe(0);
+
+      const status = await demoStatus(removeCtx());
+      for (const slug of ROOM_ORDER)
+        expect(status).toMatch(new RegExp(`^  ${slug}: \\d+ products \\(\\d+ demo\\)$`, 'm'));
+      expect(status).toContain('state file: present, matches this database');
+      expect(status).toContain('edited after load: none');
+      expect(status).toContain('promotions: 2');
+      expect(status).toContain(`banners: ${DEMO.banners.length}`);
+      expect(status).toContain('landing page: bedroom-sale (published)');
+      expect(status).toContain(`content images: ${contentPhotoIds().length}`);
+      expect(status).toContain(`photo files on disk: ${catalogPhotoIds().length + contentPhotoIds().length}`);
+      expect(status).toContain('blocking orders: none');
+
+      const { result, out } = await captured(() => remove());
+      expect(result, out).toBe(0);
+      expect(out).toContain('demo-catalog remove:');
+      expect(await snapshot()).toEqual(before);
+      expect(existsSync(statePath(sourceDir))).toBe(false);
+      expect(await demoFiles()).toEqual([]);
+
+      const after = await demoStatus(removeCtx());
+      expect(after).toContain('state file: missing');
+      expect(after).toContain('demo products: 0');
+      // Nothing left: a second remove changes nothing and succeeds.
+      expect(await remove()).toBe(0);
+      expect(await snapshot()).toEqual(before);
+    } finally {
+      await restoreSeed();
+    }
+  }, 240_000);
+
+  it('orders that used a demo promotion block remove; --delete-demo-orders deletes only the demo orders', async () => {
+    const cartsBefore = (await prisma.cart.findMany({ select: { id: true } })).map((c) => c.id);
+    const checkoutBody = (): Omit<CheckoutRequest, 'expectedTotal'> => ({
+      contact: { fullName: 'ZZ הדגמה', phone: '050-1234567', email: 'demo-orders@example.test' },
+      address: {
+        localityId: LOCALITY,
+        street: 'הרצל',
+        houseNumber: '12',
+        apartment: null,
+        floor: 0,
+        hasElevator: true,
+        notes: null,
+      },
+      method: 'curbside',
+      acceptTerms: true,
+    });
+    /** A pending order through the real cart and checkout (sandbox provider); returns its number. */
+    const order = async (variantId: number, coupon?: string) => {
+      const agent = request.agent(app.getHttpServer() as App);
+      await agent.post('/api/cart/items').set('Origin', ORIGIN).send({ variantId, quantity: 1 }).expect(200);
+      if (coupon) await agent.post('/api/cart/coupon').set('Origin', ORIGIN).send({ code: coupon }).expect(200);
+      const view = (await agent.get('/api/cart').expect(200)).body as CartView;
+      const quote = (
+        await agent
+          .post('/api/shipping/quote')
+          .set('Origin', ORIGIN)
+          .send({ localityId: LOCALITY, floor: 0, hasElevator: true })
+          .expect(200)
+      ).body as ShippingQuote;
+      const expectedTotal =
+        view.subtotal - (view.discount?.amount ?? 0) + quote.methods.find((m) => m.method === 'curbside')!.total;
+      const res = await agent
+        .post('/api/checkout')
+        .set('Origin', ORIGIN)
+        .send({ ...checkoutBody(), expectedTotal });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      const tx = /\/pay\/sandbox\/([\w-]+)$/.exec((res.body as CheckoutResponse).redirectUrl)![1];
+      const payment = await prisma.payment.findUniqueOrThrow({
+        where: { transactionId: tx },
+        include: { order: true },
+      });
+      return payment.order;
+    };
+    const inStock = (where: object) =>
+      prisma.variant.findFirstOrThrow({
+        where: { stock: { gt: 2 }, fulfillment: FulfillmentMode.IN_STOCK, active: true, ...where },
+        orderBy: { id: 'asc' },
+      });
+    try {
+      expect(await load()).toBe(0);
+      // NESTO10 on a dining table (≥ 2,000 ₪, not in the bedroom sale): the order holds the demo coupon.
+      const table = await inStock({
+        sku: { startsWith: DEMO_SKU_PREFIX },
+        price: { gte: 300_000 },
+        product: { category: { slug: 'dining-tables' } },
+      });
+      const couponOrder = await order(table.id, 'nesto10');
+      expect(couponOrder.promotionId).not.toBeNull();
+      // Only demo items, no promotion (a kids item, not in a sale): deleted with the flag, never blocking.
+      const kids = await inStock({
+        sku: { startsWith: DEMO_SKU_PREFIX },
+        product: { category: { slug: 'kids-storage' } },
+      });
+      const demoOnly = await order(kids.id);
+      expect(demoOnly.promotionId).toBeNull();
+      // A dev-seed sofa: not a demo order, never touched.
+      const sofa = await inStock({ sku: { not: { startsWith: DEMO_SKU_PREFIX } } });
+      const other = await order(sofa.id);
+      const otherItems = await prisma.orderItem.findMany({ where: { orderId: other.id } });
+
+      // Refused: nothing removed, the blocking order listed with its status and date.
+      const refused = await captured(() => remove());
+      expect(refused.result).toBe(1);
+      expect(refused.out).toContain(`#${couponOrder.number} pending_payment ${couponOrder.createdAt.toISOString()}`);
+      expect(refused.out).toContain('--delete-demo-orders');
+      expect(refused.out).not.toContain(`#${other.number}`);
+      expect(await demoSkuCount()).toBeGreaterThan(0);
+      expect(existsSync(statePath(sourceDir))).toBe(true);
+      expect(await demoStatus(removeCtx())).toContain(`#${couponOrder.number} pending_payment`);
+      // load --replace is refused the same way.
+      const replaced = await captured(() => runLoad(ctx(), { replace: true, deleteDemoOrders: false }));
+      expect(replaced.result).toBe(1);
+      expect(replaced.out).toContain(`#${couponOrder.number}`);
+      expect(await prisma.order.count({ where: { id: couponOrder.id } })).toBe(1);
+
+      // With the flag: the list is printed, exactly the demo orders go, the rest of the removal finishes.
+      const forced = await captured(() => remove(true));
+      expect(forced.result, forced.out).toBe(0);
+      expect(forced.out).toContain(`#${couponOrder.number}`);
+      expect(forced.out).toContain(`#${demoOnly.number}`);
+      expect(forced.out).not.toContain(`#${other.number}`);
+      expect(await prisma.order.count({ where: { id: { in: [couponOrder.id, demoOnly.id] } } })).toBe(0);
+      expect(await prisma.payment.count({ where: { orderId: { in: [couponOrder.id, demoOnly.id] } } })).toBe(0);
+      expect(await prisma.orderItem.findMany({ where: { orderId: other.id } })).toEqual(otherItems);
+      expect(await prisma.order.findUniqueOrThrow({ where: { id: other.id } })).toMatchObject({ status: other.status });
+      expect(await demoSkuCount()).toBe(0);
+      expect(await prisma.promotion.count({ where: { name: { startsWith: DEMO_PROMO_PREFIX } } })).toBe(0);
+      expect(await demoFiles()).toEqual([]);
+    } finally {
+      await deleteOrders(prisma, TEST_ORDERS);
+      await prisma.cart.deleteMany({ where: { id: { notIn: cartsBefore } } });
+      await restoreSeed();
+    }
+  }, 240_000);
+
+  it('a non-demo product in a demo category keeps that category, room and value; an edited demo product goes', async () => {
+    try {
+      expect(await load()).toBe(0);
+      const beds = await prisma.category.findUniqueOrThrow({ where: { slug: 'beds' } });
+      const bedroom = await prisma.room.findUniqueOrThrow({ where: { slug: 'bedroom' } });
+      const rattan = await prisma.attributeValue.findFirstOrThrow({
+        where: { code: 'rattan', attribute: { code: 'material' } },
+      });
+      const own = await prisma.product.create({
+        data: {
+          slug: 'zz-owner-bed',
+          modelName: 'ZZOWNERBED',
+          nameHe: 'מיטה של הבעלים',
+          categoryId: beds.id,
+          rooms: { create: [{ roomId: bedroom.id }] },
+          attributeValues: { create: [{ attributeValueId: rattan.id }] },
+          variants: {
+            create: [
+              { sku: 'ZZ-OWNER-BED-160', price: 300_000, leadTimeDays: 14, widthCm: 160, depthCm: 200, heightCm: 100 },
+            ],
+          },
+        },
+      });
+      // Later than the state's loadedAt (the commit time).
+      await new Promise((r) => setTimeout(r, 20));
+      await prisma.product.update({ where: { slug: 'solven-upholstered-bed' }, data: { nameHe: 'מיטה שנערכה' } });
+      expect(await demoStatus(removeCtx())).toMatch(/edited after load: 1\n {2}product solven-upholstered-bed/);
+
+      const { result, out } = await captured(() => remove());
+      expect(result, out).toBe(0);
+      expect(out).toMatch(/kept: category beds \(1 non-demo product\)/);
+      expect(out).toMatch(/kept: room bedroom \(1 non-demo product\)/);
+      expect(out).toMatch(/kept: value material:rattan/);
+      expect(await prisma.product.findUnique({ where: { id: own.id } })).not.toBeNull();
+      expect(await prisma.category.findUnique({ where: { id: beds.id } })).not.toBeNull();
+      expect(await prisma.room.findUnique({ where: { id: bedroom.id } })).not.toBeNull();
+      expect(await prisma.attributeValue.findUnique({ where: { id: rattan.id } })).not.toBeNull();
+      expect(await prisma.product.findUnique({ where: { slug: 'solven-upholstered-bed' } })).toBeNull();
+      expect(await demoSkuCount()).toBe(0);
+      expect(
+        await prisma.category.count({ where: { slug: { in: ['nightstands', 'dining-tables', 'kids-beds'] } } }),
+      ).toBe(0);
+      expect(await prisma.room.findMany({ where: { slug: { in: ['dining', 'home-office', 'kids'] } } })).toEqual([]);
+      // The cross-links to the kept room are demo links: gone.
+      const lamp = await prisma.product.findUniqueOrThrow({
+        where: { slug: 'shir-floor-lamp' },
+        include: { rooms: { include: { room: true } } },
+      });
+      expect(lamp.rooms.map((r) => r.room.slug)).toEqual(['living-room']);
+      expect(await demoFiles()).toEqual([]);
+    } finally {
+      await restoreSeed();
+    }
+  }, 240_000);
+
+  it('without the state file, or with one from another database: removes by markers and restores the default home', async () => {
+    const before = await snapshot();
+    try {
+      for (const variant of ['missing', 'other database'] as const) {
+        expect(await load()).toBe(0);
+        if (variant === 'missing') await rm(statePath(sourceDir));
+        else
+          await writeState(sourceDir, {
+            ...(await readState(sourceDir))!,
+            databaseId: 'another_db:2026-01-01T00:00:00.000Z',
+          });
+        const status = await demoStatus(removeCtx());
+        expect(status).toContain(
+          variant === 'missing' ? 'state file: missing' : 'state file: present, does NOT match this database',
+        );
+        expect(status).toContain('edited after load: unknown');
+
+        const { result, out } = await captured(() => remove());
+        expect(result, out).toBe(0);
+        expect(out).toContain('default home page');
+        const after = await snapshot();
+        expect({ ...after, home: null }).toEqual({ ...before, home: null });
+        expect(after.home).toEqual(defaultHomeRows());
+        // A state file of another database is left alone (it may belong to that database).
+        expect(existsSync(statePath(sourceDir))).toBe(variant !== 'missing');
+        await rm(statePath(sourceDir), { force: true });
+      }
+    } finally {
+      await restoreSeed();
+    }
+  }, 300_000);
+
+  it('load --replace removes the demo and loads it again', async () => {
+    const before = await snapshot();
+    try {
+      expect(await load()).toBe(0);
+      const first = (await readState(sourceDir))!;
+      const skus = await demoSkuCount();
+      const { result, out } = await captured(() => runLoad(ctx(), { replace: true, deleteDemoOrders: false }));
+      await invalidate();
+      expect(result, out).toBe(0);
+      expect(out).toContain('demo-catalog remove:');
+      const second = (await readState(sourceDir))!;
+      expect(second.created.products).toHaveLength(first.created.products.length);
+      expect(second.created.products).not.toEqual(first.created.products);
+      expect(second.previousHome).toEqual(first.previousHome);
+      expect(await demoSkuCount()).toBe(skus);
+      expect(await prisma.banner.count({ where: { nameHe: { startsWith: DEMO_PROMO_PREFIX } } })).toBe(
+        DEMO.banners.length,
+      );
+      const rooms = (await site('/api/rooms').expect(200)).body as RoomMenuItem[];
+      expect(rooms.map((r) => r.slug)).toEqual(ROOM_ORDER);
+
+      expect(await remove()).toBe(0);
+      expect(await snapshot()).toEqual(before);
+    } finally {
+      await restoreSeed();
+    }
+  }, 300_000);
 });

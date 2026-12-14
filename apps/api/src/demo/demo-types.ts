@@ -196,6 +196,7 @@ export interface DemoState {
   version: 1;
   /** `<current_database()>:<finished_at of the oldest _prisma_migrations row, ISO>` (`databaseFingerprint`). */
   databaseId: string;
+  /** When the database part committed (ISO); a demo row with a later `updatedAt` was edited after the load. */
   loadedAt: string;
   created: DemoCreatedIds;
   previousHome: DemoPreviousHomeSection[];

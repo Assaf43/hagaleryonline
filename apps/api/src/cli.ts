@@ -34,8 +34,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { AppModule } from './app.module.js';
 import { AdminUsersService } from './auth/admin-users.service.js';
-import { DEMO_USAGE, isDemoSubcommand, runDemoCli } from './demo/demo-cli.js';
-import { assertDemoAllowed } from './demo/demo-guard.js';
+import { demoMain } from './demo/demo-cli.js';
 import { copyMediaToS3 } from './media/copy-media.js';
 import { createStorage } from './media/media.module.js';
 import { S3Storage } from './media/s3-storage.js';
@@ -44,17 +43,6 @@ import { PrismaService } from './prisma/prisma.service.js';
 import { applyDbGrantsCli } from './system/db-grants.js';
 
 const [command, ...rest] = process.argv.slice(2);
-const { values, positionals } = parseArgs({
-  args: rest,
-  allowPositionals: true,
-  options: {
-    email: { type: 'string' },
-    name: { type: 'string' },
-    'dry-run': { type: 'boolean' },
-    replace: { type: 'boolean' },
-    'delete-demo-orders': { type: 'boolean' },
-  },
-});
 
 if (command === 'apply-db-grants') {
   // No application context: only DATABASE_URL is needed (in dev it comes from the .env files that importing
@@ -66,24 +54,14 @@ if (command === 'apply-db-grants') {
     process.exitCode = 1;
   }
 } else if (command === 'demo-catalog') {
-  // The production guard runs before any application context is created (decision 114).
-  try {
-    assertDemoAllowed(process.env);
-    const sub = positionals[0];
-    if (!isDemoSubcommand(sub)) {
-      console.error(DEMO_USAGE);
-      process.exitCode = 2;
-    } else {
-      process.exitCode = await runDemoCli(sub, {
-        replace: values.replace === true,
-        deleteDemoOrders: values['delete-demo-orders'] === true,
-      });
-    }
-  } catch (e) {
-    console.error(e instanceof Error ? e.message : e);
-    process.exitCode = 1;
-  }
+  // The demo branch checks the production guard first, then parses its own flags strictly (decision 114).
+  process.exitCode = await demoMain(rest);
 } else {
+  const { values } = parseArgs({
+    args: rest,
+    allowPositionals: true,
+    options: { email: { type: 'string' }, name: { type: 'string' }, 'dry-run': { type: 'boolean' } },
+  });
   // The CLI never runs outbox jobs: that is the API's worker.
   process.env.OUTBOX_WORKER = 'off';
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'] });

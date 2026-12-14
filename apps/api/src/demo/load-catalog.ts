@@ -28,7 +28,8 @@ import {
 } from './demo-images.js';
 import type { DemoCreatedIds, DemoData, DemoFlags, DemoPhoto, DemoState } from './demo-types.js';
 import { checkContentManifest, contentPhotoIds, loadContent } from './load-content.js';
-import { databaseFingerprint, statePath, writeState } from './state.js';
+import { refusalMessage, removeDemo, removeSummary } from './remove.js';
+import { DEMO_LOCK, databaseFingerprint, statePath, writeState } from './state.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -65,12 +66,6 @@ const PLACEHOLDER_URL_PREFIX = '/images/placeholder/';
 export function catalogPhotoIds(data: DemoData = DEMO): string[] {
   return [...new Set([...data.products.flatMap((p) => p.photos), ...Object.values(data.seedPhotos).flat()])];
 }
-
-/**
- * One `load` at a time per database (a transaction-level advisory lock). The two-int form has its own key space, so it
- * can never collide with the app's single-key `hashtext(...)` locks (orders, marketing).
- */
-const LOAD_LOCK = [114, 1] as const;
 
 /**
  * True when any demo marker is in the database (spec §6: `load` refuses then): a `DEMO-` SKU, a demo room, a product
@@ -120,12 +115,18 @@ function checkManifest(ctx: DemoLoadContext, data: DemoData): void {
  * The whole `load`: refuse when demo data is present, find and store the photos, write the catalog in one
  * transaction, then the state file. Returns the state that was written.
  */
-export async function loadDemo(ctx: DemoLoadContext, flags: Pick<DemoFlags, 'replace'>): Promise<DemoState> {
+export async function loadDemo(
+  ctx: DemoLoadContext,
+  flags: Pick<DemoFlags, 'replace'> & Partial<Pick<DemoFlags, 'deleteDemoOrders'>>,
+): Promise<DemoState> {
   const data = ctx.data ?? DEMO;
   if (await demoPresent(ctx.prisma, data)) {
     if (!flags.replace) throw new DemoAlreadyLoaded(ALREADY_LOADED);
-    // Task 6 adds `removeDemo`; `--replace` runs it here before loading again.
-    throw new Error('load --replace is not implemented yet (it needs `demo-catalog remove`).');
+    // `--replace`: the same `remove` first, with the same refusal when orders used a demo promotion.
+    const removed = await removeDemo(ctx, { deleteDemoOrders: flags.deleteDemoOrders === true });
+    if (removed.refused) throw new Error(refusalMessage('demo-catalog load --replace', removed.blockingOrders));
+    console.log(removeSummary(removed));
+    if (removed.fileError) throw new Error(`deleting the old demo files failed (${removed.fileError})`);
   }
 
   checkManifest(ctx, data);
@@ -146,13 +147,14 @@ export async function loadDemo(ctx: DemoLoadContext, flags: Pick<DemoFlags, 'rep
   try {
     state = await ctx.prisma.$transaction(async (tx) => {
       // One load at a time; a run that waited here sees the other's rows and refuses.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LOAD_LOCK[0]}::int, ${LOAD_LOCK[1]}::int)`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DEMO_LOCK[0]}::int, ${DEMO_LOCK[1]}::int)`;
       if (await demoPresent(tx, data)) throw new DemoAlreadyLoaded(ALREADY_LOADED);
       const catalog = await loadCatalog(ctx, tx, photos);
       const content = await loadContent(ctx, tx, contentPhotos);
       return {
         version: 1 as const,
         databaseId: await databaseFingerprint(tx),
+        // Replaced by the commit time below.
         loadedAt: ctx.now.toISOString(),
         created: {
           ...catalog.created,
@@ -168,6 +170,8 @@ export async function loadDemo(ctx: DemoLoadContext, flags: Pick<DemoFlags, 'rep
     if (!(e instanceof DemoAlreadyLoaded)) await removeDemoImages(ctx.storage, stored);
     throw e;
   }
+  // After the commit: a demo row with a later `updatedAt` was edited after the load (`status`).
+  state.loadedAt = new Date().toISOString();
   try {
     await writeState(ctx.sourceDir, state);
   } catch (e) {
@@ -181,7 +185,10 @@ export async function loadDemo(ctx: DemoLoadContext, flags: Pick<DemoFlags, 'rep
 }
 
 /** `demo-catalog load`: prints a summary, or the reason it refused / failed. Returns the exit code. */
-export async function runLoad(ctx: DemoLoadContext, flags: Pick<DemoFlags, 'replace'>): Promise<number> {
+export async function runLoad(
+  ctx: DemoLoadContext,
+  flags: Pick<DemoFlags, 'replace'> & Partial<Pick<DemoFlags, 'deleteDemoOrders'>>,
+): Promise<number> {
   try {
     const state = await loadDemo(ctx, flags);
     const c = state.created;
