@@ -54,13 +54,14 @@
             class="nav-link nav-rooms"
             [attr.aria-expanded]="megaOpen()"
             aria-controls="mega"
+            #roomsTrigger
             (click)="roomsClick($event)"
             (keydown.escape)="megaOpen.set(false)"
           >
             לפי חדרים
             <svg lucideChevronDown aria-hidden="true"></svg>
           </button>
-          <div id="mega" class="mega" [class.open]="megaOpen()" (keydown.escape)="megaOpen.set(false)">
+          <div id="mega" class="mega" [class.open]="megaOpen()" (keydown.escape)="closeMegaToTrigger()">
             <div class="container mega-inner">
               <ul class="mega-rooms">
                 @for (r of menu.rooms(); track r.slug; let i = $index) {

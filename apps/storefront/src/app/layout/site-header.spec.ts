@@ -6,7 +6,9 @@ import { provideRouter } from '@angular/router';
 import { CartStore } from '../core/cart.store';
 import { cartLine, cartView } from '../core/cart.testing';
 import { customerMe } from '../account/account.testing';
+import { MenuData } from './menu-data';
 import { SiteHeader } from './site-header';
+import type { RoomMenuItem } from '@hg/models';
 
 describe('SiteHeader cart button', () => {
   function setup(platform: 'browser' | 'server' = 'browser') {
@@ -124,5 +126,46 @@ describe('SiteHeader account icon', () => {
     fixture.detectChanges();
     http.expectNone('/api/account/me');
     expect(link().getAttribute('aria-label')).toBe('התחברות');
+  });
+});
+
+// Audit F-03.3 (WCAG 2.4.3): Escape inside the mega-menu closed it and dropped the focus to <body>.
+describe('SiteHeader mega-menu', () => {
+  it('Escape inside the menu closes it and returns the focus to "לפי חדרים"', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    TestBed.inject(MenuData).rooms.set([
+      { slug: 'living-room', nameHe: 'סלון', categories: [{ slug: 'sofas', nameHe: 'ספות' }] },
+    ] as unknown as RoomMenuItem[]);
+    const fixture = TestBed.createComponent(SiteHeader);
+    document.body.append(fixture.nativeElement);
+    // The test window is narrower than the desktop breakpoint, where the desktop nav is not displayed (not focusable).
+    const wide = document.head.appendChild(document.createElement('style'));
+    wide.textContent = '.nav-desktop { display: block !important; }';
+    fixture.detectChanges();
+    await fixture.whenStable();
+    http.match(() => true).forEach((r) => r.flush(null, { status: 204, statusText: 'No Content' }));
+    const el = fixture.nativeElement as HTMLElement;
+    const trigger = el.querySelector<HTMLButtonElement>('button.nav-rooms')!;
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    trigger.click();
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    const link = el.querySelector<HTMLElement>('#mega a')!;
+    link.focus();
+    link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+    vi.unstubAllGlobals();
+    wide.remove();
+    fixture.nativeElement.remove();
   });
 });

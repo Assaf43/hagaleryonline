@@ -64,6 +64,7 @@ export class SiteHeader {
   protected readonly content = inject(SiteContentStore);
   private readonly router = inject(Router);
   private readonly drawer = viewChild.required<ElementRef<HTMLDialogElement>>('drawer');
+  private readonly roomsTrigger = viewChild<ElementRef<HTMLButtonElement>>('roomsTrigger');
 
   protected readonly megaOpen = signal(false);
   /** Room shown in the mega-menu's types panel. */
@@ -106,6 +107,12 @@ export class SiteHeader {
   protected roomsClick(event: MouseEvent) {
     const hoverCapable = matchMedia('(hover: hover)').matches;
     this.megaOpen.set(event.detail > 0 && hoverCapable ? true : !this.megaOpen());
+  }
+
+  /** Escape inside the open menu: it closes and the focus goes back to "לפי חדרים", not to <body> (audit F-03). */
+  protected closeMegaToTrigger() {
+    this.megaOpen.set(false);
+    this.roomsTrigger()?.nativeElement.focus();
   }
 
   /** Keyboard users tabbing out of the mega-menu close it. */
