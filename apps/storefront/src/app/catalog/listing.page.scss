@@ -60,27 +60,30 @@
 
 // ---------- Filters: a side panel on every screen size ----------
 
+// A native modal <dialog> from the inline-start edge (the right in RTL); the browser keeps it in the top layer and
+// makes the page behind it inert (audit F-02). Closed, the user-agent style hides it.
 .filters {
-  display: none;
+  inline-size: min(420px, 100%);
+  max-inline-size: none;
+  block-size: 100%;
+  max-block-size: none;
+  margin: 0;
+  margin-inline-end: auto;
+  padding: 0;
+  border: none;
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-float);
 
-  &.open {
-    display: flex;
-    flex-direction: column;
-    position: fixed;
-    inset-block: 0;
-    inset-inline-start: 0;
-    inline-size: min(420px, 100%);
-    z-index: 30;
-    background: var(--color-surface);
-    box-shadow: var(--shadow-float);
+  &::backdrop {
+    background: var(--color-overlay);
   }
 }
 
-.filters-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 29;
-  background: var(--color-overlay);
+.filters-panel {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
 }
 
 .filters-head {

@@ -79,7 +79,7 @@ export class ListingPage {
   private readonly origin = inject(SITE_ORIGIN);
   private readonly tasks = inject(PendingTasks);
   private readonly document = inject(DOCUMENT);
-  private readonly filtersBox = viewChild<ElementRef<HTMLElement>>('filtersBox');
+  private readonly filtersBox = viewChild<ElementRef<HTMLDialogElement>>('filtersBox');
   private readonly filterButton = viewChild<ElementRef<HTMLButtonElement>>('filterButton');
 
   protected readonly kind = this.route.snapshot.data['kind'] as ListingKind;
@@ -331,15 +331,37 @@ export class ListingPage {
     return this.kind === 'search' ? { q: this.query(), ...params } : params;
   }
 
-  // ---------- Filters drawer (phones and tablets) ----------
+  // ---------- Filters panel: a native modal <dialog> on every screen size (audit F-02) ----------
 
   protected openFilters() {
+    const dialog = this.filtersBox()?.nativeElement;
+    if (!dialog || dialog.open) return;
     this.filtersOpen.set(true);
     this.document.body.classList.add('no-scroll');
-    setTimeout(() => this.filtersBox()?.nativeElement.querySelector<HTMLElement>('.drawer-close')?.focus());
+    // showModal makes the rest of the page inert, so Tab / Shift+Tab stay in the panel.
+    dialog.showModal();
+    this.focusAfterRender(() => dialog.querySelector<HTMLElement>('.drawer-close'));
   }
 
   protected closeFilters() {
+    const dialog = this.filtersBox()?.nativeElement;
+    if (dialog?.open) dialog.close();
+    else this.filtersClosed();
+  }
+
+  /** Escape: our own handling, so it behaves the same where <dialog> has no native cancel. */
+  protected filtersEscape(event: Event) {
+    event.preventDefault();
+    this.closeFilters();
+  }
+
+  /** A click outside the panel lands on the <dialog> box itself (its ::backdrop). */
+  protected filtersBackdropClick(event: MouseEvent) {
+    if (event.target === this.filtersBox()?.nativeElement) this.closeFilters();
+  }
+
+  /** The dialog closed (our close, or the browser's own): state, scroll and the focus back on "סינון". */
+  protected filtersClosed() {
     if (!this.filtersOpen()) return;
     this.filtersOpen.set(false);
     this.document.body.classList.remove('no-scroll');

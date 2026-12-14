@@ -50,31 +50,31 @@
     }
 
     <div class="layout">
-      @if (filtersOpen()) {
-        <div class="filters-backdrop" (click)="closeFilters()" aria-hidden="true"></div>
-      }
-      <aside
+      <dialog
         #filtersBox
         id="filters"
         class="filters"
-        [class.open]="filtersOpen()"
-        [attr.role]="filtersOpen() ? 'dialog' : null"
-        [attr.aria-modal]="filtersOpen() ? 'true' : null"
         aria-labelledby="filters-title"
-        (keydown.escape)="closeFilters()"
+        (keydown.escape)="filtersEscape($event)"
+        (click)="filtersBackdropClick($event)"
+        (close)="filtersClosed()"
       >
-        <div class="filters-head">
-          <h2 id="filters-title">סינון</h2>
-          <button type="button" class="icon-btn drawer-close" aria-label="סגירת הסינון" (click)="closeFilters()">
-            <svg lucideX></svg>
-          </button>
+        <div class="filters-panel">
+          <div class="filters-head">
+            <h2 id="filters-title">סינון</h2>
+            <button type="button" class="icon-btn drawer-close" aria-label="סגירת הסינון" (click)="closeFilters()">
+              <svg lucideX></svg>
+            </button>
+          </div>
+          <!-- The page behind the modal panel is inert, so its own live region is silent while the panel is open. -->
+          <p class="visually-hidden" aria-live="polite">{{ loading() ? 'טוען…' : announcement() }}</p>
+          <hg-filters-panel class="filters-body" [state]="state()" [response]="response()" (changed)="apply($event)" />
+          <div class="filters-foot">
+            <button type="button" class="btn btn-secondary" (click)="clearAll()" [disabled]="!filters()">ניקוי</button>
+            <button type="button" class="btn btn-primary" (click)="closeFilters()">הצגת {{ count(total()) }}</button>
+          </div>
         </div>
-        <hg-filters-panel class="filters-body" [state]="state()" [response]="response()" (changed)="apply($event)" />
-        <div class="filters-foot">
-          <button type="button" class="btn btn-secondary" (click)="clearAll()" [disabled]="!filters()">ניקוי</button>
-          <button type="button" class="btn btn-primary" (click)="closeFilters()">הצגת {{ count(total()) }}</button>
-        </div>
-      </aside>
+      </dialog>
 
       <section class="results" aria-labelledby="results-count">
         <div class="toolbar">
