@@ -1,0 +1,17 @@
+# Home staging deployer (decision 113): one run of /opt/nesto/bin/nesto-pull. Started by nesto-pull.timer.
+[Unit]
+Description=NESTO staging: deploy a new :staging image from GHCR
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/opt/nesto/bin/nesto-pull
+# A deploy (images, migrate, health gate, smoke test) can take a while; the lock is released when it ends.
+TimeoutStartSec=45min
+Nice=5
+# The deployer writes only below /opt/nesto (and Docker through its socket).
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true

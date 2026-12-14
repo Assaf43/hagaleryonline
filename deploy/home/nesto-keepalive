@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Keeps the WSL distro `nesto` (and so Docker and staging) running when no one is signed in to Windows (owner
+# decision D1). Started at Windows startup by the scheduled task "NESTO staging keepalive":
+#   wsl.exe -d nesto -u root -- /opt/nesto/bin/nesto-keepalive
+# WSL stops a distro with no running wsl.exe session; this one never ends. systemd (wsl.conf) starts the services.
+set -euo pipefail
+
+# `|| true`: a failed start must not end the script, or WSL would stop the distro (and the next try) with it.
+systemctl start docker || true
+systemctl start nesto-pull.timer || true
+exec sleep infinity

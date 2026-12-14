@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -8,6 +9,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // throwaway Docker network with scripts/fixtures/echo-upstream.mjs as `api` and `web`; the requests come from
 // client containers on the same network (no host port is published). Two clients: `cf` is listed in
 // CF_TRUSTED_RANGES (it plays a Cloudflare edge), `direct` is not (a caller that reaches the origin directly).
+// Tunnel mode (decision 113): a third Caddy with CADDY_TLS=internal trusts only `cloudflared`, a stand-in container at
+// a fixed address on its own tunnel network (as in the home overlay: cloudflared and Caddy only, never the edge
+// network of api / web); it connects to Caddy by its service name with the site host as SNI and checks the certificate against the pre-generated staging
+// root, made here by the real `nesto-env init-ca` (deploy/home/nesto-env) in a temp folder and mounted into that Caddy
+// at /etc/nesto-ca, as the home overlay does.
 //
 // Opt-in: runs only with docker and CADDY_TEST_IMAGE set or CADDY_PROXY_SPEC=1 (plain `npm test` skips it).
 // Image: CADDY_TEST_IMAGE (CI's docker job passes the nesto-caddy it built, with its own /etc/caddy files). Without
@@ -34,11 +40,15 @@ const skip = !dockerUp || !(process.env.CADDY_TEST_IMAGE || process.env.CADDY_PR
 
 const ID = `nesto9c1-cp-${process.pid}`;
 const NET = `${ID}-net`;
+// The overlay's `tunnel` network: only the cloudflared stand-in and the tunnel Caddy are on it.
+const TUNNEL_NET = `${ID}-tunnel`;
 const names = {
   echo: `${ID}-echo`,
   cf: `${ID}-client-cf`,
   direct: `${ID}-client-direct`,
+  cloudflared: `${ID}-cloudflared`,
   prod: `${ID}-caddy-prod`,
+  tunnel: `${ID}-caddy-tunnel`,
   staging: `${ID}-caddy-staging`,
   empty: `${ID}-caddy-empty-env`,
 };
@@ -56,11 +66,31 @@ const GATE_AUTH = `Basic ${Buffer.from(`${GATE_USER}:${GATE_PASSWORD}`).toString
 
 const PROD = { site: 'shop.example.test', admin: 'admin.example.test' };
 const STAGING = { site: 'shop-staging.example.test', admin: 'admin-staging.example.test' };
+const TUNNEL = { site: 'shop-tunnel.example.test', admin: 'admin-tunnel.example.test' };
+// The throwaway networks get fixed subnets so the cloudflared stand-in can have a fixed address on its own network
+// (like 172.31.241.250 on the overlay's tunnel network). Chosen next to, not on, the compose edge / tunnel subnets.
+const SUBNET_PREFIX = '172.31.251';
+const TUNNEL_PREFIX = '172.31.252';
+const CLOUDFLARED_IP = `${TUNNEL_PREFIX}.250`;
+// cloudflared reaches Caddy by its compose service name (https://caddy:443) with originServerName = the host.
+const CADDY_SERVICE = 'caddy';
 const MB = 1024 * 1024;
 
 let image;
 let mounts = [];
 const ip = {};
+// The staging root (nesto-env init-ca) and a second, unrelated one; both removed in afterAll.
+let caDir;
+const caRoot = (which) => readFileSync(join(caDir, which, 'env', 'caddy-ca', 'root.crt'), 'utf8');
+
+/** `nesto-env init-ca` with NESTO_ROOT=<caDir>/<which>: the real generator the home server runs. */
+function initCa(which) {
+  const r = spawnSync('bash', [join(root, 'deploy', 'home', 'nesto-env'), 'init-ca'], {
+    encoding: 'utf8',
+    env: { ...process.env, NESTO_ROOT: join(caDir, which).replaceAll('\\', '/') },
+  });
+  if (r.status !== 0) throw new Error(`nesto-env init-ca failed (${r.status}): ${r.stderr}`);
+}
 
 function caddyEnv(hosts, extra) {
   const env = {
@@ -78,8 +108,8 @@ function caddyEnv(hosts, extra) {
   return Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
 }
 
-function ipOf(name) {
-  return must(['inspect', '-f', `{{(index .NetworkSettings.Networks "${NET}").IPAddress}}`, name]);
+function ipOf(name, network = NET) {
+  return must(['inspect', '-f', `{{(index .NetworkSettings.Networks "${network}").IPAddress}}`, name]);
 }
 
 // One or more HTTPS requests from a client container (TLS verification off: Caddy's local CA). node:https rather
@@ -88,14 +118,23 @@ function ipOf(name) {
 const CLIENT_SCRIPT = `
 import { request } from 'node:https';
 const o = JSON.parse(process.argv[1]);
+// o.connect: connect to that name instead of the URL's host, sending the URL's host as SNI and Host (cloudflared's
+// originServerName; set as hostname, which wins over host). o.ca: verify the certificate against this PEM root
+// (otherwise verification is off).
+const target = new URL(o.url);
 function once(headers) {
   return new Promise((resolve) => {
     let done = false;
     const finish = (v) => { if (!done) { done = true; resolve(v); } };
-    const req = request(o.url, { method: o.method ?? 'GET', headers, rejectUnauthorized: false }, (res) => {
+    const tls = o.ca ? { ca: o.ca, rejectUnauthorized: true } : { rejectUnauthorized: false };
+    const via = o.connect ? { hostname: o.connect, servername: target.hostname } : {};
+    if (o.connect) headers.host = target.hostname;
+    const req = request(o.url, { method: o.method ?? 'GET', headers, ...tls, ...via }, (res) => {
       const chunks = [];
+      const peer = res.socket.getPeerCertificate();
+      const cert = { authorized: res.socket.authorized, san: peer.subjectaltname, issuer: peer.issuer?.CN };
       res.on('data', (c) => chunks.push(c));
-      res.on('end', () => finish({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString() }));
+      res.on('end', () => finish({ status: res.statusCode, headers: res.headers, cert, text: Buffer.concat(chunks).toString() }));
       res.on('error', () => finish({ status: res.statusCode, headers: res.headers, text: '' }));
     });
     req.on('error', (e) => setTimeout(() => finish({ error: String(e.code ?? e.message) }), 200));
@@ -150,6 +189,7 @@ function echoed(res) {
 function cleanup() {
   for (const name of Object.values(names)) docker(['rm', '-fv', name]);
   docker(['network', 'rm', NET]);
+  docker(['network', 'rm', TUNNEL_NET]);
 }
 
 describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
@@ -175,7 +215,8 @@ describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
     const hash = must(['run', '--rm', image, 'caddy', 'hash-password', '--plaintext', GATE_PASSWORD]).split('\n').pop();
     expect(hash).toMatch(/^\$2[aby]\$/);
 
-    must(['network', 'create', NET]);
+    must(['network', 'create', '--subnet', `${SUBNET_PREFIX}.0/24`, NET]);
+    must(['network', 'create', '--subnet', `${TUNNEL_PREFIX}.0/24`, '--ip-range', `${TUNNEL_PREFIX}.0/25`, TUNNEL_NET]);
     const fixtures = ['-v', `${join(root, 'scripts', 'fixtures')}:/fixtures:ro`];
     must([
       'run',
@@ -195,8 +236,22 @@ describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
     ]);
     for (const client of ['cf', 'direct'])
       must(['run', '-d', '--name', names[client], '--network', NET, NODE_IMAGE, 'sleep', 'infinity']);
+    must([
+      'run',
+      '-d',
+      '--name',
+      names.cloudflared,
+      '--network',
+      TUNNEL_NET,
+      '--ip',
+      CLOUDFLARED_IP,
+      NODE_IMAGE,
+      'sleep',
+      'infinity',
+    ]);
     ip.cf = ipOf(names.cf);
     ip.direct = ipOf(names.direct);
+    expect(ipOf(names.cloudflared, TUNNEL_NET)).toBe(CLOUDFLARED_IP);
 
     // Only the `cf` client is a trusted hop. Two ranges, so the space-joined list is checked too.
     must([
@@ -235,10 +290,47 @@ describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
       image,
     ]);
 
-    for (const host of [PROD.site, PROD.admin, STAGING.site]) {
+    // Tunnel mode: staging behind Cloudflare Tunnel. Only the cloudflared address is trusted; Caddy's internal CA is
+    // rooted in the pre-generated staging root, mounted read-only like the overlay does (key and certificate).
+    caDir = mkdtempSync(join(tmpdir(), 'nesto9c1-ca-'));
+    initCa('staging');
+    initCa('other');
+    const ca = join(caDir, 'staging', 'env', 'caddy-ca');
+    must([
+      'run',
+      '-d',
+      '--name',
+      names.tunnel,
+      '--network',
+      NET,
+      '--network-alias',
+      TUNNEL.site,
+      '--network-alias',
+      TUNNEL.admin,
+      ...mounts,
+      '-v',
+      `${join(ca, 'root.crt')}:/etc/nesto-ca/root.crt:ro`,
+      '-v',
+      `${join(ca, 'root.key')}:/etc/nesto-ca/root.key:ro`,
+      ...caddyEnv(TUNNEL, {
+        CADDY_ENV: 'staging',
+        CADDY_TLS: 'internal',
+        CADDY_GLOBAL_OPTIONS: 'skip_install_trust',
+        CF_TRUSTED_RANGES: `${CLOUDFLARED_IP}/32`,
+        STAGING_AUTH_USER: GATE_USER,
+        STAGING_AUTH_HASH: hash,
+      }),
+      image,
+    ]);
+
+    // Caddy joins the tunnel network too, where cloudflared finds it by its service name (as in the overlay).
+    must(['network', 'connect', '--alias', CADDY_SERVICE, TUNNEL_NET, names.tunnel]);
+
+    const owner = { [STAGING.site]: names.staging, [TUNNEL.site]: names.tunnel, [TUNNEL.admin]: names.tunnel };
+    for (const host of [PROD.site, PROD.admin, STAGING.site, TUNNEL.site, TUNNEL.admin]) {
       const res = request('direct', { url: `https://${host}/api/health`, waitReady: true });
       if (res.status !== 200) {
-        const logs = docker(['logs', '--tail', '30', host === STAGING.site ? names.staging : names.prod]);
+        const logs = docker(['logs', '--tail', '30', owner[host] ?? names.prod]);
         throw new Error(
           `Caddy did not come up for ${host}: ${JSON.stringify(res).slice(0, 300)}\n${logs.stdout}${logs.stderr}`,
         );
@@ -248,6 +340,7 @@ describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
 
   afterAll(() => {
     cleanup();
+    if (caDir) rmSync(caDir, { recursive: true, force: true });
     if (!process.env.CADDY_TEST_KEEP_IMAGES) for (const name of builtImages.reverse()) docker(['rmi', name]);
   }, 120_000);
 
@@ -355,6 +448,104 @@ describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
     // The gate password stops at Caddy: the upstream never sees the Authorization header.
     expect(echoed(signedIn).port).toBe(4000);
     expect(echoed(signedIn).headers.authorization).toBeUndefined();
+  }, 60_000);
+
+  /** The pre-generated staging root, the only CA file cloudflared gets (caPool /etc/nesto-ca/root.crt). */
+  const tunnelRoot = () => caRoot('staging');
+  /** A request the way cloudflared makes it: to the caddy service, the host as SNI and Host, verified. */
+  const viaTunnel = (url, options = {}) =>
+    request('cloudflared', {
+      url,
+      connect: CADDY_SERVICE,
+      ca: tunnelRoot(),
+      ...options,
+      headers: { Authorization: GATE_AUTH, ...options.headers },
+    });
+
+  it('tunnel: CF-Connecting-IP from the cloudflared address is used', () => {
+    for (const [host, path, port] of [
+      [TUNNEL.site, '/api/x', 3000],
+      [TUNNEL.site, '/', 4000],
+      [TUNNEL.admin, '/api/x', 3000],
+    ]) {
+      const res = viaTunnel(`https://${host}${path}`, { headers: { 'CF-Connecting-IP': '203.0.113.7' } });
+      expect(res.status, `${host}${path}`).toBe(200);
+      const seen = echoed(res);
+      expect(seen.port).toBe(port);
+      expect(seen.headers['x-forwarded-for']).toBe('203.0.113.7');
+      expect(seen.headers['cf-connecting-ip']).toBeUndefined();
+      expect(seen.headers['x-forwarded-host']).toBe(host);
+      // The staging gate still applies behind the tunnel, and its password stops at Caddy.
+      expect(seen.headers.authorization).toBeUndefined();
+    }
+    // A client X-Forwarded-For is overwritten, not appended.
+    const spoofed = viaTunnel(`https://${TUNNEL.site}/api/x`, {
+      headers: { 'CF-Connecting-IP': '203.0.113.8', 'X-Forwarded-For': '198.51.100.9' },
+    });
+    expect(echoed(spoofed).headers['x-forwarded-for']).toBe('203.0.113.8');
+    // cloudflared without the header is itself the client.
+    expect(echoed(viaTunnel(`https://${TUNNEL.site}/api/x`)).headers['x-forwarded-for']).toBe(CLOUDFLARED_IP);
+    expect(viaTunnel(`https://${TUNNEL.site}/api/x`, { headers: { Authorization: '' } }).status).toBe(401);
+  }, 60_000);
+
+  it('tunnel: cloudflared reaches only Caddy (its own network), never the upstreams directly', () => {
+    // On the tunnel network the names of api / web and the other Caddys do not even resolve.
+    for (const url of ['https://api:3000/', 'https://web:4000/', `https://${PROD.site}/`]) {
+      const res = request('cloudflared', { url });
+      expect(res.error, url).toMatch(/ENOTFOUND|EAI_AGAIN/);
+    }
+    // Caddy, by its service name, does.
+    expect(viaTunnel(`https://${TUNNEL.site}/api/health`).status).toBe(200);
+  }, 60_000);
+
+  it('tunnel: another container on edge cannot set CF-Connecting-IP', () => {
+    // `cf` is a trusted hop for the production Caddy, but not here: only the cloudflared address is.
+    for (const client of ['direct', 'cf'])
+      for (const [host, path] of [
+        [TUNNEL.site, '/api/x'],
+        [TUNNEL.site, '/'],
+        [TUNNEL.admin, '/api/x'],
+      ]) {
+        const seen = echoed(
+          request(client, { url: `https://${host}${path}`, headers: { ...spoof, Authorization: GATE_AUTH } }),
+        );
+        expect(seen.headers['x-forwarded-for'], `${client} ${host}${path}`).toBe(ip[client]);
+        expect(seen.headers['cf-connecting-ip']).toBeUndefined();
+      }
+    // A new CF-Connecting-IP on every call buys no new webhook bucket.
+    const direct = requests('direct', {
+      url: `https://${TUNNEL.site}/api/payments/webhook`,
+      method: 'POST',
+      headers: { Authorization: GATE_AUTH },
+      cfPrefix: '192.0.2.',
+      repeat: 121,
+      statusOnly: true,
+    });
+    expect(direct.slice(0, 120).every((r) => r.status === 200)).toBe(true);
+    expect(direct[120].status).toBe(429);
+  }, 180_000);
+
+  it('internal TLS serves both hosts by SNI', () => {
+    for (const host of [TUNNEL.site, TUNNEL.admin]) {
+      const res = viaTunnel(`https://${host}/api/health`);
+      expect(res.error, host).toBeUndefined();
+      expect(res.status, host).toBe(200);
+      // Verified against the pre-generated staging root, for the name cloudflared sends (originServerName), not the
+      // service name. The leaf comes from Caddy's own intermediate under that root.
+      expect(res.cert.authorized, host).toBe(true);
+      expect(res.cert.san).toBe(`DNS:${host}`);
+      expect(res.cert.issuer).toMatch(/Caddy Local Authority/);
+    }
+    // Another root (a fresh init-ca) does not vouch for it: Caddy really chains to the mounted root.
+    expect(
+      request('cloudflared', { url: `https://${TUNNEL.site}/api/health`, connect: CADDY_SERVICE, ca: caRoot('other') })
+        .error,
+    ).toBeTruthy();
+    // No certificate for a name Caddy does not serve, and the root does not vouch for the service name itself.
+    expect(viaTunnel('https://other.example.test/api/health').error).toBeTruthy();
+    expect(request('cloudflared', { url: `https://${CADDY_SERVICE}/api/health`, ca: tunnelRoot() }).error).toBeTruthy();
+    // The production Caddy is out of cloudflared's reach (another network), and its root is another one anyway.
+    expect(request('cloudflared', { url: `https://${PROD.site}/api/health`, ca: tunnelRoot() }).error).toBeTruthy();
   }, 60_000);
 
   it('/media sends no visitor IP to the object store', () => {
@@ -487,7 +678,8 @@ describe.skipIf(skip)('Caddy behind Cloudflare (real Caddy, Docker)', () => {
 
   it('empty CADDY_ENV fails to start', () => {
     expect(start({ CADDY_ENV: '' })).toContain('env-.caddy');
-    expect(start({ CADDY_ENV: 'production', CADDY_TLS: '' })).toContain('tls-.caddy');
+    // The global options are read first, so an empty CADDY_TLS stops at pki-.caddy before tls-.caddy.
+    expect(start({ CADDY_ENV: 'production', CADDY_TLS: '' })).toContain('File to import not found: pki-.caddy');
   }, 150_000);
 
   it('staging without the gate credentials fails to start', () => {
