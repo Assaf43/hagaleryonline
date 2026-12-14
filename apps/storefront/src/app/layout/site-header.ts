@@ -74,12 +74,10 @@ export class SiteHeader {
   /** Favorites live on the device: the server and the hydration pass show none, then the browser's count. */
   private readonly hydrated = signal(false);
   protected readonly favoritesCount = computed(() => (this.hydrated() ? this.favorites.count() : 0));
-  protected readonly favoritesLabel = computed(() => `המועדפים שלי (${this.favoritesCount()})`);
 
   /** The cart belongs to a cookie: the server render never reads it, the browser loads it after hydration. */
   private readonly cart = inject(CartStore);
   protected readonly cartCount = computed(() => (this.hydrated() ? this.cart.count() : 0));
-  protected readonly cartLabel = computed(() => `סל הקניות (${this.cartCount()})`);
 
   /** The session is an httpOnly cookie: the server render and the hydration pass show the signed-out icon. */
   private readonly customer = inject(CustomerStore);

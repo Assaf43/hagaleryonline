@@ -1,14 +1,1 @@
-[
-  {
-    "rule": "label-content-name-mismatch",
-    "page": "store.cart",
-    "reason": "Header cart button: aria-label \"סל הקניות (N)\" while the visible count badge is aria-hidden; also the cart line remove link-btn. Needs a naming change of the header button and the cart line actions (both seen only with items in the cart).",
-    "removedBy": "9d-2"
-  },
-  {
-    "rule": "label-content-name-mismatch",
-    "page": "store.checkout",
-    "reason": "Header cart button: aria-label \"סל הקניות (N)\" while the visible count badge is aria-hidden (shown only with items in the cart). Same fix as store.cart.",
-    "removedBy": "9d-2"
-  }
-]
+[]

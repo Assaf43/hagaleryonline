@@ -24,18 +24,24 @@ describe('SiteHeader cart button', () => {
     return { fixture, el, http, cart: () => el.querySelector<HTMLButtonElement>('button.cart')! };
   }
 
+  /** The button's name comes from its own text (no aria-label), so it always contains the visible count (WCAG 2.5.3). */
+  function nameOf(button: HTMLElement): string {
+    expect(button.hasAttribute('aria-label')).toBe(false);
+    return (button.textContent ?? '').replace(/\s+/g, ' ').trim();
+  }
+
   it('loads the cart after the first render and shows the count badge', async () => {
     const { fixture, http, cart } = setup();
     fixture.detectChanges();
     // Not yet hydrated: no count.
-    expect(cart().getAttribute('aria-label')).toBe('סל הקניות (0)');
+    expect(nameOf(cart())).toBe('סל הקניות, ריק');
     expect(cart().querySelector('.count')).toBeNull();
 
     await fixture.whenStable();
     http.expectOne('/api/cart').flush(cartView([cartLine(1, 2), cartLine(2, 1)]));
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(cart().getAttribute('aria-label')).toBe('סל הקניות (3)');
+    expect(nameOf(cart())).toBe('סל הקניות, פריטים: 3');
     expect(cart().querySelector('.count')?.textContent?.trim()).toBe('3');
   });
 
@@ -46,7 +52,7 @@ describe('SiteHeader cart button', () => {
     http.expectOne('/api/cart').flush(cartView());
     await fixture.whenStable();
     fixture.detectChanges();
-    expect(cart().getAttribute('aria-label')).toBe('סל הקניות (0)');
+    expect(nameOf(cart())).toBe('סל הקניות, ריק');
     expect(cart().querySelector('.count')).toBeNull();
   });
 
@@ -65,7 +71,7 @@ describe('SiteHeader cart button', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     http.expectNone('/api/cart');
-    expect(cart().getAttribute('aria-label')).toBe('סל הקניות (0)');
+    expect(nameOf(cart())).toBe('סל הקניות, ריק');
     expect(el.querySelector('button.cart .count')).toBeNull();
   });
 });

@@ -64,13 +64,10 @@
                       (changed)="setQuantity(l.variantId, $event)"
                     />
                   }
-                  <button
-                    type="button"
-                    class="link-btn remove"
-                    [attr.aria-label]="'הסרת ' + l.modelName"
-                    (click)="remove(l.variantId)"
-                  >
-                    הסרה
+                  <button type="button" class="link-btn remove" (click)="remove(l.variantId)">
+                    הסרה<span class="visually-hidden">
+                      של <span lang="en" dir="ltr">{{ l.modelName }}</span></span
+                    >
                   </button>
                 </div>
               </div>

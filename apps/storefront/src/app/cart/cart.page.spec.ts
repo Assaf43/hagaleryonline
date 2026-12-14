@@ -156,10 +156,13 @@ describe('CartPage', () => {
     expect(line.querySelector('.unavailable-label')?.textContent?.trim()).toBe('אזל מהמלאי');
   });
 
-  it('gives each "הסרה" button the model name as its accessible name', async () => {
+  it('names each "הסרה" button by its visible word plus the model name (WCAG 2.5.3)', async () => {
     await setup(cartView([cartLine(1, 1), cartLine(2, 1)]));
-    const labels = Array.from(el().querySelectorAll('button.remove')).map((b) => b.getAttribute('aria-label'));
-    expect(labels).toEqual(['הסרת MODEL1', 'הסרת MODEL2']);
+    const buttons = Array.from(el().querySelectorAll('button.remove'));
+    expect(buttons.every((b) => !b.hasAttribute('aria-label'))).toBe(true);
+    const names = buttons.map((b) => (b.textContent ?? '').replace(/\s+/g, ' ').trim());
+    expect(names).toEqual(['הסרה של MODEL1', 'הסרה של MODEL2']);
+    expect(buttons[0].querySelector('.visually-hidden [lang="en"]')?.textContent).toBe('MODEL1');
   });
 
   it('the polite notices region is there before the cart arrives', async () => {

@@ -16,16 +16,21 @@
       <a [routerLink]="accountLink()" class="icon-btn account" [attr.aria-label]="accountLabel()">
         <svg lucideUser aria-hidden="true"></svg>
       </a>
-      <a routerLink="/favorites" class="icon-btn favorites" [attr.aria-label]="favoritesLabel()">
+      <!-- Named by their own text (not aria-label), so the name always holds the visible count (WCAG 2.5.3). -->
+      <a routerLink="/favorites" class="icon-btn favorites">
         <svg lucideHeart aria-hidden="true"></svg>
+        <span class="visually-hidden">המועדפים שלי</span>
         @if (favoritesCount() > 0) {
-          <span class="count num" aria-hidden="true">{{ favoritesCount() }}</span>
+          <span class="visually-hidden">, פריטים: </span><span class="count num">{{ favoritesCount() }}</span>
         }
       </a>
-      <button type="button" class="icon-btn cart" [attr.aria-label]="cartLabel()" (click)="openCart()">
+      <button type="button" class="icon-btn cart" (click)="openCart()">
         <svg lucideShoppingBag aria-hidden="true"></svg>
+        <span class="visually-hidden">סל הקניות</span>
         @if (cartCount() > 0) {
-          <span class="count num" aria-hidden="true">{{ cartCount() }}</span>
+          <span class="visually-hidden">, פריטים: </span><span class="count num">{{ cartCount() }}</span>
+        } @else {
+          <span class="visually-hidden">, ריק</span>
         }
       </button>
     </div>
