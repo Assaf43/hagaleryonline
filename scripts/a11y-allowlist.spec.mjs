@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { checkAllowlist, filterViolations } from '../e2e/support/allowlist.mjs';
 import { PAGE_IDS } from '../e2e/support/page-ids.mjs';
 import { PAGES } from '../e2e/support/pages.ts';
+import { PROJECT_NAMES } from '../e2e/support/target.mjs';
 
 const real = JSON.parse(readFileSync(new URL('../e2e/a11y-allowlist.json', import.meta.url), 'utf8'));
 const entry = (patch = {}) => ({
@@ -16,7 +17,7 @@ const violation = (id, impact = 'serious') => ({ id, impact, nodes: [{ target: [
 
 describe('the a11y allow-list', () => {
   it('the real e2e/a11y-allowlist.json passes against the page ids', () => {
-    expect(checkAllowlist(real, PAGE_IDS)).toEqual([]);
+    expect(checkAllowlist(real, PAGE_IDS, PROJECT_NAMES)).toEqual([]);
   });
 
   it('pages.ts defines exactly the listed page ids, each under its own app', () => {
@@ -58,6 +59,41 @@ describe('checkAllowlist', () => {
   });
 });
 
+describe('checkAllowlist projects', () => {
+  it('accepts known project names and reports unknown or empty ones', () => {
+    expect(checkAllowlist([entry({ projects: ['mobile', 'mobile-dark'] })], ['store.home'], PROJECT_NAMES)).toEqual([]);
+    const problems = checkAllowlist(
+      [entry({ projects: ['phone'] }), entry({ page: 'store.cart', projects: [] }), entry({ projects: 'mobile' })],
+      ['store.home', 'store.cart'],
+      PROJECT_NAMES,
+    );
+    expect(problems).toHaveLength(3);
+    expect(problems[0]).toMatch(/entry 0.*unknown project "phone"/);
+    expect(problems[1]).toMatch(/entry 1.*projects/);
+    expect(problems[2]).toMatch(/entry 2.*projects/);
+  });
+});
+
+describe('filterViolations projects', () => {
+  const mobileOnly = entry({ projects: ['mobile'] });
+
+  it('applies an entry only in its projects', () => {
+    expect(filterViolations([violation('color-contrast')], 'store.home', [mobileOnly], 'mobile').failing).toEqual([]);
+    expect(
+      filterViolations([violation('color-contrast')], 'store.home', [mobileOnly], 'desktop').failing.map((v) => v.id),
+    ).toEqual(['color-contrast']);
+  });
+
+  it('judges staleness only in its projects', () => {
+    expect(filterViolations([], 'store.home', [mobileOnly], 'desktop').stale).toEqual([]);
+    expect(filterViolations([], 'store.home', [mobileOnly], 'mobile').stale).toEqual([mobileOnly]);
+  });
+
+  it('an entry without projects applies in every project', () => {
+    expect(filterViolations([], 'store.home', [entry()], 'tablet-dark').stale).toEqual([entry()]);
+  });
+});
+
 describe('filterViolations', () => {
   it('drops allow-listed (rule, page) pairs and keeps the rest', () => {
     const result = filterViolations([violation('color-contrast'), violation('label', 'critical')], 'store.home', [
@@ -69,7 +105,12 @@ describe('filterViolations', () => {
   });
 
   it('reports an entry of this page whose rule did not fire as stale', () => {
-    const result = filterViolations([], 'store.home', [entry(), entry({ rule: 'label', page: 'store.cart' })]);
+    const result = filterViolations(
+      [],
+      'store.home',
+      [entry(), entry({ rule: 'label', page: 'store.cart' })],
+      'desktop',
+    );
     expect(result.failing).toEqual([]);
     expect(result.stale).toEqual([entry()]);
   });
