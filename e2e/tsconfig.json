@@ -1,8 +1,9 @@
 {
   "compilerOptions": {
     "target": "es2023",
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
+    "lib": ["es2023", "dom"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
     "allowJs": true,
     "checkJs": false,
     "strict": true,
@@ -10,5 +11,6 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["**/*.ts", "**/*.mjs"]
+  "include": ["**/*.ts", "**/*.mjs"],
+  "exclude": ["test-results", "playwright-report", ".auth", ".stack"]
 }
