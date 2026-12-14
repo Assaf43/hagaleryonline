@@ -191,6 +191,13 @@ export interface DemoPreviousHomeSection {
   config: unknown;
 }
 
+/** A category whose `sortOrder` `load` changed. */
+export interface DemoMovedCategory {
+  slug: string;
+  from: number;
+  to: number;
+}
+
 /** Written to `DEMO_SOURCE_DIR` by `load`. */
 export interface DemoState {
   version: 1;
@@ -200,6 +207,11 @@ export interface DemoState {
   loadedAt: string;
   created: DemoCreatedIds;
   previousHome: DemoPreviousHomeSection[];
+  /**
+   * Top-level categories whose `sortOrder` `load` changed (the seed accessories moved behind the demo categories):
+   * `from` before, `to` as written. `remove` restores `from` only while the row still has `to`. Absent in older files.
+   */
+  movedCategories?: DemoMovedCategory[];
   /** Dev-seed living-room products whose placeholder photos were replaced (slug list). */
   replacedPlaceholderSlugs: string[];
 }

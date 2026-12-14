@@ -13,11 +13,11 @@ import { OrderStatus, type Prisma, type PrismaClient } from '../generated/prisma
 import { DB_KIND } from '../content/home/home-config.js';
 import { imageFiles } from '../media/image-urls.js';
 import type { StorageProvider } from '../media/storage.js';
-import { PRODUCTS } from '../seed/seed-data.js';
+import { CATEGORIES, PRODUCTS } from '../seed/seed-data.js';
 import { placeholderImages } from '../seed/seed-catalog.js';
-import { DEMO, DEMO_PROMO_PREFIX, DEMO_SKU_PREFIX } from './data/index.js';
+import { DEMO, DEMO_PROMO_PREFIX, DEMO_SKU_PREFIX, DEMO_TRAILING_SEED_CATEGORIES } from './data/index.js';
 import { defaultHomeSections } from './default-home.js';
-import type { DemoData, DemoFlags, DemoPreviousHomeSection, DemoState } from './demo-types.js';
+import type { DemoData, DemoFlags, DemoMovedCategory, DemoPreviousHomeSection, DemoState } from './demo-types.js';
 import { DEMO_LOCK, databaseFingerprint, readState, statePath } from './state.js';
 
 type Tx = Prisma.TransactionClient;
@@ -261,6 +261,7 @@ export async function removeDemo(
         else count('rooms', (await tx.room.deleteMany({ where: { id: room.id } })).count);
       }
       await removeCategories(tx, state, data, result, count);
+      await restoreCategoryOrder(tx, state, result, count);
       await removeValues(tx, state, data, result, count);
       if (state) {
         const products = await tx.product.count();
@@ -365,6 +366,42 @@ async function removeCategories(
     result.kept.push(
       `category ${c.slug} (${products > 0 ? plural(products, 'non-demo product') : 'has non-demo sub-categories'})`,
     );
+  }
+}
+
+/**
+ * Puts the seed categories `load` moved back where they were. With the state file: each row only while it still has the
+ * number `load` wrote (a row changed since is left and reported). Without it: the moved categories are the known
+ * `DEMO_TRAILING_SEED_CATEGORIES`, put back at their place in the seed list, and only when this run removed demo
+ * categories (nothing demo found = nothing to undo).
+ */
+async function restoreCategoryOrder(
+  tx: Tx,
+  state: DemoState | null,
+  result: DemoRemoveResult,
+  count: (kind: string, n: number) => void,
+): Promise<void> {
+  let moved: (DemoMovedCategory | { slug: string; from: number; to: null })[];
+  if (state) moved = state.movedCategories ?? [];
+  else if ((result.removed.categories ?? 0) > 0)
+    moved = DEMO_TRAILING_SEED_CATEGORIES.map((slug) => ({
+      slug,
+      from: CATEGORIES.findIndex((c) => c.slug === slug),
+      to: null,
+    }));
+  else moved = [];
+  for (const m of moved) {
+    const row = await tx.category.findFirst({
+      where: { slug: m.slug, parentId: null },
+      select: { id: true, sortOrder: true },
+    });
+    if (!row || row.sortOrder === m.from) continue;
+    if (m.to !== null && row.sortOrder !== m.to) {
+      result.kept.push(`category ${m.slug} position (${row.sortOrder}; changed after load, was ${m.from})`);
+      continue;
+    }
+    await tx.category.update({ where: { id: row.id }, data: { sortOrder: m.from } });
+    count('category positions restored', 1);
   }
 }
 

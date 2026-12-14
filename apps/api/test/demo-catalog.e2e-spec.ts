@@ -23,7 +23,13 @@ import { hashPassword } from './../src/auth/passwords.js';
 import { AppModule } from './../src/app.module.js';
 import { CacheStore } from './../src/cache/cache-store.js';
 import { configureApp } from './../src/configure-app.js';
-import { BEDROOM_SALE_NAME, DEMO, DEMO_PROMO_PREFIX, DEMO_SKU_PREFIX } from './../src/demo/data/index.js';
+import {
+  BEDROOM_SALE_NAME,
+  DEMO,
+  DEMO_PROMO_PREFIX,
+  DEMO_SKU_PREFIX,
+  DEMO_TRAILING_SEED_CATEGORIES,
+} from './../src/demo/data/index.js';
 import { contentPhotoIds } from './../src/demo/load-content.js';
 import { DB_KIND } from './../src/content/home/home-config.js';
 import { defaultHomeSections } from './../src/demo/default-home.js';
@@ -973,6 +979,125 @@ describe('Demo catalog load (e2e)', () => {
     }
   }, 300_000);
 
+  /** Top-level categories as `[slug, sortOrder]`, in menu order. */
+  const topCategories = async () =>
+    (
+      await prisma.category.findMany({
+        where: { parentId: null },
+        select: { slug: true, sortOrder: true },
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      })
+    ).map((c) => [c.slug, c.sortOrder] as const);
+  const isTrailing = (slug: string) => (DEMO_TRAILING_SEED_CATEGORIES as readonly string[]).includes(slug);
+
+  it("lists each new room's own furniture before the shared accessories; remove puts the seed order back", async () => {
+    const seedValues = await topCategories();
+    const seedOrder = seedValues.map(([slug]) => slug);
+    try {
+      expect(await load()).toBe(0);
+
+      expect((await topCategories()).map(([slug]) => slug)).toEqual([
+        ...seedOrder.filter((slug) => !isTrailing(slug)),
+        ...DEMO.categories.map((c) => c.slug),
+        ...DEMO_TRAILING_SEED_CATEGORIES,
+      ]);
+
+      // The state records what moved, with the old numbers; the demo rows themselves are not in it.
+      const state = (await readState(sourceDir)) as DemoState;
+      expect(state.movedCategories!.map((m) => m.slug)).toEqual([...DEMO_TRAILING_SEED_CATEGORIES]);
+      expect(state.movedCategories!.map((m) => m.from)).toEqual(
+        seedValues.filter(([slug]) => isTrailing(slug)).map(([, n]) => n),
+      );
+      expect(await demoStatus(removeCtx())).toContain(
+        `seed categories moved behind the demo ones: ${DEMO_TRAILING_SEED_CATEGORIES.length}`,
+      );
+
+      // The living-room menu keeps its order; each new room starts with its own types.
+      const rooms = (await site('/api/rooms').expect(200)).body as RoomMenuItem[];
+      const types = (slug: string) => rooms.find((r) => r.slug === slug)!.categories.map((c) => c.slug);
+      const livingFurniture = ['sofas', 'armchairs', 'recliners', 'coffee-tables', 'side-tables', 'sideboards'];
+      expect(types('living-room').filter((slug) => livingFurniture.includes(slug))).toEqual(
+        seedOrder.filter((slug) => livingFurniture.includes(slug)),
+      );
+      expect(types('living-room').slice(0, livingFurniture.length)).toEqual(
+        types('living-room').filter((slug) => livingFurniture.includes(slug)),
+      );
+      for (const room of ['bedroom', 'dining', 'home-office', 'kids']) {
+        const own = DEMO.categories.filter((c) => c.rooms.includes(room)).map((c) => c.slug);
+        const all = types(room);
+        expect(
+          all.filter((slug) => own.includes(slug)),
+          room,
+        ).toEqual(own);
+        // Only a seed furniture type (e.g. the dining sideboard) may come before them, never a shared accessory.
+        expect(all.slice(0, all.indexOf(own[0]!)).filter(isTrailing), room).toEqual([]);
+        expect(all.findIndex(isTrailing) === -1 || all.findIndex(isTrailing) > all.indexOf(own.at(-1)!), room).toBe(
+          true,
+        );
+      }
+
+      // The default listing of a new room leads with its own furniture, not a shared cushion.
+      for (const room of ['bedroom', 'dining', 'home-office', 'kids']) {
+        const list = (await site(`/api/products?room=${room}&pageSize=60`).expect(200)).body as ProductListResponse;
+        const ownSlugs = new Set(
+          DEMO.products
+            .filter((p) => DEMO.categories.some((c) => c.slug === p.category && c.rooms.includes(room)))
+            .map((p) => p.slug),
+        );
+        const flags = list.items.map((i) => ownSlugs.has(i.slug));
+        expect(flags[0], room).toBe(true);
+        expect(flags.indexOf(false) === -1 || flags.indexOf(false) > flags.lastIndexOf(true), room).toBe(true);
+      }
+
+      // Product numbers: demo categories go negative in data order; seed categories keep the 100+ numbering.
+      const numbers = new Map(
+        (await prisma.product.findMany({ select: { slug: true, sortOrder: true } })).map((p) => [p.slug, p.sortOrder]),
+      );
+      for (const [index, p] of DEMO.products.entries()) {
+        const inDemoCategory = DEMO.categories.some((c) => c.slug === p.category);
+        expect(numbers.get(p.slug), p.slug).toBe(inDemoCategory ? -1000 + index : 100 + index);
+      }
+      expect(DEMO.products.some((p) => !DEMO.categories.some((c) => c.slug === p.category))).toBe(true);
+
+      expect(await remove()).toBe(0);
+      expect(await topCategories()).toEqual(seedValues);
+    } finally {
+      await restoreSeed();
+    }
+  }, 240_000);
+
+  it('remove leaves a seed category alone that was moved again after load, and says so', async () => {
+    try {
+      expect(await load()).toBe(0);
+      const state = (await readState(sourceDir)) as DemoState;
+      const edited = state.movedCategories![0]!;
+      await prisma.category.update({ where: { slug: edited.slug }, data: { sortOrder: 500 } });
+      const { result, out } = await captured(() => remove());
+      expect(result, out).toBe(0);
+      expect(out).toContain(`kept: category ${edited.slug} position`);
+      const after = new Map(await topCategories());
+      expect(after.get(edited.slug)).toBe(500);
+      for (const m of state.movedCategories!.slice(1)) expect(after.get(m.slug)).toBe(m.from);
+    } finally {
+      await restoreSeed();
+    }
+  }, 240_000);
+
+  it('a seed accessory category that is no longer top-level refuses the load, nothing written', async () => {
+    try {
+      // Load makes a missing seed category itself; one that is no longer top-level is the "seed data changed" case.
+      const sofas = await prisma.category.findUniqueOrThrow({ where: { slug: 'sofas' } });
+      await prisma.category.update({ where: { slug: 'lighting' }, data: { parentId: sofas.id } });
+      const { result, out } = await captured(() => load());
+      expect(result).toBe(1);
+      expect(out).toContain('lighting');
+      expect(await demoSkuCount()).toBe(0);
+      expect(await prisma.room.count({ where: { slug: 'bedroom' } })).toBe(0);
+    } finally {
+      await restoreSeed();
+    }
+  }, 240_000);
+
   it('load --replace removes the demo and loads it again', async () => {
     const before = await snapshot();
     try {
@@ -1001,6 +1126,7 @@ describe('Demo catalog load (e2e)', () => {
       expect(second.created.products).toHaveLength(first.created.products.length);
       expect(second.created.products).not.toEqual(first.created.products);
       expect(second.previousHome).toEqual(first.previousHome);
+      expect(second.movedCategories).toEqual(first.movedCategories);
       expect(await demoSkuCount()).toBe(skus);
       expect(await prisma.banner.count({ where: { nameHe: { startsWith: DEMO_PROMO_PREFIX } } })).toBe(
         DEMO.banners.length,

@@ -74,6 +74,12 @@ export async function demoStatus(ctx: DemoRemoveContext): Promise<string> {
   lines.push(
     `landing page: ${landing.length ? landing.map((l) => `${l.slug} (${l.status.toLowerCase()})`).join(', ') : 'none'}`,
   );
+  if (state) {
+    const moved = state.movedCategories ?? [];
+    lines.push(
+      `seed categories moved behind the demo ones: ${moved.length}${moved.length ? ` (${moved.map((m) => m.slug).join(', ')}; remove puts them back)` : ''}`,
+    );
+  }
   lines.push(`product photos: ${await db.image.count({ where: { storageKey: { startsWith: 'demo/' } } })}`);
   lines.push(`content images: ${await db.contentImage.count({ where: { storageKey: { startsWith: 'demo/' } } })}`);
   const photosDir = join(ctx.sourceDir, 'photos');

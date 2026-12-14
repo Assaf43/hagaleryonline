@@ -14,6 +14,7 @@ import { OFFICE_PRODUCTS } from './products-office.js';
 import { DEMO_PROMOTIONS } from './promotions.js';
 import { DEMO_ROOMS } from './rooms.js';
 
+export { DEMO_TRAILING_SEED_CATEGORIES } from './category-order.js';
 export { BEDROOM_SALE_NAME } from './promotions.js';
 export { CARE, DEMO_PROMO_PREFIX, DEMO_SKU_PREFIX, demoVariantSkus, photoIds } from './helpers.js';
 

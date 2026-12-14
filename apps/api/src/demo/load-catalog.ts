@@ -18,7 +18,13 @@ import {
   type ProductBuildContext,
   type SeedCategory,
 } from '../seed/seed-catalog.js';
-import { DEMO, DEMO_PROMO_PREFIX, DEMO_SKU_PREFIX, demoVariantSkus } from './data/index.js';
+import {
+  DEMO,
+  DEMO_PROMO_PREFIX,
+  DEMO_SKU_PREFIX,
+  DEMO_TRAILING_SEED_CATEGORIES,
+  demoVariantSkus,
+} from './data/index.js';
 import {
   locateDemoPhotos,
   removeDemoImages,
@@ -26,7 +32,7 @@ import {
   demoImageFiles,
   type StoredDemoImage,
 } from './demo-images.js';
-import type { DemoCreatedIds, DemoData, DemoFlags, DemoPhoto, DemoState } from './demo-types.js';
+import type { DemoCreatedIds, DemoData, DemoFlags, DemoMovedCategory, DemoPhoto, DemoState } from './demo-types.js';
 import { checkContentManifest, contentPhotoIds, loadContent } from './load-content.js';
 import { refusalMessage, removeDemo, removeSummary } from './remove.js';
 import { DEMO_LOCK, databaseFingerprint, statePath, writeState } from './state.js';
@@ -51,6 +57,8 @@ export interface CatalogLoadResult {
   replacedPlaceholderSlugs: string[];
   /** Products created or changed (for the summary). */
   productIds: number[];
+  /** Top-level categories whose `sortOrder` changed (the seed accessories behind the demo categories). */
+  movedCategories: DemoMovedCategory[];
 }
 
 /** `load` refused because demo data is already there; nothing was written. */
@@ -60,6 +68,11 @@ export class DemoAlreadyLoaded extends Error {}
 const TX_OPTIONS = { timeout: 10 * 60_000, maxWait: 30_000 };
 /** New demo products sort after the dev seed's 27 living-room products ("recommended" order). */
 const PRODUCT_SORT_BASE = 100;
+/**
+ * Demo products in a demo category lead their room's "recommended" listing: negative numbers, in data order, below
+ * every seed product (0..26) and every other demo product.
+ */
+const ROOM_FIRST_SORT_BASE = -1000;
 const PLACEHOLDER_URL_PREFIX = '/images/placeholder/';
 
 /** Photo ids the catalog part needs, in a stable order: the new products', then the living-room products'. */
@@ -166,6 +179,7 @@ export async function loadDemo(
           storageKeys: stored.flatMap(demoImageFiles).map((f) => f.key),
         },
         previousHome: content.previousHome,
+        movedCategories: catalog.movedCategories,
         replacedPlaceholderSlugs: catalog.replacedPlaceholderSlugs,
       };
     }, TX_OPTIONS);
@@ -332,6 +346,8 @@ export async function loadCatalog(
   }))
     categories.set(c.slug, { id: c.id, nameHe: c.nameHe, parentSlug: c.parent?.slug ?? null });
 
+  const movedCategories = await orderTopCategories(tx, created.categories);
+
   const roomIds = new Map((await tx.room.findMany({ select: { id: true, slug: true } })).map((r) => [r.slug, r.id]));
   const roomId = (slug: string) => {
     const id = roomIds.get(slug);
@@ -407,9 +423,10 @@ export async function loadCatalog(
   }
 
   // ---- The new demo products ----
+  const demoCategories = new Set(data.categories.map((c) => c.slug));
   for (const [index, p] of data.products.entries()) {
     const { id } = await createSeedProduct(tx, p, build, {
-      sortOrder: PRODUCT_SORT_BASE + index,
+      sortOrder: (demoCategories.has(p.category) ? ROOM_FIRST_SORT_BASE : PRODUCT_SORT_BASE) + index,
       roomIds: p.rooms.map(roomId),
       images: imageRows(p.nameHe, p.slug, p.colors, p.photos),
       skus: demoVariantSkus(p),
@@ -430,5 +447,36 @@ export async function loadCatalog(
 
   // The indexer only uses the client it is given (`tx`); its own is never touched here.
   await new SearchIndexer(ctx.prisma as unknown as PrismaService).reindex([...touched], tx);
-  return { created, replacedPlaceholderSlugs, productIds: [...touched] };
+  return { created, replacedPlaceholderSlugs, productIds: [...touched], movedCategories };
+}
+
+/**
+ * Global top-category order after `load`: every seed category keeps its place except `DEMO_TRAILING_SEED_CATEGORIES`,
+ * which move after the categories this run created (those keep their data order), so each new room lists its own
+ * furniture before the shared accessories. The rows end up numbered 0.. in that order; a row whose number changes is
+ * returned (created demo rows excluded, `remove` deletes them) so `remove` can put the old number back. Sub-categories
+ * are not touched. A trailing slug missing from the database means the seed data changed: fail, never guess.
+ */
+async function orderTopCategories(tx: Tx, createdIds: readonly number[]): Promise<DemoMovedCategory[]> {
+  const tops = await tx.category.findMany({
+    where: { parentId: null },
+    select: { id: true, slug: true, sortOrder: true },
+    orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+  });
+  const trailing = new Set<string>(DEMO_TRAILING_SEED_CATEGORIES);
+  for (const slug of trailing)
+    if (!tops.some((c) => c.slug === slug))
+      throw new Error(`Seed category ${slug} is missing from the database (the seed data changed); load refused`);
+  const isNew = (c: { id: number }) => createdIds.includes(c.id);
+  const created = tops.filter(isNew).sort((a, b) => a.id - b.id);
+  const rest = tops.filter((c) => !isNew(c));
+  const first = rest.findIndex((c) => trailing.has(c.slug));
+  const ordered = [...rest.slice(0, first), ...created, ...rest.slice(first)];
+  const moved: DemoMovedCategory[] = [];
+  for (const [to, c] of ordered.entries()) {
+    if (c.sortOrder === to) continue;
+    await tx.category.update({ where: { id: c.id }, data: { sortOrder: to } });
+    if (!isNew(c)) moved.push({ slug: c.slug, from: c.sortOrder, to });
+  }
+  return moved;
 }
