@@ -3,7 +3,7 @@ import { scrub } from './scrub.js';
 
 export interface FingerprintInput {
   kind: 'error' | 'warn';
-  source: 'api' | 'ssr';
+  source: 'api' | 'ssr' | 'staging_deploy';
   message: string;
   stack?: string;
 }

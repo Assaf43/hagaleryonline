@@ -87,12 +87,18 @@ exit 0
   exe(
     `${bin}/git`,
     `#!/usr/bin/env bash
-if [[ "$1" == ls-remote ]]; then printf '%s\\trefs/heads/main\\n' "$FAKE_HEAD"; exit 0; fi
+if [[ "$1" == ls-remote ]]; then
+  [[ "$FAKE_HEAD" == fail ]] && { echo "fatal: unable to access the repository" >&2; exit 128; }
+  echo "ls-remote" >> "${dirname(log)}/git.log"
+  printf '%s\\trefs/heads/main\\n' "$FAKE_HEAD"; exit 0
+fi
 exit 1
 `,
   );
   const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) : []);
-  return { bin, calls };
+  const gitLog = `${dirname(bin)}/git.log`;
+  const lsRemotes = () => (existsSync(gitLog) ? readFileSync(gitLog, 'utf8').trim().split('\n').filter(Boolean) : []);
+  return { bin, calls, lsRemotes };
 }
 
 describe('workflows (spec 9c.4)', () => {
@@ -178,7 +184,7 @@ describe('workflows (spec 9c.4)', () => {
     expect(f.calls().filter((c) => c.includes('imagetools create'))).toEqual([]);
   });
 
-  it('staging-verify alerts when staging does not serve the merged sha within 15 minutes', () => {
+  it('staging-verify alerts when staging does not serve the merged sha within 15 minutes', { timeout: 60_000 }, () => {
     const verify = ci.jobs['staging-verify'];
     expect(verify.if).toBe(ci.jobs.staging.if);
     expect(verify.needs).toBe('staging');
@@ -230,7 +236,7 @@ exec node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let v;try{
         );
       };
       const curls = () => (existsSync(curlLog) ? readFileSync(curlLog, 'utf8').trim().split('\n').filter(Boolean) : []);
-      return { run, curls };
+      return { run, curls, lsRemotes: f.lsRemotes };
     };
     const health = (release) => JSON.stringify({ status: 'ok', db: 'up', ...(release ? { release } : {}) });
     const OTHER = 'b'.repeat(40);
@@ -246,6 +252,8 @@ exec node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let v;try{
     r = h.run([health(OTHER), 'fail', health(), health(SHA)], { FAKE_HEAD: SHA });
     expect(r.code, r.out).toBe(0);
     expect(h.curls()).toHaveLength(4);
+    // main is read on every poll that did not show the sha.
+    expect(h.lsRemotes()).toHaveLength(3);
 
     // Out of time while main still points at this sha: the alert.
     for (const lines of [[health(OTHER)], ['fail'], [health()]]) {
@@ -253,16 +261,28 @@ exec node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let v;try{
       r = h.run(lines, { FAKE_HEAD: SHA, BUDGET_SECONDS: '0' });
       expect(r.code, r.out).toBe(1);
       expect(r.out).toMatch(/::error::.*nesto-staging status/);
-      expect(r.out).toMatch(/::error::.*(paused|pause)/);
+      expect(r.out).toMatch(/::error::.*paused/);
+      expect(r.out).toMatch(/::error::.*nesto-staging resume/);
       expect(r.out).toMatch(/::error::.*ASUS/);
     }
 
-    // Out of time but main moved on: that run checks staging, this one ends green with a notice.
+    // main moved past this sha: the notice on the first poll, without waiting out the 15 minutes (full budget here).
     h = harness();
-    r = h.run([health(OTHER)], { FAKE_HEAD: OTHER, BUDGET_SECONDS: '0' });
+    r = h.run([health(OTHER)], { FAKE_HEAD: OTHER });
     expect(r.code, r.out).toBe(0);
-    expect(r.out).toContain('::notice::');
+    expect(r.out).toContain(`::notice::main moved on to ${OTHER}`);
     expect(r.out).not.toContain('::error::');
+    expect(h.curls()).toHaveLength(1);
+
+    // A failed ls-remote is a blip, not a bare exit: polling goes on, and out of time it is the explained error.
+    h = harness();
+    r = h.run([health(OTHER), health(OTHER)], { FAKE_HEAD: 'fail', BUDGET_SECONDS: '0' });
+    expect(r.code, r.out).toBe(1);
+    expect(r.out).toMatch(/::error::.*nesto-staging status/);
+    h = harness();
+    r = h.run([health(OTHER), health(SHA)], { FAKE_HEAD: 'fail', BUDGET_SECONDS: '60' });
+    expect(r.code, r.out).toBe(0);
+    expect(h.curls()).toHaveLength(2);
   });
 
   it('every job declares permissions', () => {

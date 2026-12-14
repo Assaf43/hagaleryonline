@@ -99,8 +99,11 @@ cloudflared"`, `DEPLOY_SETUP_SERVICES=minio-setup`, `DEPLOY_STATE_DIR=/opt/nesto
 - **CI `staging-verify`** (after the `staging` job, on a push to `main`): polls `https://staging.hagaleryonline.co.il/api/health`
   every 30 s for up to 15 minutes until its `release` (the running build's `APP_VERSION`, shown on staging only) is the
   merged sha. Otherwise the job fails, so GitHub's "failed workflow" e-mail reaches the owner (guide
-  `dev/guides/deploy-alert.md`), unless `main` moved on meanwhile (then a notice; the newer run checks). It catches
-  everything: a failed or refused deploy, a pause, the ASUS or the tunnel down.
+  `dev/guides/deploy-alert.md`). Every poll also reads `main`'s head: once `main` moved past this sha the job ends
+  at once with a notice (the newer run checks). It catches everything: a failed or refused deploy, a pause, the ASUS
+  or the tunnel down. **While staging is paused (`nesto-staging pause`), every merge fails this job and sends that
+  e-mail, with the pause named in its message** — accepted, since the owner pauses on purpose; `nesto-staging resume`
+  ends it.
 - **The system screen**: right after a failed deploy or smoke test is recorded in `failed-digests`, `nesto-pull` posts
   one `staging_deploy` event (`staging deploy failed: <first 12 of the sha> at deploy|smoke`) from inside the `api`
   container of the release that still serves (`state/current`) to its own `/api/internal/error-events`; the token is

@@ -249,6 +249,27 @@ describe.skipIf(!hasBash)('nesto-pull', { timeout: 300_000 }, () => {
     );
   });
 
+  it('a failed smoke test whose rollback also fails still posts the event once and logs it', () => {
+    const reg = registryFor(S1, [S0, S1], { smoke: { '/cart': 502 } });
+    box.registry(reg);
+    // rollback.sh cannot bring S0 back up.
+    const r = box.run('nesto-pull', [], { FAKE_FAIL: 'up', FAKE_FAIL_TAG: S0 });
+    expect(r.code).toBe(1);
+    const log = pullLog();
+    expect(log).toContain(`deploy: rollback to ${S0} FAILED; check the services by hand`);
+    expect(box.state('failed-digests')).toBe(pointer(reg));
+    const [report, ...more] = reports();
+    expect(more).toEqual([]);
+    expect(report.endsWith(' staging deploy failed: 111111111111 at smoke')).toBe(true);
+    // Through whatever state/current names after the failed rollback.
+    expect(report).toMatch(new RegExp(`^IMAGE_TAG=${box.state('current')} `));
+    expect(log.indexOf('pull: reported the failure to the system screen')).toBeGreaterThan(
+      log.indexOf(`rollback to ${S0} FAILED`),
+    );
+    expect(box.run('nesto-pull', [], { FAKE_FAIL: 'up', FAKE_FAIL_TAG: S0 }).code).toBe(0);
+    expect(reports()).toHaveLength(1);
+  });
+
   it('a refusal, an unreadable pointer or a failed pull posts nothing', () => {
     box.onMain(S0);
     box.registry(registryFor(S1, [S1]));

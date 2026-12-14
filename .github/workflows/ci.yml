@@ -306,8 +306,10 @@ jobs:
   # The owner's alert for the home staging (9d-1, guide dev/guides/deploy-alert.md): after :staging moved, the ASUS
   # (deploy/home/nesto-pull, every 3 minutes) should serve this sha within minutes. staging's /api/health is outside the
   # basic-auth gate, bypasses the Cloudflare cache and names the running build (`release`, staging only). Polled every
-  # 30 s for up to 15 minutes; otherwise the job fails and GitHub's failed-run e-mail goes out, unless main moved on
-  # meanwhile (the newer run checks that one). Public URLs only: no checkout, no action, no secret, no token.
+  # 30 s for up to 15 minutes; otherwise the job fails and GitHub's failed-run e-mail goes out. Each poll also reads
+  # main's head: once main moved past this sha the newer run checks staging and this one ends with a notice. While the
+  # puller is paused on purpose every merge fails here with the pause named (accepted, 9d-1 review).
+  # Public URLs only: no checkout, no action, no secret, no token.
   staging-verify:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: staging
@@ -332,13 +334,14 @@ jobs:
               echo "staging serves $SHA"
               exit 0
             fi
+            # A newer merge's run checks staging from here on (a failed ls-remote is only a blip: poll again).
+            head="$(git ls-remote "$REPO_URL" refs/heads/main | cut -f 1 || true)"
+            if [ -n "$head" ] && [ "$head" != "$SHA" ]; then
+              echo "::notice::main moved on to $head; that run checks staging, this one stops"
+              exit 0
+            fi
             if [ "$SECONDS" -ge "$deadline" ]; then break; fi
             sleep "$INTERVAL_SECONDS"
           done
-          head="$(git ls-remote "$REPO_URL" refs/heads/main | cut -f 1)"
-          if [ -n "$head" ] && [ "$head" != "$SHA" ]; then
-            echo "::notice::main moved on to $head while staging was checked; that run checks staging, this one stops"
-            exit 0
-          fi
-          echo "::error::The home staging is not serving $SHA after 15 minutes (it answers ${release:-nothing}). The deploy may have failed (see the admin system screen), staging may be paused (nesto-staging pause), or the ASUS may be off or offline. On the ASUS run: nesto-staging status"
+          echo "::error::The home staging is not serving $SHA after 15 minutes (it answers ${release:-nothing}). The deploy may have failed (see the admin system screen), staging may be paused (nesto-staging pause; expected while paused, nesto-staging resume ends it), or the ASUS may be off or offline. On the ASUS run: nesto-staging status"
           exit 1
