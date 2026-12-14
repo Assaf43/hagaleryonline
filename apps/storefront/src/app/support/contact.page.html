@@ -15,7 +15,9 @@
     </p>
     @if (support().whatsapp) {
       <div class="actions">
-        <a class="btn btn-secondary" [href]="whatsapp()" target="_blank" rel="noopener">שליחת הודעה בוואטסאפ</a>
+        <a class="btn btn-secondary" [href]="whatsapp()" target="_blank" rel="noopener"
+          >שליחת הודעה בוואטסאפ<span class="visually-hidden"> (נפתח בחלון חדש)</span></a
+        >
       </div>
     }
   </div>

@@ -19,9 +19,14 @@ import type { OptionState } from './variant-selection';
           }
         </p>
         @if (isSide) {
-          <p class="hint">למסתכלים מול הספה</p>
+          <p class="hint" [id]="'axis-hint-' + axis.code">למסתכלים מול הספה</p>
         }
-        <div class="options" role="radiogroup" [attr.aria-labelledby]="'axis-' + axis.code">
+        <div
+          class="options"
+          role="radiogroup"
+          [attr.aria-labelledby]="'axis-' + axis.code"
+          [attr.aria-describedby]="isSide ? 'axis-hint-' + axis.code : null"
+        >
           @for (value of axis.values; track value.code; let first = $first) {
             @let isSelected = value.code === selected;
             @let unavailable = states()[axis.code]?.[value.code] === 'unavailable';
