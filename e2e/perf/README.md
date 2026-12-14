@@ -11,7 +11,8 @@ STAGING_AUTH_FILE=~/.nesto-staging-auth node e2e/perf/lighthouse.mjs \
 - Lighthouse runs through `npx --yes lighthouse@13.8.0` (npm cache only, not a dependency). Chrome: `CHROME_PATH`, else
   the Playwright Chromium.
 - The Basic header is passed in a temp file, deleted at the end, and removed from every saved result. The run exits 1
-  (and deletes the JSONs) if the header or the password is found in the output folder.
+  (and deletes the files it wrote) if the header or the password is found in them (`leak-check.mjs`, tested by
+  `scripts/perf-leak-check.spec.mjs`).
 - Staging is a home computer behind a tunnel: the numbers are indicative, re-measure on the production server. Slugs
   are read through the gate from the public API and the sitemap. Staging only sees these runs; do not parallelize.
 - `extras.mjs` adds cache headers of a hashed JS file, a font and a photo, and TTFB through the tunnel.
@@ -33,4 +34,6 @@ STAGING_AUTH_FILE=~/.nesto-staging-auth node e2e/perf/flicker.mjs \
   photos, product links) with the intervals it held no content, and CDP screencast frames for the first second
   (luminance below the header; uniform = blank), drawn as `strip-*.png`. One video per flow (`video-*.webm`).
 - Read-only (no sign-in, cart or forms). Basic auth goes only through Playwright's `httpCredentials` for the one origin;
-  no HAR and no traces. Frames are decoded with `sharp` (hoisted from the API workspace).
+  no HAR and no traces. Frames are decoded with `sharp` (a root devDependency, the same version as the API's). At the
+  end every file the run wrote under `--out` (videos and PNGs included) goes through the same leak check: a hit deletes
+  them and exits 1. Frame offsets on the mobile category step start at the link tap, not at the drawer opening.

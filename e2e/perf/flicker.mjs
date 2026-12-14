@@ -6,12 +6,15 @@
 // misses), data-theme changes, font `loadingdone`, layout shifts with their sources, a <main> text/height timeline,
 // and CDP screencast frames for the first second (uniform frames below the header = blank). Output: videos, frame
 // strips, measurements.json. Read-only: no sign-in, no cart, no forms. No HAR and no traces (they keep headers);
-// basic auth goes only through Playwright's httpCredentials for the one origin and is never printed.
+// basic auth goes only through Playwright's httpCredentials for the one origin and is never printed. At the end every
+// file the run wrote under --out is searched for the Basic value and the password (leak-check.mjs; a hit deletes them
+// and exits 1).
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { chromium } from '@playwright/test';
 import { readHttpCredentials } from '../support/auth-file.mjs';
+import { filesWrittenSince, leakCheck } from './leak-check.mjs';
 
 const WIDTHS = [
   { name: 'mobile', viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
@@ -230,6 +233,8 @@ async function runFlow(browser, base, credentials, width, theme, pass, out) {
   });
 
   let frames = [];
+  // wall time of the click that starts a step (frame offsets and SPA request times count from it)
+  let clickWall = 0;
   let capturing = false;
   cdp.on('Page.screencastFrame', (f) => {
     cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
@@ -246,7 +251,7 @@ async function runFlow(browser, base, credentials, width, theme, pass, out) {
     const reqFrom = requests.length;
     frames = [];
     capturing = true;
-    const clickWall = Date.now();
+    clickWall = Date.now();
     await action();
     await page.waitForTimeout(SETTLE_MS);
     capturing = false;
@@ -324,7 +329,9 @@ async function runFlow(browser, base, credentials, width, theme, pass, out) {
     if (width.name === 'mobile') {
       await page.locator('button.only-mobile[aria-label="תפריט"]').click();
       await page.locator('dialog.drawer a[href^="/category/"]').first().waitFor();
+      // the frames and offsets start at the link tap, not at the drawer opening
       frames = [];
+      clickWall = Date.now();
       const link = page.locator('dialog.drawer ul a[href^="/category/"]').last();
       await link.click();
     } else {
@@ -351,26 +358,34 @@ async function main() {
   if (!base || !out) throw new Error('usage: --base <url> --out <dir> [--passes 2]');
   if (!process.env.STAGING_AUTH_FILE) throw new Error('STAGING_AUTH_FILE is not set');
   const credentials = readHttpCredentials(process.env.STAGING_AUTH_FILE);
+  const basic = Buffer.from(`${credentials.username}:${credentials.password}`).toString('base64');
   mkdirSync(out, { recursive: true });
-  const browser = await launch();
-  const version = browser.version();
-  const runs = [];
+  // a second's margin for file systems with coarse timestamps
+  const startedAt = Date.now() - 1000;
   try {
-    for (const width of WIDTHS) {
-      for (const theme of THEMES) {
-        for (let pass = 1; pass <= passes; pass++) {
-          runs.push(await runFlow(browser, base, credentials, width, theme, pass, out));
+    const browser = await launch();
+    const version = browser.version();
+    const runs = [];
+    try {
+      for (const width of WIDTHS) {
+        for (const theme of THEMES) {
+          for (let pass = 1; pass <= passes; pass++) {
+            runs.push(await runFlow(browser, base, credentials, width, theme, pass, out));
+          }
         }
       }
+    } finally {
+      await browser.close();
     }
+    writeFileSync(
+      join(out, 'measurements.json'),
+      JSON.stringify({ base, measuredAt: new Date().toISOString(), browser: version, runs }, null, 2),
+    );
+    console.log(`wrote ${runs.length} runs to ${out}`);
   } finally {
-    await browser.close();
+    // leak check: the Basic value and the password must be nowhere in what this run wrote (videos and PNGs included)
+    leakCheck(filesWrittenSince(out, startedAt), [basic, credentials.password]);
   }
-  writeFileSync(
-    join(out, 'measurements.json'),
-    JSON.stringify({ base, measuredAt: new Date().toISOString(), browser: version, runs }, null, 2),
-  );
-  console.log(`wrote ${runs.length} runs to ${out}`);
 }
 
 main().catch((error) => {

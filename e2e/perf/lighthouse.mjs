@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import { readHttpCredentials } from '../support/auth-file.mjs';
 import { foreignOrigins, summarize, toMarkdown } from './summary.mjs';
 import { runExtras } from './extras.mjs';
+import { leakCheck } from './leak-check.mjs';
 
 const LIGHTHOUSE = 'lighthouse@13.8.0';
 // Known third parties are blocked so the extra headers (the staging password) cannot reach them: Cloudflare injects an
@@ -157,18 +158,10 @@ async function main() {
     write('summary.md', md);
   } finally {
     // leak check: the header value and the password must be nowhere in what this run wrote
-    const leaks = written.filter((f) => {
-      if (!existsSync(join(out, f))) return false;
-      const text = readFileSync(join(out, f), 'utf8');
-      return text.includes(basic) || text.includes(password);
-    });
-    if (leaks.length) {
-      for (const f of written) rmSync(join(out, f), { force: true });
-      console.error(`credentials found in ${leaks.length} output file(s); every file this run wrote was deleted`);
-      process.exitCode = 1;
-    } else {
-      console.log('leak check: clean');
-    }
+    leakCheck(
+      written.map((f) => join(out, f)),
+      [basic, password],
+    );
   }
 }
 
