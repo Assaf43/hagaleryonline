@@ -7,6 +7,8 @@ interface Sentinel {
   name: string;
   input: string;
   mustNotContain: string[];
+  /** Text that must survive (a near miss that is not personal data). */
+  mustContain?: string[];
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -21,6 +23,7 @@ describe('scrub', () => {
     for (const s of SENTINELS) {
       const out = scrub(s.input);
       for (const bad of s.mustNotContain) expect(out, s.name).not.toContain(bad);
+      for (const good of s.mustContain ?? []) expect(out, s.name).toContain(good);
     }
   });
 

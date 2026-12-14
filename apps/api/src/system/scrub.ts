@@ -23,9 +23,9 @@ const EMAIL = /(?<![\w.%+-])[\w.%+-]+(?:@|%40)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\
 /** Runs of base64url / hex characters; see `looksSecret` for which runs count. */
 const TOKEN_RUN = /[A-Za-z0-9_-]{24,}/g;
 /** Israeli mobile, local form: 05x and seven more digits, dashes or spaces allowed between digits. */
-const LOCAL_MOBILE = /(?<![\w+])05\d(?:[- ]?\d){7}(?!\d)/g;
+const LOCAL_MOBILE = /(?<![\w+])05\d(?:[- ]?\d){7}(?!\w)/g;
 /** +972 (or 972) with an optional leading 0, a mobile (5x) or landline (2–9) prefix and seven digits. */
-const INTERNATIONAL_PHONE = /(?<![\w+])\+?972[- ]?0?(?:5\d|[2-9])(?:[- ]?\d){7}(?!\d)/g;
+const INTERNATIONAL_PHONE = /(?<![\w+])\+?972[- ]?0?(?:5\d|[2-9])(?:[- ]?\d){7}(?!\w)/g;
 
 /** Names whose value is a secret wherever they appear as a key: JSON, a Node object print or `name=value`. */
 const SECRET_KEY_NAMES = [...SECRET_QUERY_NAMES, 'password', 'otp'];
