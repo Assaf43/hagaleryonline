@@ -29,6 +29,8 @@
     "node": ">=24.16"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.0",
     "concurrently": "^10.0.6",
     "cross-env": "^10.1.0",
     "oxlint": "^1.89.0",
