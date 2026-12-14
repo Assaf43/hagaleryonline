@@ -20,6 +20,7 @@
     "pretest": "npm run build:libs && npm run prisma:generate",
     "test": "vitest run --dir scripts && npm run test -w @hg/styles -w @hg/theme -w @hg/api -w @hg/storefront -w @hg/admin",
     "test:e2e": "npm run test:e2e -w @hg/api",
+    "test:a11y": "playwright test -c e2e/playwright.config.ts",
     "lint": "oxlint && npm run lint -w @hg/api && npm run lint:styles",
     "lint:styles": "stylelint \"apps/*/src/**/*.scss\" \"libs/shared/**/*.scss\" && node scripts/check-inline-styles.mjs",
     "format": "prettier --write .",

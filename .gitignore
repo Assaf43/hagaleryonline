@@ -16,3 +16,8 @@ Thumbs.db
 # Production rehearsal and deploy state (Phase 9b)
 /deploy/rehearsal/.env.rehearsal
 /deploy/state/
+# a11y harness (Phase 9d-1): sign-in states, fixtures, reports and the local stack's PIDs / logs
+/e2e/.auth/
+/e2e/.stack/
+/e2e/test-results/
+/e2e/playwright-report/
