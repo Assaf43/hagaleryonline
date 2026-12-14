@@ -34,7 +34,7 @@ export function coordinatorErrors(f: SiteForm): Record<string, string> {
   const email = f.a11yCoordinatorEmail.trim();
   if (name.length > COORDINATOR_NAME_MAX) errors['a11yCoordinatorName'] = 'השם ארוך מדי (עד 100 תווים).';
   if (phone && !PHONE.test(phone)) errors['a11yCoordinatorPhone'] = 'מספר הטלפון לא תקין.';
-  if (email && !EMAIL.test(email)) errors['a11yCoordinatorEmail'] = 'כתובת הדוא"ל לא תקינה.';
+  if (email && !EMAIL.test(email)) errors['a11yCoordinatorEmail'] = 'כתובת הדוא״ל לא תקינה.';
   return errors;
 }
 

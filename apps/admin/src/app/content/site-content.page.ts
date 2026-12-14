@@ -53,7 +53,7 @@ import { EMAIL, PHONE, WHATSAPP, coordinatorErrors, siteInput, toSiteForm, type 
             <mat-error>{{ fe.all()['supportPhone'] }}</mat-error>
           </mat-form-field>
           <mat-form-field subscriptSizing="dynamic">
-            <mat-label>דוא"ל שירות</mat-label>
+            <mat-label>דוא״ל שירות</mat-label>
             <input
               matInput
               id="site-email"
@@ -117,7 +117,7 @@ import { EMAIL, PHONE, WHATSAPP, coordinatorErrors, siteInput, toSiteForm, type 
             <mat-error>{{ fe.all()['a11yCoordinatorPhone'] }}</mat-error>
           </mat-form-field>
           <mat-form-field subscriptSizing="dynamic">
-            <mat-label>דוא"ל</mat-label>
+            <mat-label>דוא״ל</mat-label>
             <input
               matInput
               id="site-a11y-email"
@@ -206,7 +206,7 @@ export class SiteContentPage {
     const f = this.form();
     const errors: Record<string, string> = {};
     if (!PHONE.test(f.supportPhone.trim())) errors['supportPhone'] = 'מספר הטלפון לא תקין.';
-    if (!EMAIL.test(f.supportEmail.trim())) errors['supportEmail'] = 'כתובת הדוא"ל לא תקינה.';
+    if (!EMAIL.test(f.supportEmail.trim())) errors['supportEmail'] = 'כתובת הדוא״ל לא תקינה.';
     if (!WHATSAPP.test(f.whatsapp.trim())) {
       errors['whatsapp'] = 'מספר הוואטסאפ צריך להיות ספרות בלבד, עם קידומת מדינה וללא פלוס.';
     }

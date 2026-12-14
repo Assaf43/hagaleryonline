@@ -147,7 +147,7 @@ const CONTENT_FIELDS: Record<string, string> = {
   footerLabelHe: 'שם בכותרת התחתונה',
   footerOrder: 'סדר בכותרת התחתונה',
   supportPhone: 'טלפון',
-  supportEmail: 'דוא"ל',
+  supportEmail: 'דוא״ל',
   whatsapp: 'וואטסאפ',
   shippingHtml: 'טקסט המשלוח',
   items: 'שאלות ותשובות',

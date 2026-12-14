@@ -46,7 +46,7 @@ describe('site form: accessibility coordinator', () => {
     expect(coordinatorErrors(form)).toEqual({
       a11yCoordinatorName: 'השם ארוך מדי (עד 100 תווים).',
       a11yCoordinatorPhone: 'מספר הטלפון לא תקין.',
-      a11yCoordinatorEmail: 'כתובת הדוא"ל לא תקינה.',
+      a11yCoordinatorEmail: 'כתובת הדוא״ל לא תקינה.',
     });
   });
 });
