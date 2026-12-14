@@ -204,6 +204,9 @@ nesto-staging smoke
 
 **Updating the helpers:** they are copied from the clone by `setup-wsl.sh`. After a change in `deploy/home/`, run
 `bash /opt/nesto/app/deploy/home/setup-wsl.sh` again (the deployer never replaces itself).
+A merge to `main` updates the images and the clone, never the installed helpers: until this runs, the box keeps
+the old `nesto-pull` / `nesto-staging` / `nesto-lib.sh` (after 9d-1 merged, the failed-deploy report and
+`nesto-staging apply` only worked once it ran).
 
 **The keepalive task** starts at boot and **repeats every 5 minutes** (a running instance makes the repeat a no-op).
 The repeat was added after Windows Update installed a new WSL on 2026-12-12: the update stopped the WSL VM, the task
