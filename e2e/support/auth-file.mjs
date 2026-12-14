@@ -28,3 +28,15 @@ export function readHttpCredentials(path) {
   }
   throw new Error(NO_USER);
 }
+
+/**
+ * Playwright `httpCredentials` for one origin, from STAGING_AUTH_FILE; undefined when it is not set. With `origin`
+ * Playwright sends the credentials only to that host (the store and admin contexts each get their own).
+ * @param {string} origin
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {{ username: string; password: string; origin: string } | undefined}
+ */
+export function httpCredentialsFor(origin, env = process.env) {
+  if (!env.STAGING_AUTH_FILE) return undefined;
+  return { ...readHttpCredentials(env.STAGING_AUTH_FILE), origin: new URL(origin).origin };
+}

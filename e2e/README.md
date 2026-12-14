@@ -24,25 +24,39 @@ longer fires on its page (stale: remove it). The full axe result is attached to 
 
 ## Run it locally
 
-Never against the dev database or the dev ports. One-time: a separate database, migrated and seeded:
+Never against the dev database or the dev ports. `start-stack.mjs`, `admin-invite.mjs` and the global setup refuse a
+`DATABASE_URL` whose database name does not end in `_a11y`. One-time: a separate database, migrated and seeded (the
+override is inline on each line on purpose; never export the dev URL):
 
 ```bash
 docker exec hagalery-postgres psql -U hagalery -d postgres -c "CREATE DATABASE hagalery_a11y"
-export DATABASE_URL=postgresql://…/hagalery_a11y     # the dev URL with the database name changed
-(cd apps/api && npx prisma migrate deploy && npx tsx prisma/seed.ts)
+(cd apps/api && DATABASE_URL=postgresql://…/hagalery_a11y npx prisma migrate deploy)
+(cd apps/api && DATABASE_URL=postgresql://…/hagalery_a11y npx tsx prisma/seed.ts)
 ```
 
 Each run:
 
 ```bash
 npm run build
-node e2e/stack/start-stack.mjs            # API :3100, storefront :4400, admin :4401 (A11Y_*_PORT to change)
-# a fresh invite for the a11y Super Admin (create-super-admin the first time, replace-super-admin after):
-(cd apps/api && ADMIN_URL=http://localhost:4401 node dist/cli.js replace-super-admin --email a11y-ci@example.test --name "A11y CI")
-export A11Y_ADMIN_INVITE=<the printed link> BASE_URL=http://localhost:4400 ADMIN_URL=http://localhost:4401
-npm run test:a11y                         # all six projects; --project=desktop for one
+DATABASE_URL=postgresql://…/hagalery_a11y node e2e/stack/start-stack.mjs   # API :3100, store :4400, admin :4401
+DATABASE_URL=postgresql://…/hagalery_a11y BASE_URL=http://localhost:4400 ADMIN_URL=http://localhost:4401 npm run test:a11y
 node e2e/stack/stop-stack.mjs             # stops exactly the PIDs start-stack wrote to e2e/.stack/pids.json
 ```
+
+With `DATABASE_URL` set the global setup gets the a11y Super Admin's invite itself (`e2e/stack/admin-invite.mjs`:
+`create-super-admin` the first time, `replace-super-admin` after, e-mail `a11y-ci@example.test`). To get the link by
+hand instead and pass it as `A11Y_ADMIN_INVITE`:
+
+```bash
+DATABASE_URL=postgresql://…/hagalery_a11y ADMIN_URL=http://localhost:4401 node e2e/stack/admin-invite.mjs
+# or the CLI directly, always with the inline override:
+(cd apps/api && DATABASE_URL=postgresql://…/hagalery_a11y ADMIN_URL=http://localhost:4401 node dist/cli.js create-super-admin --email a11y-ci@example.test --name "A11y CI")
+(cd apps/api && DATABASE_URL=postgresql://…/hagalery_a11y ADMIN_URL=http://localhost:4401 node dist/cli.js replace-super-admin --email a11y-ci@example.test --name "A11y CI")
+```
+
+`A11Y_ADMIN_HEADED=1` (local use only): instead of the invite, the setup opens a visible browser at the admin login
+and continues once a person has signed in (10 minutes max); the session is saved to `e2e/.auth/admin.json`
+(git-ignored; delete the folder after the run).
 
 `start-stack.mjs` refuses to start when a port is taken or `e2e/.stack/pids.json` exists, waits up to 90 s for
 `/api/health` and both ports, and stops everything it started when something does not come up. The stack runs with
@@ -53,7 +67,8 @@ The storefront is the SSR build served in-process by `stack/store-server.mjs`; i
 
 ### What the global setup creates (generated test values only)
 
-- **Admin:** accepts `A11Y_ADMIN_INVITE`, sets a random password, enrols TOTP, saves `.auth/admin.json`.
+- **Admin:** accepts `A11Y_ADMIN_INVITE` (or one from `admin-invite.mjs`), sets a random password, enrols TOTP,
+  saves `.auth/admin.json`.
 - **Customer:** signs up through `/api/account/*` with the codes read from the dev message viewer
   (`/api/admin/dev/messages`, only while the e-mail and SMS providers are mock), saves `.auth/customer.json`. Without
   the viewer (behind Caddy it answers 404) the account page is skipped.
@@ -63,21 +78,27 @@ The storefront is the SSR build served in-process by `stack/store-server.mjs`; i
 
 ## Allow-list
 
-`e2e/a11y-allowlist.json`: `{ "rule", "page", "reason", "removedBy" }`, `page` one of `support/page-ids.mjs`
-(`store.<page>` / `admin.<page>`). `scripts/a11y-allowlist.spec.mjs` checks the shape and the page ids; the run fails a
+`e2e/a11y-allowlist.json`: `{ "rule", "page", "reason", "removedBy" }` and optionally `"projects": ["mobile", …]`
+(one or more of the six project names) to apply it only there; `page` one of `support/page-ids.mjs`
+(`store.<page>` / `admin.<page>`). An entry is applied, and judged stale, only in its projects. `scripts/a11y-allowlist.spec.mjs` checks the shape and the page ids; the run fails a
 stale entry. Add an entry only for a real violation that is not a tiny fix, with a concrete reason and the task that
 removes it.
 
-## Staging (not run in 9d-1)
+## Staging: read-only (`A11Y_TARGET=staging`, not run in 9d-1)
 
-The staging run is read through the basic-auth gate: `STAGING_AUTH_FILE=<curl config>` (guide `staging-auth-file.md`)
-gives Playwright the credentials; traces are then off so the credentials never land in a trace file
-(`screenshot: only-on-failure` stays). `BASE_URL=https://staging.hagaleryonline.co.il`,
-`ADMIN_URL=https://admin-staging.hagaleryonline.co.il`.
+```bash
+A11Y_TARGET=staging STAGING_AUTH_FILE=<curl config> \
+  BASE_URL=https://staging.hagaleryonline.co.il ADMIN_URL=https://admin-staging.hagaleryonline.co.il npm run test:a11y
+```
 
-The admin on staging is **the owner's own sign-in**, never an invite and never `npx playwright codegen --save-storage`:
-run with `A11Y_ADMIN_HEADED=1`; the setup opens a visible browser at the admin login, the owner signs in (password and
-2FA) within 10 minutes, and the setup saves the session to `e2e/.auth/admin.json`. That folder is git-ignored; delete
-it right after the run (`rm -rf e2e/.auth`). On staging the dev message viewer is behind Caddy's 404, so no customer is
-created and the account page is skipped. Note that the setup writes test data (a landing page, a paid and a pending
-sandbox order) — agree with the owner before a staging run.
+The config refuses to start without `STAGING_AUTH_FILE` (guide `staging-auth-file.md`) or with a non-https address.
+In this mode the global setup makes **no writes**: no sign-in, no Super Admin, no customer, no image, landing page or
+order, no database. The fixtures come from public GET endpoints only (catalog, rooms, and a live landing page from
+`/api/seo/sitemap`, if any). Only pages reachable without creating data run — the public storefront pages and the
+admin login. The others (cart with an item, checkout, sandbox payment, confirmation, account, every signed-in admin
+screen, and the landing page when none is live) are skipped with the reason
+"skipped on staging: needs setup data (covered by CI and the auditor by hand)", shown in the list and HTML reports.
+`npx playwright test -c e2e/playwright.config.ts --list --reporter=json` shows the split without running anything (the landing page is decided at run time, once the sitemap is read).
+
+The basic-auth credentials go to each host only (`httpCredentials.origin`), and traces are off whenever the auth file
+is set, so they never land in a trace file (`screenshot: only-on-failure` stays).

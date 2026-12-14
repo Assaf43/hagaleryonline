@@ -4,25 +4,30 @@ import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import { chromium, request, type APIRequestContext, type FullConfig } from '@playwright/test';
 import { Secret, TOTP } from 'otpauth';
-import { readHttpCredentials } from './auth-file.mjs';
+import { adminInvite } from '../stack/admin-invite.mjs';
+import { httpCredentialsFor } from './auth-file.mjs';
 import { adminOrigin, storeOrigin, type Fixtures } from './pages';
+import { setupErrorMessage, targetOf } from './target.mjs';
 import { AUTH_DIR } from './test';
 
 /**
  * The a11y global setup (spec 9d-1, Task 1 Step 7). Every value is generated here; nothing of the owner.
- * (a) admin: accepts the invite printed by `create-super-admin` / `replace-super-admin` (A11Y_ADMIN_INVITE), sets a
- *     random password, enrols TOTP and saves `admin.json`; or, with A11Y_ADMIN_HEADED=1, opens a browser for the
- *     owner to sign in (staging) and saves what the owner's sign-in left;
+ *
+ * A11Y_TARGET=staging (read-only): no sign-in, no writes, no database; the fixtures come from public GET endpoints
+ * only (a live landing page from the sitemap, or none) and the pages that need setup data are skipped.
+ *
+ * Local / CI:
+ * (a) admin: accepts A11Y_ADMIN_INVITE, or — without it — gets one from the CLI (e2e/stack/admin-invite.mjs, only for
+ *     a DATABASE_URL ending in _a11y); sets a random password, enrols TOTP and saves `admin.json`. With
+ *     A11Y_ADMIN_HEADED=1 (local use only) a visible browser opens for a person to sign in instead;
  * (b) customer: signs up through the account API, the codes read from the dev message viewer (mock providers only;
- *     without the viewer, as behind Caddy, no `customer.json` is written and the account page is skipped);
+ *     without the viewer no `customer.json` is written and the account page is skipped);
  * (c) data: a published landing page, a paid guest order (confirmation page, admin order view) and a second order
  *     left pending (sandbox payment page); slugs read from the public API; all written to `fixtures.json`.
  */
 
 const STORE = storeOrigin();
 const ADMIN = adminOrigin();
-const authFile = process.env.STAGING_AUTH_FILE;
-const httpCredentials = authFile ? readHttpCredentials(authFile) : undefined;
 /** Tel Aviv - Yafo (CBS 5000): in no remote zone. */
 const LOCALITY = 5000;
 const LANDING_SLUG = 'a11y-collection';
@@ -30,12 +35,37 @@ const LANDING_SLUG = 'a11y-collection';
 const secret = () => randomBytes(18).toString('base64url');
 
 async function api(origin: string): Promise<APIRequestContext> {
-  return request.newContext({ baseURL: origin, extraHTTPHeaders: { Origin: origin }, httpCredentials });
+  return request.newContext({
+    baseURL: origin,
+    extraHTTPHeaders: { Origin: origin },
+    httpCredentials: httpCredentialsFor(origin),
+  });
 }
 
-async function json<T>(res: Awaited<ReturnType<APIRequestContext['get']>>, what: string): Promise<T> {
-  if (!res.ok()) throw new Error(`a11y setup: ${what} answered ${res.status()}`);
-  return (await res.json()) as T;
+type Method = 'get' | 'post';
+type Options = Parameters<APIRequestContext['post']>[1];
+
+/** Status of a request; a thrown Playwright error becomes a generic message (no call log, headers or body). */
+async function send(ctx: APIRequestContext, method: Method, path: string, options?: Options) {
+  try {
+    return await ctx[method](path, options);
+  } catch {
+    throw new Error(setupErrorMessage(method, path, null));
+  }
+}
+
+/** The JSON answer of a request that must succeed (`status`: the exact status expected, else any 2xx). */
+async function call<T>(ctx: APIRequestContext, method: Method, path: string, options?: Options, status?: number) {
+  const res = await send(ctx, method, path, options);
+  if (status === undefined ? !res.ok() : res.status() !== status) {
+    throw new Error(setupErrorMessage(method, path, res.status()));
+  }
+  if (res.status() === 204) return undefined as T;
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new Error(`${setupErrorMessage(method, path, res.status())} (not JSON)`);
+  }
 }
 
 // ---------- (a) admin ----------
@@ -43,23 +73,22 @@ async function json<T>(res: Awaited<ReturnType<APIRequestContext['get']>>, what:
 async function adminFromInvite(invite: string): Promise<APIRequestContext> {
   const token = new URL(invite).pathname.split('/').pop() ?? '';
   const admin = await api(ADMIN);
-  const { email } = await json<{ email: string }>(await admin.get(`/api/admin/links/${token}`), 'the invite link');
+  const { email } = await call<{ email: string }>(admin, 'get', `/api/admin/links/${token}`);
   const password = `${secret()}-${secret()}`;
-  const used = await admin.post(`/api/admin/links/${token}`, { data: { password } });
-  if (used.status() !== 204) throw new Error(`a11y setup: accepting the invite answered ${used.status()}`);
-  await json(await admin.post('/api/admin/auth/login', { data: { email, password } }), 'admin login');
-  const setup = await json<{ secret: string }>(await admin.post('/api/admin/auth/2fa/setup'), '2FA setup');
+  await call(admin, 'post', `/api/admin/links/${token}`, { data: { password } }, 204);
+  await call(admin, 'post', '/api/admin/auth/login', { data: { email, password } });
+  const setup = await call<{ secret: string }>(admin, 'post', '/api/admin/auth/2fa/setup');
   const code = new TOTP({ secret: Secret.fromBase32(setup.secret) }).generate();
-  await json(await admin.post('/api/admin/auth/2fa/enable', { data: { code } }), '2FA enable');
+  await call(admin, 'post', '/api/admin/auth/2fa/enable', { data: { code } });
   await admin.storageState({ path: join(AUTH_DIR, 'admin.json') });
   return admin;
 }
 
-/** Staging: the owner signs in in a visible browser; the run continues once the dashboard shows (10 minutes max). */
+/** Local use only: a person signs in in a visible browser; the run continues once the dashboard shows (10 min max). */
 async function adminFromOwner(): Promise<APIRequestContext> {
   const browser = await chromium.launch({ headless: false });
   try {
-    const context = await browser.newContext({ baseURL: ADMIN, httpCredentials });
+    const context = await browser.newContext({ baseURL: ADMIN, httpCredentials: httpCredentialsFor(ADMIN) });
     const page = await context.newPage();
     await page.goto('/login');
     await page.waitForURL((url) => !/^\/(login|invite|reset-password)/.test(url.pathname), { timeout: 600_000 });
@@ -71,19 +100,20 @@ async function adminFromOwner(): Promise<APIRequestContext> {
   return request.newContext({
     baseURL: ADMIN,
     extraHTTPHeaders: { Origin: ADMIN },
-    httpCredentials,
+    httpCredentials: httpCredentialsFor(ADMIN),
     storageState: join(AUTH_DIR, 'admin.json'),
   });
 }
 
 async function signInAdmin(): Promise<APIRequestContext> {
-  const invite = process.env.A11Y_ADMIN_INVITE;
-  if (invite) return adminFromInvite(invite);
   if (process.env.A11Y_ADMIN_HEADED === '1') return adminFromOwner();
+  const invite =
+    process.env.A11Y_ADMIN_INVITE ??
+    (process.env.DATABASE_URL ? adminInvite({ databaseUrl: process.env.DATABASE_URL, adminUrl: ADMIN }) : undefined);
+  if (invite) return adminFromInvite(invite);
   throw new Error(
-    'a11y setup: no admin. Locally / in CI set A11Y_ADMIN_INVITE to the link printed by ' +
-      '`npm run admin -w @hg/api -- create-super-admin --email a11y-ci@example.test --name "A11y CI"`; ' +
-      'on staging the owner signs in: run with A11Y_ADMIN_HEADED=1 (see e2e/README.md).',
+    'a11y setup: no admin. Set DATABASE_URL to the a11y database (name ending in _a11y; the setup then gets an ' +
+      'invite from the CLI) or A11Y_ADMIN_INVITE to a link from e2e/stack/admin-invite.mjs (see e2e/README.md).',
   );
 }
 
@@ -96,8 +126,7 @@ interface SentMessage {
   body: string | null;
 }
 
-const messages = async (admin: APIRequestContext) =>
-  json<SentMessage[]>(await admin.get('/api/admin/dev/messages'), 'the dev message viewer');
+const messages = (admin: APIRequestContext) => call<SentMessage[]>(admin, 'get', '/api/admin/dev/messages');
 
 /** The newest one-time code sent on the channel that was not in the viewer before the sign-up (`seen`). */
 async function codeOf(admin: APIRequestContext, channel: SentMessage['channel'], seen: Set<string>): Promise<string> {
@@ -108,7 +137,7 @@ async function codeOf(admin: APIRequestContext, channel: SentMessage['channel'],
 }
 
 async function signUpCustomer(admin: APIRequestContext): Promise<boolean> {
-  const viewer = await admin.get('/api/admin/dev/messages');
+  const viewer = await send(admin, 'get', '/api/admin/dev/messages');
   if (viewer.status() === 404) {
     console.warn('a11y setup: no dev message viewer (not mock providers, or behind Caddy): no customer page');
     return false;
@@ -123,28 +152,19 @@ async function signUpCustomer(admin: APIRequestContext): Promise<boolean> {
     marketingConsent: false,
   };
   const seen = new Set((await messages(admin)).map((m) => m.id));
-  await json(await customer.post('/api/account/sign-up', { data: details }), 'sign-up (codes)');
-  const first = await json<{ signUpToken: string }>(
-    await customer.post('/api/account/otp/verify', {
-      data: { target: details.phone, code: await codeOf(admin, 'sms', seen), purpose: 'sign_up' },
-    }),
-    'the phone code',
-  );
-  const second = await json<{ signUpToken: string }>(
-    await customer.post('/api/account/otp/verify', {
-      data: {
-        target: details.email,
-        code: await codeOf(admin, 'email', seen),
-        purpose: 'sign_up',
-        signUpToken: first.signUpToken,
-      },
-    }),
-    'the e-mail code',
-  );
-  await json(
-    await customer.post('/api/account/sign-up', { data: { ...details, signUpToken: second.signUpToken } }),
-    'sign-up',
-  );
+  await call(customer, 'post', '/api/account/sign-up', { data: details });
+  const first = await call<{ signUpToken: string }>(customer, 'post', '/api/account/otp/verify', {
+    data: { target: details.phone, code: await codeOf(admin, 'sms', seen), purpose: 'sign_up' },
+  });
+  const second = await call<{ signUpToken: string }>(customer, 'post', '/api/account/otp/verify', {
+    data: {
+      target: details.email,
+      code: await codeOf(admin, 'email', seen),
+      purpose: 'sign_up',
+      signUpToken: first.signUpToken,
+    },
+  });
+  await call(customer, 'post', '/api/account/sign-up', { data: { ...details, signUpToken: second.signUpToken } });
   await customer.storageState({ path: join(AUTH_DIR, 'customer.json') });
   await customer.dispose();
   return true;
@@ -172,11 +192,12 @@ interface CategoryNode {
  * count, so the setup's orders and the cart pages' reservations never run it out across runs.
  */
 async function catalog(store: APIRequestContext) {
-  const categories = await json<CategoryNode[]>(await store.get('/api/categories'), '/api/categories');
+  const categories = await call<CategoryNode[]>(store, 'get', '/api/categories');
   let fallback: Awaited<ReturnType<typeof pick>> | undefined;
   async function pick(category: string, query: string, card: Card) {
-    const detail = await json<{ variants: { id: number; fulfillment: string; inStock: boolean }[] }>(
-      await store.get(`/api/products/${card.slug}`),
+    const detail = await call<{ variants: { id: number; fulfillment: string; inStock: boolean }[] }>(
+      store,
+      'get',
       `/api/products/${card.slug}`,
     );
     const variant =
@@ -196,10 +217,7 @@ async function catalog(store: APIRequestContext) {
     };
   }
   for (const category of categories) {
-    const listing = await json<Listing>(
-      await store.get(`/api/products?category=${category.slug}`),
-      `/api/products?category=${category.slug}`,
-    );
+    const listing = await call<Listing>(store, 'get', `/api/products?category=${category.slug}`);
     const facet = listing.facets.find((f) => f.values.some((v) => v.count > 0));
     const value = facet?.values.find((v) => v.count > 0);
     if (listing.total === 0 || !facet || !value) continue;
@@ -238,47 +256,38 @@ function grayPng(width: number, height: number): Buffer {
 }
 
 async function landingPage(admin: APIRequestContext, productId: number): Promise<string> {
-  const pages = await json<{ slug: string }[]>(await admin.get('/api/admin/content/landing'), 'the landing list');
+  const pages = await call<{ slug: string }[]>(admin, 'get', '/api/admin/content/landing');
   if (pages.some((p) => p.slug === LANDING_SLUG)) return LANDING_SLUG;
-  const image = await json<{ id: number }>(
-    await admin.post('/api/admin/content/images', {
-      multipart: { file: { name: 'a11y.png', mimeType: 'image/png', buffer: grayPng(1600, 900) } },
-    }),
-    'the content image upload',
-  );
-  await json(
-    await admin.post('/api/admin/content/landing', {
-      data: {
-        slug: LANDING_SLUG,
-        titleHe: 'קולקציית בדיקה',
-        sublineHe: 'עמוד לבדיקות נגישות',
-        introHtml: '<p>מבחר מוצרים לבדיקה</p>',
-        outroHtml: null,
-        imageId: image.id,
-        mobileImageId: null,
-        altHe: 'רקע אפור',
-        source: { kind: 'manual', productIds: [productId] },
-        status: 'published',
-        startsAt: null,
-        endsAt: null,
-        endedLinkUrl: null,
-        metaDescriptionHe: null,
-        noindex: true,
-      },
-    }),
-    'creating the landing page',
-  );
+  const image = await call<{ id: number }>(admin, 'post', '/api/admin/content/images', {
+    multipart: { file: { name: 'a11y.png', mimeType: 'image/png', buffer: grayPng(1600, 900) } },
+  });
+  await call(admin, 'post', '/api/admin/content/landing', {
+    data: {
+      slug: LANDING_SLUG,
+      titleHe: 'קולקציית בדיקה',
+      sublineHe: 'עמוד לבדיקות נגישות',
+      introHtml: '<p>מבחר מוצרים לבדיקה</p>',
+      outroHtml: null,
+      imageId: image.id,
+      mobileImageId: null,
+      altHe: 'רקע אפור',
+      source: { kind: 'manual', productIds: [productId] },
+      status: 'published',
+      startsAt: null,
+      endsAt: null,
+      endedLinkUrl: null,
+      metaDescriptionHe: null,
+      noindex: true,
+    },
+  });
   return LANDING_SLUG;
 }
 
 /** A guest order of one unit; returns the sandbox transaction id of its payment. */
 async function placeOrder(variantId: number): Promise<string> {
   const guest = await api(STORE);
-  await json(await guest.post('/api/cart/items', { data: { variantId, quantity: 1 } }), 'add to cart');
-  const cart = await json<{ subtotal: number; discount: { amount: number } | null }>(
-    await guest.get('/api/cart'),
-    'the cart',
-  );
+  await call(guest, 'post', '/api/cart/items', { data: { variantId, quantity: 1 } });
+  const cart = await call<{ subtotal: number; discount: { amount: number } | null }>(guest, 'get', '/api/cart');
   const address = {
     localityId: LOCALITY,
     street: 'הרצל',
@@ -288,56 +297,77 @@ async function placeOrder(variantId: number): Promise<string> {
     hasElevator: true,
     notes: null,
   };
-  const quote = await json<{ methods: { method: string; total: number }[] }>(
-    await guest.post('/api/shipping/quote', {
-      data: { localityId: LOCALITY, floor: address.floor, hasElevator: address.hasElevator },
-    }),
-    'the shipping quote',
-  );
+  const quote = await call<{ methods: { method: string; total: number }[] }>(guest, 'post', '/api/shipping/quote', {
+    data: { localityId: LOCALITY, floor: address.floor, hasElevator: address.hasElevator },
+  });
   const option = quote.methods[0];
   if (!option) throw new Error('a11y setup: no shipping method');
-  const placed = await json<{ redirectUrl: string }>(
-    await guest.post('/api/checkout', {
-      data: {
-        contact: { fullName: 'בודק נגישות', phone: '050-1234567', email: 'a11y-order@example.test' },
-        address,
-        method: option.method,
-        acceptTerms: true,
-        expectedTotal: cart.subtotal - (cart.discount?.amount ?? 0) + option.total,
-      },
-    }),
-    'checkout',
-  );
+  const placed = await call<{ redirectUrl: string }>(guest, 'post', '/api/checkout', {
+    data: {
+      contact: { fullName: 'בודק נגישות', phone: '050-1234567', email: 'a11y-order@example.test' },
+      address,
+      method: option.method,
+      acceptTerms: true,
+      expectedTotal: cart.subtotal - (cart.discount?.amount ?? 0) + option.total,
+    },
+  });
   await guest.dispose();
   return new URL(placed.redirectUrl).pathname.split('/').pop() ?? '';
 }
 
+/** Staging (read-only): a live landing page from the public sitemap, or null (the landing page is then skipped). */
+async function liveLanding(store: APIRequestContext): Promise<string | null> {
+  const sitemap = await call<{ landingPages: { slug: string }[] }>(store, 'get', '/api/seo/sitemap');
+  return sitemap.landingPages[0]?.slug ?? null;
+}
+
+async function stagingSetup(): Promise<void> {
+  const store = await api(STORE);
+  const fixtures: Fixtures = {
+    ...(await catalog(store)),
+    roomSlug: await firstRoom(store),
+    landingSlug: await liveLanding(store),
+    infoSlug: 'terms',
+    orderNumber: null,
+    orderToken: null,
+    sandboxTransactionId: null,
+  };
+  writeFileSync(join(AUTH_DIR, 'fixtures.json'), JSON.stringify(fixtures, null, 2));
+  await store.dispose();
+}
+
+async function firstRoom(store: APIRequestContext): Promise<string> {
+  const rooms = await call<{ slug: string }[]>(store, 'get', '/api/rooms');
+  if (!rooms[0]) throw new Error('a11y setup: no room');
+  return rooms[0].slug;
+}
+
 export default async function globalSetup(_config: FullConfig): Promise<void> {
   mkdirSync(AUTH_DIR, { recursive: true });
+  if (targetOf(process.env) === 'staging') return stagingSetup();
+
   const admin = await signInAdmin();
   await signUpCustomer(admin);
 
   const store = await api(STORE);
   const product = await catalog(store);
-  const rooms = await json<{ slug: string }[]>(await store.get('/api/rooms'), '/api/rooms');
-  if (!rooms[0]) throw new Error('a11y setup: no room');
+  const roomSlug = await firstRoom(store);
   const landingSlug = await landingPage(admin, product.productId);
 
   const paidTx = await placeOrder(product.variantId);
-  const paid = await json<{ confirmationUrl: string }>(
-    await store.post(`/api/payments/sandbox/${paidTx}/complete`, { data: { outcome: 'success', installments: 1 } }),
-    'the sandbox payment',
-  );
+  const paid = await call<{ confirmationUrl: string }>(store, 'post', `/api/payments/sandbox/${paidTx}/complete`, {
+    data: { outcome: 'success', installments: 1 },
+  });
   const confirmation = new URL(paid.confirmationUrl, STORE);
   const sandboxTransactionId = await placeOrder(product.variantId);
 
   const fixtures: Fixtures = {
     ...product,
-    roomSlug: rooms[0].slug,
+    roomSlug,
     landingSlug,
     infoSlug: 'terms',
     orderNumber: Number(confirmation.pathname.split('/').pop()),
-    orderToken: confirmation.searchParams.get('t') ?? '',
+    orderToken: confirmation.searchParams.get('t'),
     sandboxTransactionId,
   };
   writeFileSync(join(AUTH_DIR, 'fixtures.json'), JSON.stringify(fixtures, null, 2));

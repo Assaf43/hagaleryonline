@@ -1,12 +1,15 @@
 import { defineConfig, type PlaywrightTestOptions } from '@playwright/test';
-import { readHttpCredentials } from './support/auth-file.mjs';
+import { httpCredentialsFor } from './support/auth-file.mjs';
+import { storeOrigin } from './support/pages';
+import { PROJECT_NAMES, checkTargetEnv } from './support/target.mjs';
 
 // The a11y harness (spec 9d-1): axe over the storefront and the admin, Chromium only, three viewports × light / dark.
-// BASE_URL / ADMIN_URL: the storefront and admin (default: the local dev servers). On staging, STAGING_AUTH_FILE is the
-// basic-auth curl config (guide staging-auth-file.md); traces are then off, so the gate's credentials never land in
-// a trace file. See e2e/README.md.
+// BASE_URL / ADMIN_URL: the storefront and admin (default: the local dev servers). A11Y_TARGET=staging is read-only
+// and needs STAGING_AUTH_FILE (the basic-auth curl config, guide staging-auth-file.md) and https addresses; traces are
+// off whenever the auth file is set, so the gate's credentials never land in a trace file. See e2e/README.md.
+const problems = checkTargetEnv(process.env);
+if (problems.length > 0) throw new Error(`a11y: ${problems.join('; ')}`);
 const authFile = process.env.STAGING_AUTH_FILE;
-const httpCredentials = authFile ? readHttpCredentials(authFile) : undefined;
 
 const VIEWPORTS: Record<string, Partial<PlaywrightTestOptions>> = {
   mobile: { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
@@ -26,17 +29,21 @@ export default defineConfig<{ theme: 'light' | 'dark' }>({
   workers: process.env.CI ? 2 : 4,
   reporter: [['list'], ['html', { open: 'never', outputFolder: './playwright-report' }]],
   use: {
-    baseURL: process.env.BASE_URL || 'http://localhost:4200',
+    baseURL: storeOrigin(),
     browserName: 'chromium',
     locale: 'he-IL',
     timezoneId: 'Asia/Jerusalem',
-    httpCredentials,
+    httpCredentials: httpCredentialsFor(storeOrigin()),
     trace: authFile ? 'off' : 'retain-on-failure',
     video: 'off',
     screenshot: 'only-on-failure',
   },
-  projects: Object.entries(VIEWPORTS).flatMap(([name, use]) => [
-    { name, use: { ...use, theme: 'light' as const } },
-    { name: `${name}-dark`, use: { ...use, theme: 'dark' as const } },
-  ]),
+  // PROJECT_NAMES (target.mjs) lists the same six names for the allow-list's `projects`.
+  projects: PROJECT_NAMES.map((name) => ({
+    name,
+    use: {
+      ...VIEWPORTS[name.replace(/-dark$/, '')],
+      theme: name.endsWith('-dark') ? ('dark' as const) : ('light' as const),
+    },
+  })),
 });

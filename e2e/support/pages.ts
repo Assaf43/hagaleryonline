@@ -12,13 +12,14 @@ export interface Fixtures {
   /** The first facet of the category as a storefront query, e.g. `color=beige`. */
   categoryQuery: string;
   roomSlug: string;
-  landingSlug: string;
+  /** null on staging without a live landing page (the landing page is then skipped). */
+  landingSlug: string | null;
   infoSlug: string;
-  /** A paid guest order and its link token (the confirmation page, the admin order view). */
-  orderNumber: number;
-  orderToken: string;
-  /** A pending sandbox payment of a second order (the sandbox payment page). */
-  sandboxTransactionId: string;
+  /** A paid guest order and its link token (the confirmation page, the admin order view); null on staging. */
+  orderNumber: number | null;
+  orderToken: string | null;
+  /** A pending sandbox payment of a second order (the sandbox payment page); null on staging. */
+  sandboxTransactionId: string | null;
 }
 
 export interface A11yPage {
@@ -28,6 +29,8 @@ export interface A11yPage {
   path: string | ((f: Fixtures) => string);
   /** Signed in as the setup's customer (storefront) or not signed in at all (admin login). Default: guest / admin. */
   auth?: 'customer' | 'none';
+  /** Needs data the global setup creates (an order, a cart item, a customer): skipped on staging. */
+  needsData?: boolean;
   /** Runs in the page's own browser context before it is opened (e.g. puts a product in the cart). */
   setup?: (page: Page, f: Fixtures) => Promise<void>;
 }
@@ -52,17 +55,23 @@ export const PAGES: A11yPage[] = [
   { id: 'store.category-filtered', app: 'store', path: (f) => `/category/${f.categorySlug}?${f.categoryQuery}` },
   { id: 'store.search', app: 'store', path: (f) => `/search?q=${encodeURIComponent(f.modelName)}` },
   { id: 'store.product', app: 'store', path: (f) => `/product/${f.productSlug}` },
-  { id: 'store.cart', app: 'store', path: '/cart', setup: addToCart },
-  { id: 'store.checkout', app: 'store', path: '/checkout', setup: addToCart },
-  { id: 'store.sandbox-pay', app: 'store', path: (f) => `/pay/sandbox/${f.sandboxTransactionId}` },
+  { id: 'store.cart', app: 'store', path: '/cart', setup: addToCart, needsData: true },
+  { id: 'store.checkout', app: 'store', path: '/checkout', setup: addToCart, needsData: true },
+  {
+    id: 'store.sandbox-pay',
+    app: 'store',
+    path: (f) => `/pay/sandbox/${f.sandboxTransactionId}`,
+    needsData: true,
+  },
   {
     id: 'store.confirmation',
     app: 'store',
-    path: (f) => `/order/${f.orderNumber}?t=${encodeURIComponent(f.orderToken)}`,
+    path: (f) => `/order/${f.orderNumber}?t=${encodeURIComponent(f.orderToken ?? '')}`,
+    needsData: true,
   },
   { id: 'store.sign-up', app: 'store', path: '/account/sign-up' },
   { id: 'store.sign-in', app: 'store', path: '/account' },
-  { id: 'store.account', app: 'store', path: '/account/orders', auth: 'customer' },
+  { id: 'store.account', app: 'store', path: '/account/orders', auth: 'customer', needsData: true },
   { id: 'store.order-status', app: 'store', path: '/order-status' },
   { id: 'store.returns', app: 'store', path: '/returns' },
   { id: 'store.contact', app: 'store', path: '/contact' },

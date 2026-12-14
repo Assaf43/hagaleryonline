@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, wri
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { checkA11yDatabaseUrl } from '../support/target.mjs';
 
 const repo = join(import.meta.dirname, '../..');
 const stateDir = join(repo, 'e2e/.stack');
@@ -28,7 +29,8 @@ function fail(message) {
   process.exit(1);
 }
 
-if (!databaseUrl) fail('DATABASE_URL is required (a separate database, never the dev one)');
+const dbProblem = checkA11yDatabaseUrl(databaseUrl);
+if (dbProblem) fail(dbProblem);
 if (existsSync(pidsFile)) fail(`${pidsFile} exists: run node e2e/stack/stop-stack.mjs first`);
 for (const [name, path] of [
   ['API', 'apps/api/dist/main.js'],
@@ -111,17 +113,24 @@ const webEnv = (port) => ({
 });
 
 const started = {};
+/** Every child is in pids.json as soon as it has a PID, so stop-stack can always reach it. */
+const recordPids = () => writeFileSync(pidsFile, JSON.stringify({ ...started, mediaDir }, null, 2));
+const spawnErrors = [];
 function start(name, args, cwd, env) {
   const log = openSync(join(stateDir, `${name}.log`), 'w');
-  const child = spawn(process.execPath, args, {
-    cwd,
-    env,
-    detached: true,
-    windowsHide: true,
-    stdio: ['ignore', log, log],
-  });
+  let child;
+  try {
+    child = spawn(process.execPath, args, { cwd, env, detached: true, windowsHide: true, stdio: ['ignore', log, log] });
+  } catch (error) {
+    spawnErrors.push(`${name}: ${error.code ?? 'spawn failed'}`);
+    return;
+  }
+  child.on('error', (error) => spawnErrors.push(`${name}: ${error.code ?? 'spawn failed'}`));
   child.unref();
-  started[name] = child.pid;
+  if (child.pid !== undefined) {
+    started[name] = child.pid;
+    recordPids();
+  }
 }
 
 function stopStarted() {
@@ -149,7 +158,13 @@ async function ready(url, check = (res) => res.ok) {
 start('api', ['dist/main.js'], join(repo, 'apps/api'), apiEnv);
 start('store', [join(repo, 'e2e/stack/store-server.mjs')], repo, { ...webEnv(storePort), SITE_URL: storeUrl });
 start('admin', [join(repo, 'e2e/stack/admin-server.mjs')], repo, webEnv(adminPort));
-writeFileSync(pidsFile, JSON.stringify({ ...started, mediaDir }, null, 2));
+recordPids();
+// A spawn 'error' event comes on a later tick.
+await sleep(100);
+if (spawnErrors.length > 0 || Object.keys(started).length < 3) {
+  stopStarted();
+  fail(`could not start every process (${spawnErrors.join(', ') || 'no PID'}); stopped what had started`);
+}
 
 const deadline = Date.now() + WAIT_MS;
 const pending = new Map([
