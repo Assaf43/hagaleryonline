@@ -86,15 +86,26 @@ export function toMarkdown(summaries) {
 }
 
 /**
- * Origins other than `base` that a run requested (data: / blob: ignored, and requests that got no response, i.e. were
- * blocked, since the header never reached a server). Lighthouse's extra headers can travel to such origins.
+ * Origins other than `base` that a run requested (data: / blob: ignored). Lighthouse's extra headers can travel to such
+ * origins. A failed request (status -1) counts too, since it may have failed after the header was sent, unless its URL
+ * matches one of `blocked` (Chrome's --blocked-url-patterns globs: those never leave the browser).
  * @param {object} lhr
  * @param {string} base
+ * @param {string[]} [blocked]
  * @returns {string[]}
  */
-export function foreignOrigins(lhr, base) {
+export function foreignOrigins(lhr, base, blocked = []) {
   const own = new URL(base).origin;
   const found = new Set();
+  const isBlocked = (href) =>
+    blocked.some((glob) =>
+      new RegExp(
+        `^${glob
+          .split('*')
+          .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+          .join('.*')}$`,
+      ).test(href),
+    );
   for (const item of lhr.audits?.['network-requests']?.details?.items ?? []) {
     let url;
     try {
@@ -103,7 +114,7 @@ export function foreignOrigins(lhr, base) {
       continue;
     }
     if (url.protocol === 'data:' || url.protocol === 'blob:' || url.protocol === 'about:') continue;
-    if ((item.statusCode ?? 0) <= 0) continue;
+    if ((item.statusCode ?? 0) <= 0 && isBlocked(url.href)) continue;
     if (url.origin !== own) found.add(url.origin);
   }
   return [...found];
