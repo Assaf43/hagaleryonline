@@ -90,7 +90,7 @@
             סינון{{ filters() ? ' (' + filters() + ')' : '' }}
           </button>
           <p id="results-count" class="visually-hidden" aria-live="polite">
-            {{ loading() ? 'טוען…' : 'נמצאו ' + count(total()) }}
+            {{ loading() ? 'טוען…' : announcement() }}
           </p>
           <label class="sort">
             <span class="muted">מיון</span>
@@ -104,18 +104,18 @@
 
         @if (chips().length) {
           <div class="active-filters">
-            @for (c of chips(); track c.key) {
+            @for (c of chips(); track c.key; let i = $index) {
               <button
                 type="button"
                 class="chip"
-                (click)="apply(c.without)"
+                (click)="removeChip(c.without, i)"
                 [attr.aria-label]="'הסרת הסינון ' + c.label"
               >
                 {{ c.label }}
                 <svg lucideX aria-hidden="true"></svg>
               </button>
             }
-            <button type="button" class="clear" (click)="clearAll()">ניקוי הכל</button>
+            <button type="button" class="clear" (click)="clearAllFromPage()">ניקוי הכל</button>
           </div>
         }
 
@@ -129,7 +129,7 @@
             <h2>לא נמצאו מוצרים</h2>
             @if (filters()) {
               <p class="muted">נסו להסיר חלק מהסינונים.</p>
-              <button type="button" class="btn btn-secondary" (click)="clearAll()">ניקוי כל הסינונים</button>
+              <button type="button" class="btn btn-secondary" (click)="clearAllFromPage()">ניקוי כל הסינונים</button>
             } @else if (kind === 'search') {
               <p class="muted">נסו מילה אחרת, שם דגם או מק״ט.</p>
             }

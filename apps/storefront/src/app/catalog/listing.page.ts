@@ -4,7 +4,9 @@ import {
   DOCUMENT,
   DestroyRef,
   ElementRef,
+  Injector,
   PendingTasks,
+  afterNextRender,
   computed,
   inject,
   signal,
@@ -87,6 +89,10 @@ export class ListingPage {
   protected readonly heading = signal<Heading | null>(null);
   protected readonly query = signal('');
   protected readonly loading = signal(false);
+  /** The polite live region's text: the result count, or what "load more" added (audit F-04). */
+  protected readonly announcement = signal('');
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly error = signal(false);
   protected readonly notFound = signal(false);
   protected readonly filtersOpen = signal(false);
@@ -156,9 +162,18 @@ export class ListingPage {
       if (request !== this.request) return;
       this.listKey = key;
       const items = results.flatMap((r) => r.items);
+      const before = append ? this.items().length : 0;
       this.items.set(append ? [...this.items(), ...items] : items);
       this.response.set(results[results.length - 1]);
       this.setMeta(heading);
+      const total = this.total();
+      this.announcement.set(
+        append && items.length
+          ? `נטענו עוד ${productCount(items.length)} (${this.items().length} מתוך ${total})`
+          : `נמצאו ${productCount(total)}`,
+      );
+      // "Load more": the focus goes to the first new card, not back to the top of the page (audit F-03).
+      if (append && items.length) this.focusAfterRender(() => this.cardLink(before));
     } catch {
       if (request === this.request) {
         this.error.set(true);
@@ -260,8 +275,33 @@ export class ListingPage {
 
   // ---------- Changes ----------
 
-  protected apply(state: ListingState) {
-    void this.router.navigate([], { relativeTo: this.route, queryParams: this.withQuery(toUrlParams(state)) });
+  protected apply(state: ListingState): Promise<boolean> {
+    return this.router.navigate([], { relativeTo: this.route, queryParams: this.withQuery(toUrlParams(state)) });
+  }
+
+  /** A chip removes its filter; the focus stays on the chips (the one now in its place), or "סינון" (audit F-03). */
+  protected removeChip(state: ListingState, index: number) {
+    void this.apply(state).then(() =>
+      this.focusAfterRender(() => {
+        const chips = this.host.nativeElement.querySelectorAll<HTMLElement>('.active-filters .chip');
+        return chips[Math.min(index, chips.length - 1)] ?? this.filterButton()?.nativeElement ?? null;
+      }),
+    );
+  }
+
+  /** "ניקוי הכל" outside the filters panel: the chips go, so the focus goes to "סינון". */
+  protected clearAllFromPage() {
+    void this.apply(clearFilters(this.state())).then(() =>
+      this.focusAfterRender(() => this.filterButton()?.nativeElement ?? null),
+    );
+  }
+
+  private focusAfterRender(target: () => HTMLElement | null) {
+    afterNextRender(() => target()?.focus(), { injector: this.injector });
+  }
+
+  private cardLink(index: number): HTMLElement | null {
+    return this.host.nativeElement.querySelector<HTMLElement>(`ul.product-grid > li:nth-child(${index + 1}) a`);
   }
 
   protected sortChanged(sort: string) {
