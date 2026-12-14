@@ -169,3 +169,46 @@ describe('SiteHeader mega-menu', () => {
     fixture.nativeElement.remove();
   });
 });
+
+// Audit F-01 (WCAG 2.4.11): the sticky header (up to ~142 px) covered elements focused with Shift+Tab. The header
+// publishes its height for `scroll-padding-block-start` (src/styles/_components.scss), so focus scrolls clear of it.
+describe('SiteHeader height for scroll padding', () => {
+  it('sets --header-block-size on <html> from the header height and follows its changes', async () => {
+    let notify: () => void = () => undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: () => void) {
+          notify = cb;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PLATFORM_ID, useValue: 'browser' },
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+      ],
+    });
+    const fixture = TestBed.createComponent(SiteHeader);
+    const header = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('header.header')!;
+    let height = 142;
+    header.getBoundingClientRect = () => ({ height }) as DOMRect;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    TestBed.inject(HttpTestingController)
+      .match(() => true)
+      .forEach((r) => r.flush(null, { status: 204, statusText: 'No Content' }));
+    const value = () => document.documentElement.style.getPropertyValue('--header-block-size');
+    expect(value()).toBe('142px');
+    height = 64;
+    notify();
+    expect(value()).toBe('64px');
+    fixture.destroy();
+    expect(value()).toBe('');
+    vi.unstubAllGlobals();
+  });
+});

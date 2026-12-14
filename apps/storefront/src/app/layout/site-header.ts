@@ -3,6 +3,7 @@ import { BRAND } from '@hg/models';
 import {
   ChangeDetectionStrategy,
   Component,
+  DOCUMENT,
   DestroyRef,
   ElementRef,
   afterNextRender,
@@ -63,8 +64,10 @@ export class SiteHeader {
   protected readonly menu = inject(MenuData);
   protected readonly content = inject(SiteContentStore);
   private readonly router = inject(Router);
+  private readonly document = inject(DOCUMENT);
   private readonly drawer = viewChild.required<ElementRef<HTMLDialogElement>>('drawer');
   private readonly roomsTrigger = viewChild<ElementRef<HTMLButtonElement>>('roomsTrigger');
+  private readonly headerEl = viewChild<ElementRef<HTMLElement>>('headerEl');
 
   protected readonly megaOpen = signal(false);
   /** Room shown in the mega-menu's types panel. */
@@ -87,10 +90,12 @@ export class SiteHeader {
   protected readonly accountLink = computed(() => (this.signedIn() ? '/account/orders' : '/account'));
 
   constructor() {
+    const destroyRef = inject(DestroyRef);
     afterNextRender(() => {
       this.hydrated.set(true);
       void this.cart.load();
       void this.customer.load();
+      this.publishHeight(destroyRef);
     });
     this.router.events
       .pipe(
@@ -101,6 +106,26 @@ export class SiteHeader {
         this.megaOpen.set(false);
         this.closeDrawer();
       });
+  }
+
+  /**
+   * The sticky header's height as --header-block-size on <html>, kept current while it changes (announcement bar,
+   * breakpoints, zoom). The storefront styles turn it into scroll padding so a focused element is never under the
+   * header (audit F-01, WCAG 2.4.11). CSSOM writes are allowed by the CSP (no inline style attribute).
+   */
+  private publishHeight(destroyRef: DestroyRef) {
+    const header = this.headerEl()?.nativeElement;
+    if (!header || typeof ResizeObserver === 'undefined') return;
+    const root = this.document.documentElement;
+    const write = () =>
+      root.style.setProperty('--header-block-size', `${Math.ceil(header.getBoundingClientRect().height)}px`);
+    write();
+    const observer = new ResizeObserver(write);
+    observer.observe(header);
+    destroyRef.onDestroy(() => {
+      observer.disconnect();
+      root.style.removeProperty('--header-block-size');
+    });
   }
 
   /** A mouse already opened the menu on hover, so a click keeps it open; keyboard and touch toggle. */

@@ -248,3 +248,13 @@
 body.has-sticky-buy-bar {
   padding-block-end: calc(var(--sticky-bar-height) + env(safe-area-inset-bottom));
 }
+
+// Focus and in-page jumps scroll clear of the sticky header (its height is written by layout/site-header.ts) and,
+// while it is shown, of the sticky buy bar (audit F-01, WCAG 2.4.11 Focus Not Obscured).
+html {
+  scroll-padding-block-start: calc(var(--header-block-size, 0px) + var(--space-2));
+}
+
+html:has(body.has-sticky-buy-bar) {
+  scroll-padding-block-end: calc(var(--sticky-bar-height) + env(safe-area-inset-bottom) + var(--space-2));
+}
