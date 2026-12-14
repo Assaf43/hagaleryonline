@@ -137,7 +137,10 @@ describe.skipIf(!hasBash)('nesto-pull', { timeout: 300_000 }, () => {
     const r = box.run('nesto-pull', [], { FAKE_FAIL: 'checkout' });
     expect(r.code).toBe(1);
     expect(pullLog()).toContain(`deploy: checkout of ${S1} failed; still running ${S0}`);
-    expect(docker().some((l) => l.includes(' compose '))).toBe(false);
+    // The only compose call is the failure report through the running S0 (9d-1).
+    const composes = docker().filter((l) => l.includes(' compose '));
+    expect(composes).toHaveLength(1);
+    expect(composes[0]).toMatch(new RegExp(`^IMAGE_TAG=${S0} .* exec -T api node .* at deploy$`));
     expect(docker().some((l) => l.includes(' run --rm -i '))).toBe(false);
     expect(box.state('current')).toBe(S0);
   });
@@ -196,6 +199,77 @@ describe.skipIf(!hasBash)('nesto-pull', { timeout: 300_000 }, () => {
     const firstRollbackUp = seq.findIndex((l) => l.startsWith(`docker IMAGE_TAG=${S0} `) && l.includes(' up '));
     expect(back).toBeGreaterThan(seq.indexOf(`git checkout ${S1}`));
     expect(firstRollbackUp).toBeGreaterThan(back);
+  });
+
+  // 9d-1: a failed deploy is posted once to the system screen ("תקלות ומצב המערכת") from inside the running api.
+  const reports = () => docker().filter((l) => l.includes(' exec -T api node '));
+
+  it('a failed deploy posts one staging_deploy event from inside the running api, never with the token', () => {
+    const token = 'sentinel-internal-api-token-0123456789abcdef';
+    writeFileSync(
+      `${box.nestoRoot}/env/staging.env`,
+      `${box.read(`${box.nestoRoot}/env/staging.env`)}INTERNAL_API_TOKEN=${token}\n`,
+    );
+    const reg = registryFor(S1, [S0, S1]);
+    box.registry(reg);
+    const r = box.run('nesto-pull', [], { FAKE_FAIL: 'migrate' });
+    expect(r.code).toBe(1);
+    expect(box.state('failed-digests')).toBe(pointer(reg));
+    const [report, ...more] = reports();
+    expect(more).toEqual([]);
+    // Through the release that still serves (S0), with the message as the last argument: the 12-char sha stays
+    // under the scrub's 24-character token rule.
+    expect(report).toMatch(
+      new RegExp(
+        `^IMAGE_TAG=${S0} compose -p nesto -f docker-compose\\.prod\\.yml -f deploy/home/docker-compose\\.home\\.yml `,
+      ),
+    );
+    expect(report.endsWith(' staging deploy failed: 111111111111 at deploy')).toBe(true);
+    expect(report).toContain('http://127.0.0.1:3000/api/internal/error-events');
+    expect(report).toContain('process.env.INTERNAL_API_TOKEN');
+    expect(report).toContain('staging_deploy');
+    expect(report).not.toMatch(/ -e INTERNAL_API_TOKEN| --env /);
+    expect(`${r.out}${box.read(box.files.dockerLog)}${pullLog()}`).not.toContain(token);
+    expect(pullLog()).toContain('pull: reported the failure to the system screen');
+    // The timer repeats every 3 minutes with the same pointer: nothing is posted again.
+    expect(box.run('nesto-pull', [], { FAKE_FAIL: 'migrate' }).code).toBe(0);
+    expect(reports()).toHaveLength(1);
+  });
+
+  it('a failed smoke test posts the event at smoke, after the rollback', () => {
+    box.registry(registryFor(S1, [S0, S1], { smoke: { '/cart': 502 } }));
+    expect(box.run('nesto-pull').code).toBe(1);
+    const [report, ...more] = reports();
+    expect(more).toEqual([]);
+    expect(report).toMatch(new RegExp(`^IMAGE_TAG=${S0} `));
+    expect(report.endsWith(' staging deploy failed: 111111111111 at smoke')).toBe(true);
+    const seq = box.lines(box.files.seqLog);
+    expect(seq.findIndex((l) => l.includes(' exec -T api node '))).toBeGreaterThan(
+      seq.lastIndexOf(`git checkout ${S0}`),
+    );
+  });
+
+  it('a refusal, an unreadable pointer or a failed pull posts nothing', () => {
+    box.onMain(S0);
+    box.registry(registryFor(S1, [S1]));
+    expect(box.run('nesto-pull').code).toBe(1);
+    box.registry({ repos: {} });
+    expect(box.run('nesto-pull').code).toBe(0);
+    box.onMain(S0, S1);
+    box.registry(registryFor(S1, [S0, S1]));
+    expect(box.run('nesto-pull', [], { FAKE_FAIL: 'pull' }).code).toBe(1);
+    expect(reports()).toEqual([]);
+  });
+
+  it('a failed post is logged and the run still exits 1', () => {
+    const reg = registryFor(S1, [S0, S1]);
+    box.registry(reg);
+    const r = box.run('nesto-pull', [], { FAKE_FAIL: 'migrate', FAKE_REPORT_FAIL: '1' });
+    expect(r.code).toBe(1);
+    expect(reports()).toHaveLength(1);
+    expect(pullLog()).toContain('pull: could not report the failure to the system screen');
+    expect(pullLog()).not.toContain('pull: reported the failure');
+    expect(box.state('failed-digests')).toBe(pointer(reg));
   });
 
   it('a smoke failure on a redeploy of the running sha does not roll back or mark it failed', () => {

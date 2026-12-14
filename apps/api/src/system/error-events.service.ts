@@ -5,7 +5,7 @@ import { fingerprint } from './fingerprint.js';
 import { scrub, stripQuery } from './scrub.js';
 
 export type ErrorEventKind = 'error' | 'warn';
-export type ErrorEventSource = 'api' | 'ssr';
+export type ErrorEventSource = 'api' | 'ssr' | 'staging_deploy';
 
 /** One logged error or warning, as `AppLogger` (and the SSR log endpoint) hands it over. */
 export interface CapturedEvent {

@@ -36,9 +36,20 @@ describe('parseInternalError', () => {
     );
   });
 
-  it('ignores a source or any other field the caller sends', () => {
-    const out = parseInternalError({ message: 'x', source: 'api', extra: 1 }) as unknown as Record<string, unknown>;
-    expect(out['source']).toBeUndefined();
+  it('takes source staging_deploy, defaults to ssr, refuses any other source', () => {
+    expect(parseInternalError({ message: 'x', source: 'staging_deploy' }).source).toBe('staging_deploy');
+    expect(parseInternalError({ message: 'x' }).source).toBe('ssr');
+    expect(parseInternalError({ message: 'x', source: null }).source).toBe('ssr');
+    expect(parseInternalError({ message: 'x', source: 'ssr' }).source).toBe('ssr');
+    for (const source of ['api', 'API', 'staging-deploy', '', 5, {}]) {
+      expect(() => parseInternalError({ message: 'x', source }), JSON.stringify(source)).toThrow(
+        new BadRequestException('invalid_source'),
+      );
+    }
+  });
+
+  it('ignores any other field the caller sends', () => {
+    const out = parseInternalError({ message: 'x', extra: 1 }) as unknown as Record<string, unknown>;
     expect(out['extra']).toBeUndefined();
   });
 });

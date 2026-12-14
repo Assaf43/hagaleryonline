@@ -25,3 +25,8 @@ export function allowsMockProviders(env: EnvSource): boolean {
   if (read(env, 'NODE_ENV') !== 'production') return true;
   return read(env, 'APP_ENV') === 'staging';
 }
+
+/** A production build running as staging (`NODE_ENV=production` + `APP_ENV=staging`): the home staging and the rehearsal. */
+export function isStagingRuntime(env: EnvSource): boolean {
+  return read(env, 'NODE_ENV') === 'production' && read(env, 'APP_ENV') === 'staging';
+}

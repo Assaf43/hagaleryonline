@@ -94,8 +94,21 @@ cloudflared"`, `DEPLOY_SETUP_SERVICES=minio-setup`, `DEPLOY_STATE_DIR=/opt/nesto
 8. Old image sets are removed, keeping `current`, `previous` and the last 3 deployed (about 2.6 GB each; failed shas
    are not kept), then `last-seen` is written.
 
-**Nobody is alerted** when an automatic deploy fails or is refused: it is only in `/opt/nesto/log/pull.log` (and
-`nesto-staging status`). Alerting on it is a 9d item; until then look at `nesto-staging status` after a merge.
+**Alerts (9d-1).** Two, independent of each other:
+
+- **CI `staging-verify`** (after the `staging` job, on a push to `main`): polls `https://staging.hagaleryonline.co.il/api/health`
+  every 30 s for up to 15 minutes until its `release` (the running build's `APP_VERSION`, shown on staging only) is the
+  merged sha. Otherwise the job fails, so GitHub's "failed workflow" e-mail reaches the owner (guide
+  `dev/guides/deploy-alert.md`), unless `main` moved on meanwhile (then a notice; the newer run checks). It catches
+  everything: a failed or refused deploy, a pause, the ASUS or the tunnel down.
+- **The system screen**: right after a failed deploy or smoke test is recorded in `failed-digests`, `nesto-pull` posts
+  one `staging_deploy` event (`staging deploy failed: <first 12 of the sha> at deploy|smoke`) from inside the `api`
+  container of the release that still serves (`state/current`) to its own `/api/internal/error-events`; the token is
+  read inside the container, never on a host command line. It shows on "תקלות ומצב המערכת" as "פריסה לסביבת הבדיקות"
+  and triggers the usual alert e-mail (mock until 9f, so a `notification_log` row). If the post fails (the api is down
+  too), `pull.log` says `could not report the failure to the system screen`; the CI job still fires.
+
+A refusal (step 3) is not posted: only `pull.log`, `nesto-staging status` and the CI job show it.
 
 **Smoke test** (`nesto-staging smoke`): the host's `curl` runs inside Caddy's network namespace (`nsenter -t <caddy
 pid> -n`), so `--resolve <host>:443:127.0.0.1` reaches Caddy without publishing anything; the certificate is verified

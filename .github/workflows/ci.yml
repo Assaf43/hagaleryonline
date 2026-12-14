@@ -302,3 +302,43 @@ jobs:
             test "$want" = "$got"
             echo "$name:staging -> $SHA"
           done
+
+  # The owner's alert for the home staging (9d-1, guide dev/guides/deploy-alert.md): after :staging moved, the ASUS
+  # (deploy/home/nesto-pull, every 3 minutes) should serve this sha within minutes. staging's /api/health is outside the
+  # basic-auth gate, bypasses the Cloudflare cache and names the running build (`release`, staging only). Polled every
+  # 30 s for up to 15 minutes; otherwise the job fails and GitHub's failed-run e-mail goes out, unless main moved on
+  # meanwhile (the newer run checks that one). Public URLs only: no checkout, no action, no secret, no token.
+  staging-verify:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: staging
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Wait for staging to serve this sha
+        env:
+          SHA: ${{ github.sha }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          HEALTH_URL: https://staging.hagaleryonline.co.il/api/health
+          BUDGET_SECONDS: '900'
+          INTERVAL_SECONDS: '30'
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + BUDGET_SECONDS))
+          release=''
+          while :; do
+            release="$(curl -fsS --max-time 10 "$HEALTH_URL" | jq -r '.release // empty' || true)"
+            if [ "$release" = "$SHA" ]; then
+              echo "staging serves $SHA"
+              exit 0
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then break; fi
+            sleep "$INTERVAL_SECONDS"
+          done
+          head="$(git ls-remote "$REPO_URL" refs/heads/main | cut -f 1)"
+          if [ -n "$head" ] && [ "$head" != "$SHA" ]; then
+            echo "::notice::main moved on to $head while staging was checked; that run checks staging, this one stops"
+            exit 0
+          fi
+          echo "::error::The home staging is not serving $SHA after 15 minutes (it answers ${release:-nothing}). The deploy may have failed (see the admin system screen), staging may be paused (nesto-staging pause), or the ASUS may be off or offline. On the ASUS run: nesto-staging status"
+          exit 1

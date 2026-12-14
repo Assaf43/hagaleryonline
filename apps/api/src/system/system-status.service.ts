@@ -70,11 +70,17 @@ function backupView(r: BackupRun): BackupRunView {
   };
 }
 
+const SOURCE_VIEW: Record<ErrorEvent['source'], ErrorGroupView['source']> = {
+  API: 'api',
+  SSR: 'ssr',
+  STAGING_DEPLOY: 'staging_deploy',
+};
+
 function groupView(e: ErrorEvent): ErrorGroupView {
   return {
     id: e.id,
     kind: e.kind === 'ERROR' ? 'error' : 'warn',
-    source: e.source === 'API' ? 'api' : 'ssr',
+    source: SOURCE_VIEW[e.source],
     message: e.message,
     path: e.path,
     count: e.count,

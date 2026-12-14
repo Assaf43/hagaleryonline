@@ -1,5 +1,5 @@
 import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
-import type { ErrorEventKind } from './error-events.service.js';
+import type { ErrorEventKind, ErrorEventSource } from './error-events.service.js';
 import { stripQuery } from './scrub.js';
 
 /** A report body over this size is refused (413). */
@@ -8,8 +8,12 @@ const MAX_MESSAGE = 2000;
 const MAX_STACK = 8000;
 const MAX_PATH = 500;
 
+/** The sources a caller of the internal endpoint may name; `api` is the API's own logger only. */
+export type InternalErrorSource = Extract<ErrorEventSource, 'ssr' | 'staging_deploy'>;
+
 export interface InternalErrorInput {
   kind: ErrorEventKind;
+  source: InternalErrorSource;
   message: string;
   stack?: string;
   path?: string;
@@ -17,8 +21,9 @@ export interface InternalErrorInput {
 
 /**
  * The body of `POST /api/internal/error-events`: `kind` (`error` default, or `warn`), `message` (required),
- * `stack`, `path` (its query string is cut). Fields are cut to their limits; anything else, `source` included,
- * is ignored (the controller forces `ssr`).
+ * `stack`, `path` (its query string is cut), `source` (`ssr` default — the storefront server — or `staging_deploy`
+ * — the home staging's `nesto-pull` after a failed deploy; anything else, `api` included, is 400 `invalid_source`).
+ * Fields are cut to their limits; any other field is ignored.
  */
 export function parseInternalError(body: unknown): InternalErrorInput {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new BadRequestException('invalid_body');
@@ -28,7 +33,9 @@ export function parseInternalError(body: unknown): InternalErrorInput {
   if (kind !== 'error' && kind !== 'warn') throw new BadRequestException('invalid_kind');
   const message = input['message'];
   if (typeof message !== 'string' || !message) throw new BadRequestException('invalid_message');
-  const out: InternalErrorInput = { kind, message: message.slice(0, MAX_MESSAGE) };
+  const source = input['source'] ?? 'ssr';
+  if (source !== 'ssr' && source !== 'staging_deploy') throw new BadRequestException('invalid_source');
+  const out: InternalErrorInput = { kind, source, message: message.slice(0, MAX_MESSAGE) };
   for (const name of ['stack', 'path'] as const) {
     const value = input[name];
     if (value === undefined || value === null) continue;

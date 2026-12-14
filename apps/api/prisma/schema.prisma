@@ -1612,6 +1612,7 @@ enum ErrorEventKind {
 enum ErrorEventSource {
   API @map("api")
   SSR @map("ssr")
+  STAGING_DEPLOY @map("staging_deploy")
 
   @@map("error_event_source")
 }

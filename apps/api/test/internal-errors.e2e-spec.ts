@@ -10,7 +10,8 @@ import { ErrorEventsService } from './../src/system/error-events.service.js';
 const TOKEN = 'e2e-internal-token-0123456789-abcdefghij';
 const URL = '/api/internal/error-events';
 
-// The storefront server's error reports (spec 9b.6): a shared token, 404 for anyone else, source forced to ssr.
+// The storefront server's error reports (spec 9b.6): a shared token, 404 for anyone else, source ssr by default,
+// staging_deploy for the home staging's failed-deploy report (9d-1), never api.
 describe('Internal error events (e2e, spec 9b.6)', () => {
   let app: NestExpressApplication;
   let prisma: PrismaService;
@@ -44,7 +45,6 @@ describe('Internal error events (e2e, spec 9b.6)', () => {
       .set('X-Internal-Token', TOKEN)
       .send({
         kind: 'error',
-        source: 'api',
         message: 'Internal e2e render failed for sentinel.user@example.test',
         stack: 'Error: Internal e2e render failed\n    at render (/app/server.mjs:1:1)',
         path: '/order/5001?t=order-token-secret',
@@ -56,6 +56,22 @@ describe('Internal error events (e2e, spec 9b.6)', () => {
     expect(row).toMatchObject({ kind: 'ERROR', source: 'SSR', path: '/order/5001', count: 1 });
     expect(row.message).toBe('Internal e2e render failed for [email]');
     expect(JSON.stringify(row)).not.toContain('order-token-secret');
+  });
+
+  it('takes source staging_deploy and refuses source api', async () => {
+    const message = 'Internal e2e staging deploy failed: 0123456789ab at smoke';
+    await http().post(URL).set('X-Internal-Token', TOKEN).send({ source: 'staging_deploy', message }).expect(204);
+    const refused = await http()
+      .post(URL)
+      .set('X-Internal-Token', TOKEN)
+      .send({ source: 'api', message: 'Internal e2e api source' })
+      .expect(400);
+    expect(refused.body.message).toBe('invalid_source');
+    await events.flush();
+    const [row, ...more] = await rows('Internal e2e staging deploy failed');
+    expect(more).toEqual([]);
+    expect(row).toMatchObject({ kind: 'ERROR', source: 'STAGING_DEPLOY', message, count: 1 });
+    expect(await rows('Internal e2e api source')).toEqual([]);
   });
 
   it('answers 404 like an unknown route for a wrong or missing token', async () => {

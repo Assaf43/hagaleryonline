@@ -270,6 +270,19 @@ nesto_deploy_sha() {
   return 2
 }
 
+# nesto_report_deploy_failure <sha> <deploy|smoke>: one `staging_deploy` event on the admin system screen ("תקלות
+# ומצב המערכת"), posted from inside the api container of the release that still serves (state/current) to its own
+# POST /api/internal/error-events. The X-Internal-Token is read from that container's environment, so the token never
+# appears on a host command line or in the log; the message carries the first 12 characters of the sha only (under the
+# scrub's 24-character token rule). Returns non-zero when the post did not land (api down, 10 s abort, not 204).
+NESTO_REPORT_JS='fetch("http://127.0.0.1:3000/api/internal/error-events",{method:"POST",headers:{"content-type":"application/json","x-internal-token":process.env.INTERNAL_API_TOKEN||""},body:JSON.stringify({kind:"error",source:"staging_deploy",message:process.argv[1]}),signal:AbortSignal.timeout(10000)}).then(r=>process.exit(r.status===204?0:1),()=>process.exit(1))'
+nesto_report_deploy_failure() {
+  local sha="$1" step="$2" tag
+  tag="$(nesto_state_get current)"
+  [[ -n "$tag" ]] || return 1
+  nesto_dc "$tag" exec -T api node -e "$NESTO_REPORT_JS" "staging deploy failed: ${sha:0:12} at $step" </dev/null >/dev/null 2>&1
+}
+
 # Remove image sets other than current, previous and the last NESTO_KEEP_RECENT deployed (state/history), then the
 # untagged leftovers of our images only (label org.opencontainers.image.revision).
 nesto_prune() {

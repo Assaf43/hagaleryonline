@@ -178,12 +178,102 @@ describe('workflows (spec 9c.4)', () => {
     expect(f.calls().filter((c) => c.includes('imagetools create'))).toEqual([]);
   });
 
+  it('staging-verify alerts when staging does not serve the merged sha within 15 minutes', () => {
+    const verify = ci.jobs['staging-verify'];
+    expect(verify.if).toBe(ci.jobs.staging.if);
+    expect(verify.needs).toBe('staging');
+    expect(verify['runs-on']).toBe('ubuntu-latest');
+    expect(JSON.stringify(verify)).not.toContain('secrets.');
+    // No action at all (no checkout, nothing to pin): curl, jq and git are on the runner.
+    expect(verify.steps.every((s) => !s.uses)).toBe(true);
+    const step = stepOf(verify, 'Wait for staging to serve this sha');
+    expect(step.env).toMatchObject({
+      SHA: '${{ github.sha }}',
+      HEALTH_URL: 'https://staging.hagaleryonline.co.il/api/health',
+      BUDGET_SECONDS: '900',
+      INTERVAL_SECONDS: '30',
+    });
+    expect(step.run).toContain('curl -fsS --max-time 10 "$HEALTH_URL"');
+    expect(step.run).toContain('.release');
+    expect(step.run).toContain('git ls-remote "$REPO_URL" refs/heads/main');
+
+    if (!hasBash) return;
+    /** Fake curl answering the lines of $FAKE_ANSWERS in turn (`fail` = exit 22), fake jq, fake git. */
+    const harness = () => {
+      const f = fakes();
+      const dir = dirname(f.bin);
+      const answers = `${dir}/answers`;
+      const curlLog = `${dir}/curl.log`;
+      exe(
+        `${f.bin}/curl`,
+        `#!/usr/bin/env bash
+echo "$*" >> "${curlLog}"
+line="$(head -n 1 "${answers}")"
+tail -n +2 "${answers}" > "${answers}.next"; mv "${answers}.next" "${answers}"
+[[ -z "$line" || "$line" == fail ]] && exit 22
+printf '%s' "$line"
+`,
+      );
+      exe(
+        `${f.bin}/jq`,
+        `#!/usr/bin/env bash
+[[ "$*" == "-r .release // empty" ]] || { echo "unexpected jq filter: $*" >&2; exit 3; }
+exec node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let v;try{v=JSON.parse(s)}catch{process.exit(5)}if(typeof v?.release==="string")console.log(v.release)})'
+`,
+      );
+      const run = (lines, extra) => {
+        writeFileSync(answers, lines.map((l) => `${l}\n`).join(''));
+        return runStep(
+          step,
+          { ...step.env, SHA, REPO_URL: 'https://example.test/repo.git', INTERVAL_SECONDS: '0', ...extra },
+          { bin: f.bin },
+        );
+      };
+      const curls = () => (existsSync(curlLog) ? readFileSync(curlLog, 'utf8').trim().split('\n').filter(Boolean) : []);
+      return { run, curls };
+    };
+    const health = (release) => JSON.stringify({ status: 'ok', db: 'up', ...(release ? { release } : {}) });
+    const OTHER = 'b'.repeat(40);
+
+    // Serving the sha on the first poll.
+    let h = harness();
+    let r = h.run([health(SHA)], { FAKE_HEAD: SHA });
+    expect(r.code, r.out).toBe(0);
+    expect(h.curls()).toEqual(['-fsS --max-time 10 https://staging.hagaleryonline.co.il/api/health']);
+
+    // The old release, a failed request, no release field, then the sha: polled until it shows.
+    h = harness();
+    r = h.run([health(OTHER), 'fail', health(), health(SHA)], { FAKE_HEAD: SHA });
+    expect(r.code, r.out).toBe(0);
+    expect(h.curls()).toHaveLength(4);
+
+    // Out of time while main still points at this sha: the alert.
+    for (const lines of [[health(OTHER)], ['fail'], [health()]]) {
+      h = harness();
+      r = h.run(lines, { FAKE_HEAD: SHA, BUDGET_SECONDS: '0' });
+      expect(r.code, r.out).toBe(1);
+      expect(r.out).toMatch(/::error::.*nesto-staging status/);
+      expect(r.out).toMatch(/::error::.*(paused|pause)/);
+      expect(r.out).toMatch(/::error::.*ASUS/);
+    }
+
+    // Out of time but main moved on: that run checks staging, this one ends green with a notice.
+    h = harness();
+    r = h.run([health(OTHER)], { FAKE_HEAD: OTHER, BUDGET_SECONDS: '0' });
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain('::notice::');
+    expect(r.out).not.toContain('::error::');
+  });
+
   it('every job declares permissions', () => {
     for (const f of WORKFLOWS) expect(wf[f].permissions, `${f} top level`).toEqual({});
     const writers = { 'ci.yml publish': 1, 'ci.yml staging': 1, 'staging-pin.yml pin': 1 };
+    // staging-verify reads only public URLs (staging's health, git ls-remote of the public repo): no token at all.
+    expect(ci.jobs['staging-verify'].permissions).toEqual({});
     for (const [f, id, job] of allJobs()) {
       const key = `${f} ${id}`;
       expect(job.permissions, key).toBeTypeOf('object');
+      if (key === 'ci.yml staging-verify') continue;
       expect(job.permissions, key).toHaveProperty('contents', 'read');
       for (const [scope, level] of Object.entries(job.permissions)) {
         if (scope === 'packages' && writers[key]) expect(level, key).toBe('write');
