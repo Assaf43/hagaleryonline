@@ -1,0 +1,69 @@
+{
+  "requestedUrl": "https://staging.example/",
+  "audits": {
+    "largest-contentful-paint": {
+      "numericValue": 3000
+    },
+    "cumulative-layout-shift": {
+      "numericValue": 0.3
+    },
+    "total-blocking-time": {
+      "numericValue": 300
+    },
+    "first-contentful-paint": {
+      "numericValue": 1400
+    },
+    "server-response-time": {
+      "numericValue": 400
+    },
+    "total-byte-weight": {
+      "numericValue": 700000
+    },
+    "network-requests": {
+      "details": {
+        "items": [
+          {
+            "url": "https://staging.example/main.js",
+            "resourceType": "Script",
+            "transferSize": 200000
+          },
+          {
+            "url": "https://staging.example/chunk.js",
+            "resourceType": "Script",
+            "transferSize": 100000
+          },
+          {
+            "url": "https://staging.example/static-media/fonts/a.woff2",
+            "resourceType": "Font",
+            "transferSize": 20000
+          },
+          {
+            "url": "https://staging.example/",
+            "resourceType": "Document",
+            "transferSize": 5000
+          }
+        ]
+      }
+    },
+    "lcp-breakdown-insight": {
+      "details": {
+        "type": "list",
+        "items": [
+          {
+            "type": "table",
+            "items": [
+              {
+                "subpart": "timeToFirstByte",
+                "duration": 300
+              }
+            ]
+          },
+          {
+            "type": "node",
+            "selector": "h1.title"
+          }
+        ]
+      }
+    }
+  }
+}
