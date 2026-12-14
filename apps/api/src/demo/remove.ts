@@ -18,6 +18,7 @@ import { placeholderImages } from '../seed/seed-catalog.js';
 import { DEMO, DEMO_PROMO_PREFIX, DEMO_SKU_PREFIX, DEMO_TRAILING_SEED_CATEGORIES } from './data/index.js';
 import { defaultHomeSections } from './default-home.js';
 import type { DemoData, DemoFlags, DemoMovedCategory, DemoPreviousHomeSection, DemoState } from './demo-types.js';
+import { verifiedState } from './state-ids.js';
 import { DEMO_LOCK, databaseFingerprint, readState, statePath } from './state.js';
 
 type Tx = Prisma.TransactionClient;
@@ -48,27 +49,36 @@ export interface DemoRemoveResult {
   /** Where the home page came from: the state file, the default rows, or untouched (nothing demo was found). */
   home: 'state' | 'default' | 'untouched';
   state: StateMatch;
+  /** Ids of a matching state file whose rows are no longer demo rows (e.g. after `db:seed`): left alone. */
+  skipped: string[];
   /** File deletion failed: the database part is done, the state file is kept so a second run retries the files. */
   fileError?: string;
 }
 
 export type StateMatch = 'match' | 'missing' | 'mismatch';
 
-/** The state file, and whether it belongs to this database (a copied folder or another database's file does not). */
+/**
+ * The state file, and whether it belongs to this database (a copied folder or another database's file does not). A
+ * matching state comes back with only the ids whose rows still carry a demo marker (`state-ids.ts`); the others are
+ * listed in `skipped`.
+ */
 export async function matchingState(
   db: Db,
   sourceDir: string,
-): Promise<{ state: DemoState | null; match: StateMatch }> {
+  data: DemoData = DEMO,
+): Promise<{ state: DemoState | null; match: StateMatch; skipped: string[] }> {
   const state = await readState(sourceDir);
-  if (!state) return { state: null, match: 'missing' };
+  if (!state) return { state: null, match: 'missing', skipped: [] };
   const id = await databaseFingerprint(db as Tx);
-  return state.databaseId === id ? { state, match: 'match' } : { state: null, match: 'mismatch' };
+  if (state.databaseId !== id) return { state: null, match: 'mismatch', skipped: [] };
+  const verified = await verifiedState(db, state, data);
+  return { state: verified.state, match: 'match', skipped: verified.skipped };
 }
 
 const orderLine = (o: { number: number; status: OrderStatus; createdAt: Date }) =>
   `#${o.number} ${o.status.toLowerCase()} ${o.createdAt.toISOString()}`;
 
-/** Ids of the demo promotions: `הדגמה:` names and the state's ids. */
+/** Ids of the demo promotions: `הדגמה:` names and the state's ids (already checked by `matchingState`). */
 export async function demoPromotionIds(db: Db, state: DemoState | null): Promise<number[]> {
   const rows = await db.promotion.findMany({
     where: {
@@ -88,7 +98,7 @@ export async function blockingOrders(db: Db, promotionIds: number[]) {
   });
 }
 
-/** Products the demo made: any `DEMO-` SKU, plus the state's ids. */
+/** Products the demo made: any `DEMO-` SKU, plus the state's ids (already checked by `matchingState`). */
 export async function demoProductIds(db: Db, state: DemoState | null): Promise<number[]> {
   const rows = await db.product.findMany({
     where: {
@@ -116,7 +126,7 @@ export async function removeDemo(
   const outcome = await ctx.prisma.$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DEMO_LOCK[0]}::int, ${DEMO_LOCK[1]}::int)`;
-      const { state, match } = await matchingState(tx, ctx.sourceDir);
+      const { state, match, skipped } = await matchingState(tx, ctx.sourceDir, data);
       const result: DemoRemoveResult = {
         removed: {},
         kept: [],
@@ -125,6 +135,7 @@ export async function removeDemo(
         deletedOrders: [],
         home: 'untouched',
         state: match,
+        skipped,
       };
       const count = (kind: string, n: number) => {
         if (n > 0) result.removed[kind] = (result.removed[kind] ?? 0) + n;
@@ -471,6 +482,7 @@ export function removeSummary(r: DemoRemoveResult): string {
   return [
     `demo-catalog remove: ${removed || 'nothing to remove'}; ${home}; ${stateFile}.`,
     ...r.kept.map((k) => `  kept: ${k}`),
+    ...r.skipped.map((k) => `  ${k}`),
     'A running API shows the change within a minute.',
   ].join('\n');
 }

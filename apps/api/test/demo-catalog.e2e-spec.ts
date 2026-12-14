@@ -43,6 +43,7 @@ import {
   DiscountType,
   FulfillmentMode,
   InvoiceType,
+  OrderShippingMethod,
   PromotionKind,
   PromotionTarget,
   RefundStatus,
@@ -53,7 +54,7 @@ import { catalogPhotoIds, runLoad, type DemoLoadContext } from './../src/demo/lo
 import { readState, statePath, writeState } from './../src/demo/state.js';
 import { StorageProvider } from './../src/media/storage.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
-import { ATTRIBUTES, PRODUCTS, SYNONYMS } from './../src/seed/seed-data.js';
+import { ATTRIBUTES, CATEGORIES, PRODUCTS, SYNONYMS } from './../src/seed/seed-data.js';
 
 const ORIGIN = 'http://localhost:4200';
 const PASSWORD = 'correct horse 18';
@@ -394,12 +395,13 @@ describe('Demo catalog load (e2e)', () => {
     }
   });
 
-  it('on a database without the dev seed, creates the base structure and the 27 living-room products as demo products', async () => {
+  it('on a database without the dev seed: creates the base structure and the 27 living-room products as demo products; remove leaves nothing', async () => {
     try {
       await assertTestDatabase();
       await prisma.$executeRawUnsafe(
         'TRUNCATE orders, promotions, products, categories, rooms, attributes, search_synonyms, shipping_rates RESTART IDENTITY CASCADE',
       );
+      const homeBeforeLoad = await homeRows();
       expect(await load()).toBe(0);
 
       expect(await prisma.attribute.count()).toBe(ATTRIBUTES.length);
@@ -428,6 +430,52 @@ describe('Demo catalog load (e2e)', () => {
       expect(state.created.rooms).toHaveLength(5);
       expect(state.created.products).toHaveLength(PRODUCTS.length + DEMO.products.length);
       expect(state.replacedPlaceholderSlugs).toEqual([]);
+
+      // The new rooms list their own furniture before the shared accessories here too; every row is new, none moved.
+      expect((await topCategories()).map(([slug]) => slug)).toEqual([
+        ...CATEGORIES.map((c) => c.slug).filter((slug) => !isTrailing(slug)),
+        ...DEMO.categories.map((c) => c.slug),
+        ...DEMO_TRAILING_SEED_CATEGORIES,
+      ]);
+      expect(state.movedCategories).toEqual([]);
+
+      // Remove takes the base rows it made too: nothing demo is left, no file, no state file.
+      const { result, out } = await captured(() => remove());
+      expect(result, out).toBe(0);
+      expect(out).not.toContain('kept:');
+      expect(out).not.toContain('no longer a demo row');
+      expect({
+        products: await prisma.product.count(),
+        variants: await prisma.variant.count(),
+        images: await prisma.image.count(),
+        categories: await prisma.category.count(),
+        rooms: await prisma.room.count(),
+        attributes: await prisma.attribute.count(),
+        attributeValues: await prisma.attributeValue.count(),
+        synonyms: await prisma.searchSynonym.count(),
+        shippingRates: await prisma.shippingRate.count(),
+        promotions: await prisma.promotion.count(),
+        banners: await prisma.banner.count({ where: { nameHe: { startsWith: DEMO_PROMO_PREFIX } } }),
+        landingPages: await prisma.landingPage.count({ where: { slug: DEMO.landing.slug } }),
+        contentImages: await prisma.contentImage.count({ where: { storageKey: { startsWith: 'demo/' } } }),
+      }).toEqual({
+        products: 0,
+        variants: 0,
+        images: 0,
+        categories: 0,
+        rooms: 0,
+        attributes: 0,
+        attributeValues: 0,
+        synonyms: 0,
+        shippingRates: 0,
+        promotions: 0,
+        banners: 0,
+        landingPages: 0,
+        contentImages: 0,
+      });
+      expect(await homeRows()).toEqual(homeBeforeLoad);
+      expect(await demoFiles()).toEqual([]);
+      expect(existsSync(statePath(sourceDir))).toBe(false);
     } finally {
       await restoreSeed();
     }
@@ -979,6 +1027,99 @@ describe('Demo catalog load (e2e)', () => {
     }
   }, 300_000);
 
+  it('state ids that now belong to non-demo rows (as after db:seed) are skipped: those rows and their orders stay', async () => {
+    try {
+      expect(await load()).toBe(0);
+      // What a reseed leaves behind: the state's ids reused by the owner's rows (the fingerprint still matches).
+      const alba = await prisma.product.findUniqueOrThrow({
+        where: { slug: 'alba-corner-sofa' },
+        include: { variants: { orderBy: { id: 'asc' } } },
+      });
+      const ownerPromotion = await prisma.promotion.create({
+        data: {
+          name: 'ZZ מבצע של הבעלים',
+          kind: PromotionKind.AUTOMATIC,
+          discountType: DiscountType.PERCENT,
+          value: 5,
+          target: PromotionTarget.PRODUCTS,
+          targetIds: [alba.id],
+        },
+      });
+      const ownerCategory = await prisma.category.create({
+        data: { slug: 'zz-owner-empty', nameHe: 'קטגוריה של הבעלים', sortOrder: 900 },
+      });
+      const variant = alba.variants[0]!;
+      const ownerOrder = await prisma.order.create({
+        data: {
+          publicToken: 'zz-demo-owner-order',
+          contact: { fullName: 'ZZ בעלים', phone: '0501234567', email: 'owner-order@example.test' },
+          address: { localityId: LOCALITY, localityNameHe: 'תל אביב - יפו', street: 'הרצל', houseNumber: '1' },
+          method: OrderShippingMethod.CURBSIDE,
+          shippingTotal: 0,
+          shippingLines: [],
+          subtotal: variant.price,
+          promotionId: ownerPromotion.id,
+          total: variant.price,
+          deliveryEstimate: { fulfillment: 'in_stock', leadTimeDays: 3 },
+          paymentProvider: 'sandbox',
+          shippingProvider: 'manual',
+          reservedUntil: new Date(Date.now() + 20 * 60_000),
+          items: {
+            create: [
+              {
+                variantId: variant.id,
+                sku: variant.sku,
+                modelName: alba.modelName,
+                nameHe: alba.nameHe,
+                optionLabels: [],
+                unitPrice: variant.price,
+                quantity: 1,
+                lineTotal: variant.price,
+              },
+            ],
+          },
+        },
+      });
+      const state = (await readState(sourceDir))!;
+      await writeState(sourceDir, {
+        ...state,
+        created: {
+          ...state.created,
+          products: [...state.created.products, alba.id],
+          promotions: [...state.created.promotions, ownerPromotion.id],
+          categories: [...state.created.categories, ownerCategory.id],
+        },
+      });
+
+      const status = await demoStatus(removeCtx());
+      expect(status).toContain(`state product id ${alba.id} no longer a demo row, skipped`);
+      expect(status).toContain('blocking orders: none');
+
+      const { result, out } = await captured(() => remove(true));
+      expect(result, out).toBe(0);
+      expect(out).toContain(`state product id ${alba.id} no longer a demo row, skipped`);
+      expect(out).toContain(`state promotion id ${ownerPromotion.id} no longer a demo row, skipped`);
+      expect(out).toContain(`state category id ${ownerCategory.id} no longer a demo row, skipped`);
+      expect(out).not.toContain(`#${ownerOrder.number}`);
+      expect(await demoSkuCount()).toBe(0);
+      // The owner's rows and their order are exactly as they were.
+      expect(
+        await prisma.product.findUnique({ where: { id: alba.id }, include: { variants: { orderBy: { id: 'asc' } } } }),
+      ).toMatchObject({ slug: alba.slug, variants: alba.variants.map((v) => ({ id: v.id, sku: v.sku })) });
+      expect(await prisma.promotion.findUnique({ where: { id: ownerPromotion.id } })).toEqual(ownerPromotion);
+      expect(await prisma.category.findUnique({ where: { id: ownerCategory.id } })).toEqual(ownerCategory);
+      const orderAfter = await prisma.order.findUniqueOrThrow({
+        where: { id: ownerOrder.id },
+        include: { items: true },
+      });
+      expect(orderAfter.promotionId).toBe(ownerPromotion.id);
+      expect(orderAfter.items.map((i) => i.variantId)).toEqual([variant.id]);
+    } finally {
+      await deleteOrders(prisma, TEST_ORDERS);
+      await restoreSeed();
+    }
+  }, 240_000);
+
   /** Top-level categories as `[slug, sortOrder]`, in menu order. */
   const topCategories = async () =>
     (
@@ -1083,16 +1224,24 @@ describe('Demo catalog load (e2e)', () => {
     }
   }, 240_000);
 
-  it('a seed accessory category that is no longer top-level refuses the load, nothing written', async () => {
+  it('a seed accessory category that is no longer top-level is skipped: the others move, it stays where it is', async () => {
     try {
-      // Load makes a missing seed category itself; one that is no longer top-level is the "seed data changed" case.
+      // Load makes a missing seed category itself; one the owner moved under another category is left alone.
       const sofas = await prisma.category.findUniqueOrThrow({ where: { slug: 'sofas' } });
-      await prisma.category.update({ where: { slug: 'lighting' }, data: { parentId: sofas.id } });
+      const lighting = await prisma.category.update({ where: { slug: 'lighting' }, data: { parentId: sofas.id } });
+      const seedValues = await topCategories();
       const { result, out } = await captured(() => load());
-      expect(result).toBe(1);
-      expect(out).toContain('lighting');
-      expect(await demoSkuCount()).toBe(0);
-      expect(await prisma.room.count({ where: { slug: 'bedroom' } })).toBe(0);
+      expect(result, out).toBe(0);
+      expect((await topCategories()).map(([slug]) => slug)).toEqual([
+        ...seedValues.map(([slug]) => slug).filter((slug) => !isTrailing(slug)),
+        ...DEMO.categories.map((c) => c.slug),
+        ...DEMO_TRAILING_SEED_CATEGORIES.filter((slug) => slug !== 'lighting'),
+      ]);
+      expect((await readState(sourceDir))!.movedCategories!.map((m) => m.slug)).not.toContain('lighting');
+      expect(await prisma.category.findUniqueOrThrow({ where: { slug: 'lighting' } })).toEqual(lighting);
+
+      expect(await remove()).toBe(0);
+      expect(await topCategories()).toEqual(seedValues);
     } finally {
       await restoreSeed();
     }

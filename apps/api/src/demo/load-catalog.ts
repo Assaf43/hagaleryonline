@@ -451,11 +451,19 @@ export async function loadCatalog(
 }
 
 /**
- * Global top-category order after `load`: every seed category keeps its place except `DEMO_TRAILING_SEED_CATEGORIES`,
- * which move after the categories this run created (those keep their data order), so each new room lists its own
- * furniture before the shared accessories. The rows end up numbered 0.. in that order; a row whose number changes is
- * returned (created demo rows excluded, `remove` deletes them) so `remove` can put the old number back. Sub-categories
- * are not touched. A trailing slug missing from the database means the seed data changed: fail, never guess.
+ * The top-category order after `load` (pure): every category keeps its place except the `trailing` slugs, which move
+ * to the end in their current relative order, so each new room lists its own furniture (the demo categories, created
+ * last) before the shared accessories. A trailing slug that is not in the list is skipped (a fresh database gets the
+ * seed categories from `load` itself; an owner may have deleted one).
+ */
+export function orderedTopCategories<T extends { slug: string }>(tops: readonly T[], trailing: readonly string[]): T[] {
+  const moving = new Set(trailing);
+  return [...tops.filter((c) => !moving.has(c.slug)), ...tops.filter((c) => moving.has(c.slug))];
+}
+
+/**
+ * Renumbers the top categories 0.. in `orderedTopCategories` order. A row whose number changes is returned (rows this
+ * run created excluded, `remove` deletes them) so `remove` can put the old number back. Sub-categories are not touched.
  */
 async function orderTopCategories(tx: Tx, createdIds: readonly number[]): Promise<DemoMovedCategory[]> {
   const tops = await tx.category.findMany({
@@ -463,20 +471,11 @@ async function orderTopCategories(tx: Tx, createdIds: readonly number[]): Promis
     select: { id: true, slug: true, sortOrder: true },
     orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
   });
-  const trailing = new Set<string>(DEMO_TRAILING_SEED_CATEGORIES);
-  for (const slug of trailing)
-    if (!tops.some((c) => c.slug === slug))
-      throw new Error(`Seed category ${slug} is missing from the database (the seed data changed); load refused`);
-  const isNew = (c: { id: number }) => createdIds.includes(c.id);
-  const created = tops.filter(isNew).sort((a, b) => a.id - b.id);
-  const rest = tops.filter((c) => !isNew(c));
-  const first = rest.findIndex((c) => trailing.has(c.slug));
-  const ordered = [...rest.slice(0, first), ...created, ...rest.slice(first)];
   const moved: DemoMovedCategory[] = [];
-  for (const [to, c] of ordered.entries()) {
+  for (const [to, c] of orderedTopCategories(tops, DEMO_TRAILING_SEED_CATEGORIES).entries()) {
     if (c.sortOrder === to) continue;
     await tx.category.update({ where: { id: c.id }, data: { sortOrder: to } });
-    if (!isNew(c)) moved.push({ slug: c.slug, from: c.sortOrder, to });
+    if (!createdIds.includes(c.id)) moved.push({ slug: c.slug, from: c.sortOrder, to });
   }
   return moved;
 }

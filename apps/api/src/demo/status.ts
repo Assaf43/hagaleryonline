@@ -12,7 +12,7 @@ import { blockingOrders, demoProductIds, demoPromotionIds, matchingState, type D
 export async function demoStatus(ctx: DemoRemoveContext): Promise<string> {
   const data = ctx.data ?? DEMO;
   const db = ctx.prisma;
-  const { state, match } = await matchingState(db, ctx.sourceDir);
+  const { state, match, skipped } = await matchingState(db, ctx.sourceDir, data);
   const lines: string[] = ['demo-catalog status'];
 
   lines.push(
@@ -22,6 +22,7 @@ export async function demoStatus(ctx: DemoRemoveContext): Promise<string> {
         ? 'state file: missing (remove will use the demo markers and restore the default home page)'
         : 'state file: present, does NOT match this database (remove will use the demo markers and restore the default home page)',
   );
+  for (const line of skipped) lines.push(`  ${line}`);
 
   const productIds = await demoProductIds(db, state);
   const promotionIds = await demoPromotionIds(db, state);

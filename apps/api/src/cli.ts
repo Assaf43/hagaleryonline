@@ -31,9 +31,9 @@
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { resolve } from 'node:path';
-import { parseArgs } from 'node:util';
 import { AppModule } from './app.module.js';
 import { AdminUsersService } from './auth/admin-users.service.js';
+import { parseAdminArgs } from './cli-args.js';
 import { demoMain } from './demo/demo-cli.js';
 import { copyMediaToS3 } from './media/copy-media.js';
 import { createStorage } from './media/media.module.js';
@@ -57,11 +57,8 @@ if (command === 'apply-db-grants') {
   // The demo branch checks the production guard first, then parses its own flags strictly (decision 114).
   process.exitCode = await demoMain(rest);
 } else {
-  const { values } = parseArgs({
-    args: rest,
-    allowPositionals: true,
-    options: { email: { type: 'string' }, name: { type: 'string' }, 'dry-run': { type: 'boolean' } },
-  });
+  // Strict, as before the demo command: a stray word or an unknown option fails before anything starts.
+  const values = parseAdminArgs(rest);
   // The CLI never runs outbox jobs: that is the API's worker.
   process.env.OUTBOX_WORKER = 'off';
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'] });
