@@ -107,7 +107,7 @@ describe('workflows (spec 9c.4)', () => {
       expect(raw[f], f).not.toMatch(/:latest\b|type=raw,value=latest|latest=true/);
     }
     const publish = ci.jobs.publish;
-    expect(publish.needs).toEqual(expect.arrayContaining(['check', 'docker']));
+    expect(publish.needs).toEqual(expect.arrayContaining(['check', 'docker', 'a11y']));
     const builds = publish.steps.filter((s) => s.uses?.startsWith('docker/build-push-action@'));
     expect(builds.map((s) => s.with.target).sort()).toEqual(['app', 'backup', 'caddy']);
     for (const s of builds) {

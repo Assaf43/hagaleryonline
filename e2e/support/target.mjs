@@ -32,9 +32,21 @@ const isHttps = (value) => {
   }
 };
 
+const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
+const isLoopback = (value) => {
+  try {
+    return LOOPBACK_HOSTS.includes(new URL(value).hostname);
+  } catch {
+    return false;
+  }
+};
+
 /**
- * Problems of the environment for its target; empty means the run may start. Staging needs the basic-auth file and
- * https addresses for both apps. Never echoes a value.
+ * Problems of the environment for its target; empty means the run may start. Local mode writes setup data, so it may
+ * only point at loopback addresses and never holds the staging basic-auth file (staging is read-only and is reached
+ * only with A11Y_TARGET=staging). Staging needs the basic-auth file and https addresses for both apps. Never echoes a
+ * value.
  * @param {Record<string, string | undefined>} env
  * @returns {string[]}
  */
@@ -45,8 +57,16 @@ export function checkTargetEnv(env) {
   } catch (error) {
     return [error.message];
   }
-  if (target !== 'staging') return [];
   const problems = [];
+  if (target === 'local') {
+    if (env.BASE_URL && !isLoopback(env.BASE_URL))
+      problems.push('A11Y_TARGET=local needs a loopback BASE_URL (localhost, 127.0.0.1 or [::1])');
+    if (env.ADMIN_URL && !isLoopback(env.ADMIN_URL))
+      problems.push('A11Y_TARGET=local needs a loopback ADMIN_URL (localhost, 127.0.0.1 or [::1])');
+    if (env.STAGING_AUTH_FILE)
+      problems.push('A11Y_TARGET=local refuses STAGING_AUTH_FILE (staging runs only with A11Y_TARGET=staging)');
+    return problems;
+  }
   if (!env.STAGING_AUTH_FILE) problems.push('A11Y_TARGET=staging needs STAGING_AUTH_FILE (the basic-auth curl config)');
   if (!isHttps(env.BASE_URL ?? '')) problems.push('A11Y_TARGET=staging needs an https BASE_URL');
   if (!isHttps(env.ADMIN_URL ?? '')) problems.push('A11Y_TARGET=staging needs an https ADMIN_URL');

@@ -23,8 +23,29 @@ describe('targetOf / checkTargetEnv', () => {
     expect(checkTargetEnv({ A11Y_TARGET: 'prod' })).toHaveLength(1);
   });
 
-  it('local needs nothing more', () => {
+  it('local accepts unset or loopback addresses only', () => {
+    expect(checkTargetEnv({})).toEqual([]);
     expect(checkTargetEnv({ BASE_URL: 'http://localhost:4400' })).toEqual([]);
+    expect(checkTargetEnv({ BASE_URL: 'http://127.0.0.1:4400', ADMIN_URL: 'http://[::1]:4500' })).toEqual([]);
+    expect(checkTargetEnv({ A11Y_TARGET: 'local', ADMIN_URL: 'http://localhost:4500' })).toEqual([]);
+  });
+
+  it('local refuses a non-loopback address and the staging auth file, with fixed messages', () => {
+    expect(
+      checkTargetEnv({
+        BASE_URL: 'https://staging.example.test',
+        ADMIN_URL: 'https://admin-staging.example.test',
+        STAGING_AUTH_FILE: '/tmp/secret-auth.txt',
+      }),
+    ).toEqual([
+      'A11Y_TARGET=local needs a loopback BASE_URL (localhost, 127.0.0.1 or [::1])',
+      'A11Y_TARGET=local needs a loopback ADMIN_URL (localhost, 127.0.0.1 or [::1])',
+      'A11Y_TARGET=local refuses STAGING_AUTH_FILE (staging runs only with A11Y_TARGET=staging)',
+    ]);
+    // look-alikes and junk are not loopback
+    for (const url of ['http://localhost.evil.net', 'http://127.0.0.2', 'not a url', 'http://10.0.0.5:4400'])
+      expect(checkTargetEnv({ BASE_URL: url })).toHaveLength(1);
+    expect(checkTargetEnv({ STAGING_AUTH_FILE: '/tmp/a' }).join('\n')).not.toContain('/tmp/a');
   });
 
   it('staging needs the auth file and https addresses for both apps', () => {

@@ -30,6 +30,13 @@ describe('readHttpCredentials', () => {
     expect(readHttpCredentials(file('silent\r\nuser="nesto:a b"\r\n'))).toEqual({ username: 'nesto', password: 'a b' });
   });
 
+  it('undoes the curl escapes \\\\ and \\" inside a quoted value', () => {
+    expect(readHttpCredentials(file('user = "nesto:a\\\\b\\"c"\n'))).toEqual({ username: 'nesto', password: 'a\\b"c' });
+    expect(readHttpCredentials(file('user = "nesto:end\\\\"\n'))).toEqual({ username: 'nesto', password: 'end\\' });
+    // unquoted values are taken as they are
+    expect(readHttpCredentials(file('-u nesto:a\\\\b\n'))).toEqual({ username: 'nesto', password: 'a\\\\b' });
+  });
+
   it('throws without echoing the file when there is no user line', () => {
     const secret = 'pass = "nesto:very-secret-1"';
     expect(() => readHttpCredentials(file(`${secret}\n`))).toThrow('auth file: no user line');

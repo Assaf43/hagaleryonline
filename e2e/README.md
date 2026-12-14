@@ -54,9 +54,12 @@ DATABASE_URL=postgresql://…/hagalery_a11y ADMIN_URL=http://localhost:4401 node
 (cd apps/api && DATABASE_URL=postgresql://…/hagalery_a11y ADMIN_URL=http://localhost:4401 node dist/cli.js replace-super-admin --email a11y-ci@example.test --name "A11y CI")
 ```
 
-`A11Y_ADMIN_HEADED=1` (local use only): instead of the invite, the setup opens a visible browser at the admin login
+`A11Y_ADMIN_HEADED=1` (local stack only): instead of the invite, the setup opens a visible browser at the admin login
 and continues once a person has signed in (10 minutes max); the session is saved to `e2e/.auth/admin.json`
-(git-ignored; delete the folder after the run).
+(git-ignored; delete the folder after the run). It never points at staging: in local mode (`A11Y_TARGET` unset or
+`local`) the config refuses a `BASE_URL` / `ADMIN_URL` that is not `localhost`, `127.0.0.1` or `[::1]` and refuses a
+set `STAGING_AUTH_FILE`, because the local setup writes data. The signed-in admin screens on staging are covered by the
+auditor by hand, with the owner signed in.
 
 `start-stack.mjs` refuses to start when a port is taken or `e2e/.stack/pids.json` exists, waits up to 90 s for
 `/api/health` and both ports, and stops everything it started when something does not come up. The stack runs with
@@ -75,6 +78,16 @@ The storefront is the SSR build served in-process by `stack/store-server.mjs`; i
 - **Data:** a published, noindex landing page `a11y-collection` (one gray content image), a paid guest order
   (confirmation page, admin order view) and a second order left pending (sandbox payment page); a made-to-order
   variant is used so repeated runs never run out of stock. Slugs come from the public API. All in `.auth/fixtures.json`.
+
+## CI
+
+The `a11y` job in `.github/workflows/ci.yml` runs on every pull request and push after `check`: Postgres 18 with the
+`hagalery_a11y` database, `npm run build`, migrate and seed, Chromium, `start-stack.mjs`, then
+`npm run test:a11y -- --project=mobile --project=tablet --project=desktop --project=mobile-dark` (four of the six
+projects; `tablet-dark` and `desktop-dark` run only locally), and always `stop-stack.mjs`. On failure the HTML report
+is uploaded as the artifact `a11y-playwright-report` (run page → Artifacts, kept 14 days) and the stack logs are
+printed. The job uses only throwaway literal values marked `ci-test-only` (no `.env`, no secrets, no staging); the
+`publish` job waits for it.
 
 ## Allow-list
 
