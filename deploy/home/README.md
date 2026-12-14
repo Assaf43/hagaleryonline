@@ -179,12 +179,10 @@ IMAGE_TAG=$(cat /opt/nesto/state/current) docker compose -p nesto -f docker-comp
 Then close the shell (the values leave with it) and delete the tmpfs folder.
 
 **After changing a value a running service reads** (`nesto-env set-staging-auth`, or `nesto-env set` of e.g.
-`ALERT_EMAIL`): the file changes, the running containers do not. Recreate the service by hand (a `nesto-staging` command
-for this is still a TODO):
+`ALERT_EMAIL`): the file changes, the running containers do not. Recreate the service (`caddy`, `api` or `web`) on the running version:
 
 ```sh
-. /opt/nesto/bin/nesto-lib.sh
-nesto_dc "$(cat /opt/nesto/state/current)" up -d --no-deps --force-recreate --wait caddy   # or api, for ALERT_EMAIL
+nesto-staging apply caddy   # or api, for ALERT_EMAIL
 nesto-staging smoke
 ```
 

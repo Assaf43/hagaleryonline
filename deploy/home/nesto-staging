@@ -14,6 +14,7 @@
 #   nesto-staging clear-failed    let the puller retry failed digests, and rollback reach failed shas
 #   nesto-staging smoke           the smoke test against the running version
 #   nesto-staging logs [service|pull]  the last 200 lines of a service (all when empty) or of pull.log
+#   nesto-staging apply <caddy|api|web>  recreate one service on the running version (to read a changed env value)
 # It shares the pull lock with nesto-pull, so a manual deploy never runs alongside the timer.
 set -euo pipefail
 
@@ -23,7 +24,7 @@ bin_dir="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 . "$bin_dir/nesto-lib.sh"
 
 usage() {
-  sed -n '3,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+  sed -n '3,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -211,6 +212,27 @@ case "$cmd" in
 
   smoke)
     nesto_smoke
+    ;;
+
+  apply)
+    # After nesto-env set / set-staging-auth: the env file changed, the running container did not.
+    case "${1:-}" in
+      caddy | api | web) ;;
+      *) usage ;;
+    esac
+    service="$1"
+    [[ -z "${2:-}" ]] || usage
+    nesto_lock
+    current="$(nesto_state_get current)"
+    [[ -n "$current" ]] || {
+      nesto_log "apply: nothing deployed yet"
+      exit 1
+    }
+    if ! nesto_dc "$current" up -d --no-deps --force-recreate --wait "$service" 2>&1 | tee -a "$NESTO_LOG" >&2; then
+      nesto_log "apply: recreating $service failed"
+      exit 1
+    fi
+    nesto_log "apply: $service recreated on $current; next: nesto-staging smoke"
     ;;
 
   logs)

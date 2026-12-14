@@ -340,6 +340,31 @@ describe.skipIf(!hasBash)('home staging kit', { timeout: 300_000 }, () => {
       expect(readFileSync(join(root, 'deploy/home', f), 'utf8'), f).not.toMatch(/compose[^\n]*\sconfig\b/);
   });
 
+  it('nesto-staging apply recreates one allowed service at the current tag, prints no env value', () => {
+    initFull();
+    const sha = 'e'.repeat(40);
+    box.setState('current', sha);
+    for (const svc of ['caddy', 'api', 'web']) {
+      writeFileSync(box.files.dockerLog, '');
+      const r = box.run('nesto-staging', ['apply', svc]);
+      expect(r.code, r.out).toBe(0);
+      const calls = box.lines(box.files.dockerLog);
+      expect(calls.filter((l) => / up /.test(l))).toHaveLength(1);
+      expect(calls.find((l) => / up /.test(l))).toMatch(new RegExp(` up -d --no-deps --force-recreate --wait ${svc}$`));
+      for (const secret of Object.values(SECRETS)) expect(`${r.out}\n${calls.join('\n')}`).not.toContain(secret);
+    }
+    writeFileSync(box.files.dockerLog, '');
+    for (const bad of [['postgres'], [], ['caddy', 'api'], ['minio']]) {
+      expect(box.run('nesto-staging', ['apply', ...bad]).code, bad.join(' ')).toBe(2);
+    }
+    expect(box.lines(box.files.dockerLog)).toEqual([]);
+    box.clearState('current');
+    const none = box.run('nesto-staging', ['apply', 'caddy']);
+    expect(none.code).toBe(1);
+    expect(none.out).toContain('nothing deployed yet');
+    expect(box.lines(box.files.dockerLog)).toEqual([]);
+  });
+
   describe('nesto-restore', () => {
     const identity = `# created: 2026-12-01\nAGE-SECRET-KEY-1SENTINELIDENTITY${'Q'.repeat(40)}\n`;
     const shm = () => `${box.dir}/shm`;
