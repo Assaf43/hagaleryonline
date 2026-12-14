@@ -285,6 +285,65 @@ exec node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let v;try{
     expect(h.curls()).toHaveLength(2);
   });
 
+  it('a11y runs the Playwright + axe harness on every PR and push (9d-1)', () => {
+    const a11y = ci.jobs.a11y;
+    expect(a11y, 'job a11y').toBeDefined();
+    expect(a11y.if, 'runs on every event, like check').toBeUndefined();
+    expect(a11y.needs).toBe('check');
+    expect(a11y.permissions).toEqual({ contents: 'read' });
+    expect(a11y['runs-on']).toBe('ubuntu-latest');
+    expect(JSON.stringify(a11y)).not.toContain('secrets.');
+    // Postgres 18 as in check, a database whose name ends in _a11y (start-stack refuses any other).
+    const pg = a11y.services.postgres;
+    expect(pg.image).toBe(ci.jobs.check.services.postgres.image);
+    expect(pg.env.POSTGRES_DB).toBe('hagalery_a11y');
+    expect(new URL(a11y.env.DATABASE_URL).pathname).toBe('/hagalery_a11y');
+    // Throwaway literals only: every value of the job env is a plain string, never an expression.
+    for (const [k, v] of Object.entries(a11y.env)) expect(String(v), k).not.toContain('${{');
+
+    const runs = a11y.steps.map((s) => s.run ?? '');
+    const at = (text) => runs.findIndex((r) => r.includes(text));
+    const order = [
+      'npm ci',
+      'npm run build',
+      'npm run db:migrate',
+      'npm run db:seed',
+      'node e2e/stack/start-stack.mjs',
+      'npx playwright install --with-deps chromium',
+      'npm run test:a11y -- --project=mobile --project=tablet --project=desktop --project=mobile-dark',
+    ];
+    for (const text of order) expect(at(text), text).toBeGreaterThanOrEqual(0);
+    for (let i = 1; i < order.length; i++) {
+      if (order[i].startsWith('npx playwright')) continue;
+      expect(at(order[i]), `${order[i - 1]} before ${order[i]}`).toBeGreaterThan(at(order[i - 1]));
+    }
+
+    // Browsers cached under ~/.cache/ms-playwright, keyed on the Playwright version from package-lock.json.
+    const cache = a11y.steps.find((s) => s.uses?.startsWith('actions/cache@'));
+    expect(cache?.with.path).toBe('~/.cache/ms-playwright');
+    const versionStep = a11y.steps.find((s) => (s.run ?? '').includes('package-lock.json'));
+    expect(versionStep?.id, 'the step that reads the version').toBeTypeOf('string');
+    expect(versionStep.run).toContain('node_modules/@playwright/test');
+    expect(cache.with.key).toContain(`steps.${versionStep.id}.outputs.version`);
+    expect(a11y.steps.indexOf(versionStep)).toBeLessThan(a11y.steps.indexOf(cache));
+
+    // The HTML report only on failure (no secrets in this job, so it is safe to upload); the stack always stopped last.
+    const upload = a11y.steps.find((s) => s.uses?.startsWith('actions/upload-artifact@'));
+    expect(upload?.if).toBe('failure()');
+    expect(upload.with.path).toBe('e2e/playwright-report');
+    const last = a11y.steps.at(-1);
+    expect(last.if).toBe('always()');
+    expect(last.run).toContain('node e2e/stack/stop-stack.mjs');
+  });
+
+  it('check typechecks the e2e harness after the build', () => {
+    const runs = ci.jobs.check.steps.map((s) => s.run ?? '');
+    const build = runs.indexOf('npm run build');
+    const typecheck = runs.indexOf('npm run typecheck:e2e');
+    expect(build).toBeGreaterThanOrEqual(0);
+    expect(typecheck).toBeGreaterThan(build);
+  });
+
   it('every job declares permissions', () => {
     for (const f of WORKFLOWS) expect(wf[f].permissions, `${f} top level`).toEqual({});
     const writers = { 'ci.yml publish': 1, 'ci.yml staging': 1, 'staging-pin.yml pin': 1 };

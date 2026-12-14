@@ -43,6 +43,8 @@ jobs:
       - run: npm run format:check
       # build first: it builds the shared libs and generates the Prisma client that type-aware lint reads
       - run: npm run build
+      # the a11y harness (e2e/) is not part of any app build: type-check it on its own
+      - run: npm run typecheck:e2e
       - run: npm run lint
       - run: npm test
       # S3 storage test double: a frozen legacy build of real MinIO (the official images are gone). Test double only,
@@ -58,6 +60,91 @@ jobs:
           S3_TEST_ENDPOINT: http://localhost:9000
           S3_TEST_ACCESS_KEY_ID: minioadmin
           S3_TEST_SECRET_ACCESS_KEY: minioadmin-ci-test-only
+
+  # Spec 9d-1: the Playwright + axe harness (e2e/README.md) over the storefront and admin, on every PR and push.
+  # Processes, not the compose stack: the API, the storefront SSR server and the admin run as plain `node` processes
+  # from `npm run build` (e2e/stack/start-stack.mjs) against a Postgres service, mock providers and the payment sandbox.
+  # Decision and numbers (9d-1 Task 2 Step 5): a compose run would first build the images, and the docker job's
+  # "Build app, caddy and backup" step alone took 2:34-3:59 (median 2:58) in its last five green runs (CI runs
+  # 49256164838, 49237488698, 49236250396, 49151041218, 49149585328, 2026-12-13/14), before any stack start, seeding
+  # or test. The processes reuse the build this job already needs, start in seconds and ran the four projects below
+  # (124 tests, 2 workers) in 2:01 locally; the CI wall time of this job is in the 9d-1 PR. Caddy, headers and the
+  # images stay covered by the docker job.
+  # No repository secret: the job env holds throwaway test-only literals (start-stack.mjs sets the rest itself), and
+  # the a11y Super Admin's invite comes from the CLI inside the Playwright global setup (e2e/stack/admin-invite.mjs).
+  a11y:
+    permissions:
+      contents: read
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: hagalery_a11y
+          POSTGRES_USER: hagalery
+          POSTGRES_PASSWORD: hagalery_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hagalery -d hagalery_a11y"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # start-stack.mjs, admin-invite.mjs and the global setup refuse any database not ending in _a11y.
+      DATABASE_URL: postgresql://hagalery:hagalery_ci@localhost:5432/hagalery_a11y
+      # CI-only throwaway values (no .env on the runner). The CLI (create-super-admin) boots the whole API module, so
+      # it needs the providers and the TOTP key too; start-stack.mjs reuses this key for the API.
+      TOTP_ENCRYPTION_KEY: Y2ktdGVzdC1vbmx5LWExMXktdG90cC1rZXktMzItYnk=
+      PAYMENT_PROVIDER: sandbox
+      PAYMENT_SANDBOX_SECRET: ci-test-only-a11y-sandbox-secret
+      SHIPPING_PROVIDER: manual
+      EMAIL_PROVIDER: mock
+      SMS_PROVIDER: mock
+      INVOICE_PROVIDER: mock
+      MARKETING_PROVIDER: mock
+      MARKETING_MOCK_SECRET: ci-test-only-a11y-marketing-mock
+      A11Y_API_PORT: '3100'
+      A11Y_STORE_PORT: '4400'
+      A11Y_ADMIN_PORT: '4401'
+      BASE_URL: http://localhost:4400
+      ADMIN_URL: http://localhost:4401
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run db:migrate
+      - run: npm run db:seed
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+      # The browser comes from the cache when it hits; the system libraries are installed every time.
+      - run: npx playwright install --with-deps chromium
+      - run: node e2e/stack/start-stack.mjs
+      - run: npm run test:a11y -- --project=mobile --project=tablet --project=desktop --project=mobile-dark
+      # Logs of the API and the two web servers (scrubbed by the API logger; the mock messages stay in the database).
+      - name: Stack logs
+        if: failure()
+        run: tail -n 80 e2e/.stack/*.log || true
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: a11y-playwright-report
+          path: e2e/playwright-report
+          retention-days: 14
+      - name: Stop the stack
+        if: always()
+        run: node e2e/stack/stop-stack.mjs
 
   # Spec 9b.1: the three image targets build (no push; publishing is 9c) and start far enough to prove they work.
   docker:
