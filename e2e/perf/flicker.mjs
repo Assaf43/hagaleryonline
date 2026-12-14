@@ -15,6 +15,7 @@ import sharp from 'sharp';
 import { chromium } from '@playwright/test';
 import { readHttpCredentials } from '../support/auth-file.mjs';
 import { filesWrittenSince, leakCheck } from './leak-check.mjs';
+import { mainGaps, stepOrigin } from './timeline.mjs';
 
 const WIDTHS = [
   { name: 'mobile', viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
@@ -169,26 +170,6 @@ async function frameStrip(frames, file) {
     .toFile(file);
 }
 
-/**
- * Main timeline summary: how long <main> held no page content after the action (almost no text, or no photo and no
- * product link yet — a listing shows its heading before the cards arrive).
- */
-function mainGaps(timeline, since) {
-  const rows = timeline.filter((r) => r.t >= since);
-  const gaps = [];
-  let start = null;
-  for (const r of rows) {
-    const empty = r.text < 40 || (r.imgs === 0 && r.cards === 0);
-    if (empty && start === null) start = r.t;
-    if (!empty && start !== null) {
-      gaps.push({ from: start - since, to: r.t - since });
-      start = null;
-    }
-  }
-  if (start !== null) gaps.push({ from: start - since, to: null });
-  return gaps;
-}
-
 async function launch() {
   try {
     return await chromium.launch({ headless: true });
@@ -235,6 +216,8 @@ async function runFlow(browser, base, credentials, width, theme, pass, out) {
   let frames = [];
   // wall time of the click that starts a step (frame offsets and SPA request times count from it)
   let clickWall = 0;
+  // in-page performance.now() of that click when the action set it (mobile category: after the drawer opened)
+  let tapNow;
   let capturing = false;
   cdp.on('Page.screencastFrame', (f) => {
     cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
@@ -252,6 +235,7 @@ async function runFlow(browser, base, credentials, width, theme, pass, out) {
     frames = [];
     capturing = true;
     clickWall = Date.now();
+    tapNow = undefined;
     await action();
     await page.waitForTimeout(SETTLE_MS);
     capturing = false;
@@ -270,8 +254,8 @@ async function runFlow(browser, base, credentials, width, theme, pass, out) {
       };
     });
     const fullLoad = flk.timeOrigin !== before[0] || docRequests > docsBefore;
-    // time origin of the action inside the (new or same) document
-    const since = fullLoad ? 0 : before[1];
+    // time origin of the action inside the (new or same) document: the tap, when the action recorded one
+    const { since, actionOffsetMs } = stepOrigin({ fullLoad, stepNow: before[1], tapNow });
     const toPage = (wall) => Math.round(wall - (fullLoad ? flk.timeOrigin : clickWall));
     const api = requests.slice(reqFrom).map((r) => ({ ...r, ms: toPage(r.at), at: undefined }));
     const ssrUrls = fullLoad ? transferStateUrls(flk.ngState) : [];
@@ -301,6 +285,7 @@ async function runFlow(browser, base, credentials, width, theme, pass, out) {
       documentRequests: docRequests - docsBefore,
       navigationEntries: flk.navEntries,
       timeBase: fullLoad ? 'ms since navigation start' : 'ms since the click',
+      actionOffsetMs,
       apiRequests: api,
       transferState: fullLoad ? { entries: ssrUrls.length, urls: ssrUrls } : undefined,
       transferCacheMisses: misses.map((r) => `${r.path} @${r.ms}ms`),
@@ -332,6 +317,7 @@ async function runFlow(browser, base, credentials, width, theme, pass, out) {
       // the frames and offsets start at the link tap, not at the drawer opening
       frames = [];
       clickWall = Date.now();
+      tapNow = await page.evaluate(() => performance.now());
       const link = page.locator('dialog.drawer ul a[href^="/category/"]').last();
       await link.click();
     } else {
