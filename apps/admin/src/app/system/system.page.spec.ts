@@ -145,9 +145,11 @@ describe('SystemPage ("תקלות ומצב המערכת")', () => {
     const { el } = await open(STATUS, [
       GROUP(),
       GROUP({ id: 2, source: 'ssr', path: null, reopenedAt: '2026-11-25T09:00:00.000Z', kind: 'warn' }),
+      GROUP({ id: 3, source: 'staging_deploy', path: null, message: 'staging deploy failed: 0123456789ab at smoke' }),
     ]);
     const rows = [...el.querySelectorAll('tbody tr.group')];
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(3);
+    expect(rows[2].textContent).toContain('פריסה לסביבת הבדיקות');
     expect(rows[0].textContent).toContain('שרת');
     expect(rows[0].textContent).toContain('/api/orders');
     expect(rows[0].textContent).toContain('7');

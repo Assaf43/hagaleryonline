@@ -11,6 +11,7 @@ const site: SiteContentView = {
   supportEmail: '',
   whatsapp: '',
   shippingHtml: '',
+  accessibilityCoordinator: null,
   announcement: null,
   footerPages: [],
 };

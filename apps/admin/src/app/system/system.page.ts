@@ -4,6 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import type {
   BackupRunView,
+  ErrorEventSourceView,
   ErrorGroupDetail,
   ErrorGroupPage,
   ErrorGroupState,
@@ -38,7 +39,11 @@ const EMPTY: Record<ErrorGroupState, string> = {
   handled: 'אין תקלות שטופלו',
   all: 'אין תקלות',
 };
-const SOURCES = { api: 'שרת', ssr: 'אתר' } as const;
+const SOURCES: Record<ErrorEventSourceView, string> = {
+  api: 'שרת',
+  ssr: 'אתר',
+  staging_deploy: 'פריסה לסביבת הבדיקות',
+};
 
 type RunState = 'ok' | 'failed' | 'running' | 'never';
 

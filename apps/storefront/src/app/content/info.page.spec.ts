@@ -68,4 +68,62 @@ describe('InfoPage', () => {
     await settle(fixture);
     expect((fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent).toBe('שני');
   });
+
+  describe('accessibility statement', () => {
+    const page = {
+      slug: 'accessibility',
+      titleHe: 'הצהרת נגישות',
+      bodyHtml: '<p>נוסח</p>',
+      metaDescriptionHe: null,
+      noindex: false,
+      updatedAt: '2026-11-05T10:00:00.000Z',
+    };
+    const site = (accessibilityCoordinator: unknown) => ({
+      supportPhone: '',
+      supportEmail: '',
+      whatsapp: '',
+      shippingHtml: '',
+      accessibilityCoordinator,
+      announcement: null,
+      footerPages: [],
+    });
+
+    it('shows the coordinator with a phone and an e-mail link after the text', async () => {
+      const { fixture, http } = open('accessibility');
+      http.expectOne('/api/content/pages/accessibility').flush(page);
+      await new Promise((resolve) => setTimeout(resolve));
+      http
+        .expectOne('/api/content/site')
+        .flush(site({ name: 'דנה כהן', phone: '03-1234567', email: 'a@example.test' }));
+      await settle(fixture);
+      const el = fixture.nativeElement as HTMLElement;
+      const section = el.querySelector('section.coordinator') as HTMLElement;
+      expect(section.getAttribute('aria-labelledby')).toBe('coordinator-title');
+      expect(section.querySelector('#coordinator-title')?.textContent).toBe('רכז/ת הנגישות');
+      expect(section.textContent).toContain('דנה כהן');
+      const tel = section.querySelector<HTMLAnchorElement>('a[href^="tel:"]');
+      expect(tel?.getAttribute('href')).toBe('tel:03-1234567');
+      expect(tel?.querySelector('bdi')?.textContent).toBe('03-1234567');
+      expect(section.querySelector('a[href="mailto:a@example.test"]')).not.toBeNull();
+    });
+
+    it('says the details will be published soon while there is no coordinator', async () => {
+      const { fixture, http } = open('accessibility');
+      http.expectOne('/api/content/pages/accessibility').flush(page);
+      await new Promise((resolve) => setTimeout(resolve));
+      http.expectOne('/api/content/site').flush(site(null));
+      await settle(fixture);
+      const section = (fixture.nativeElement as HTMLElement).querySelector('section.coordinator') as HTMLElement;
+      expect(section.textContent).toContain('פרטי רכז/ת הנגישות יפורסמו בקרוב.');
+      expect(section.querySelector('a')).toBeNull();
+    });
+
+    it('does not show the section on other pages', async () => {
+      const { fixture, http } = open('terms');
+      http.expectOne('/api/content/pages/terms').flush({ ...page, slug: 'terms', titleHe: 'תקנון' });
+      await settle(fixture);
+      http.expectNone('/api/content/site');
+      expect((fixture.nativeElement as HTMLElement).querySelector('section.coordinator')).toBeNull();
+    });
+  });
 });

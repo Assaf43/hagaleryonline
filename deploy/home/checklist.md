@@ -87,6 +87,7 @@ command. Without `-t` the tools refuse (your own terminal would echo what you ty
       Done 2026-12-12: the staging-only public key, set by the owner.
 - [x] `nesto-env set-staging-auth` (user name, password twice).
       Done 2026-12-13: set again with `--stdin` from a one-shot DELL block that generates the password and writes the DELL auth file too (the owner's saved copy did not match); caddy recreated by hand.
+- [ ] `nesto-staging apply caddy` after `set-staging-auth` (and `apply api` after changing `ALERT_EMAIL`), then `nesto-staging smoke` (9d-1).
 - [x] `stat -c '%a %U' /opt/nesto/env/staging.env /opt/nesto/env/smoke-auth` -> `600 root` twice.
       Done 2026-12-12: OK.
 - [x] `nesto-env check` -> "check-env.mjs skipped: no nesto-app image yet" and `nesto-env check: ok` (deploy.sh runs

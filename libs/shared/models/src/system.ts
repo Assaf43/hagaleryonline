@@ -35,10 +35,13 @@ export interface SystemStatus {
 export const ERROR_GROUP_STATES = ['open', 'handled', 'all'] as const;
 export type ErrorGroupState = (typeof ERROR_GROUP_STATES)[number];
 
+/** Where an error group came from: the API, the storefront server render, or a failed home staging deploy. */
+export type ErrorEventSourceView = 'api' | 'ssr' | 'staging_deploy';
+
 export interface ErrorGroupView {
   id: number;
   kind: 'error' | 'warn';
-  source: 'api' | 'ssr';
+  source: ErrorEventSourceView;
   message: string;
   path: string | null;
   count: number;

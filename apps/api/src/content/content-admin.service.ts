@@ -78,6 +78,9 @@ export class ContentAdminService {
           supportEmail: input.supportEmail,
           whatsapp: input.whatsapp,
           shippingHtml: input.shippingHtml,
+          a11yCoordinatorName: input.a11yCoordinatorName,
+          a11yCoordinatorPhone: input.a11yCoordinatorPhone,
+          a11yCoordinatorEmail: input.a11yCoordinatorEmail,
           interim: false,
         },
       });
@@ -316,6 +319,9 @@ function siteView(row: SiteContent): AdminSiteContent {
     supportEmail: row.supportEmail,
     whatsapp: row.whatsapp,
     shippingHtml: row.shippingHtml,
+    a11yCoordinatorName: row.a11yCoordinatorName,
+    a11yCoordinatorPhone: row.a11yCoordinatorPhone,
+    a11yCoordinatorEmail: row.a11yCoordinatorEmail,
     interim: row.interim,
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -327,6 +333,9 @@ function siteAudit(row: SiteContent): AuditView {
     'דוא"ל': row.supportEmail,
     וואטסאפ: row.whatsapp,
     'טקסט משלוח': row.shippingHtml,
+    'רכז/ת נגישות - שם': row.a11yCoordinatorName ?? '',
+    'רכז/ת נגישות - טלפון': row.a11yCoordinatorPhone ?? '',
+    'רכז/ת נגישות - דוא"ל': row.a11yCoordinatorEmail ?? '',
   };
 }
 

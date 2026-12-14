@@ -1,0 +1,69 @@
+{
+  "requestedUrl": "https://staging.example/",
+  "audits": {
+    "largest-contentful-paint": {
+      "numericValue": 2000
+    },
+    "cumulative-layout-shift": {
+      "numericValue": 0.1
+    },
+    "total-blocking-time": {
+      "numericValue": 100
+    },
+    "first-contentful-paint": {
+      "numericValue": 1000
+    },
+    "server-response-time": {
+      "numericValue": 200
+    },
+    "total-byte-weight": {
+      "numericValue": 500000
+    },
+    "network-requests": {
+      "details": {
+        "items": [
+          {
+            "url": "https://staging.example/main.js",
+            "resourceType": "Script",
+            "transferSize": 100000
+          },
+          {
+            "url": "https://staging.example/chunk.js",
+            "resourceType": "Script",
+            "transferSize": 50000
+          },
+          {
+            "url": "https://staging.example/static-media/fonts/a.woff2",
+            "resourceType": "Font",
+            "transferSize": 20000
+          },
+          {
+            "url": "https://staging.example/",
+            "resourceType": "Document",
+            "transferSize": 5000
+          }
+        ]
+      }
+    },
+    "lcp-breakdown-insight": {
+      "details": {
+        "type": "list",
+        "items": [
+          {
+            "type": "table",
+            "items": [
+              {
+                "subpart": "timeToFirstByte",
+                "duration": 300
+              }
+            ]
+          },
+          {
+            "type": "node",
+            "selector": "main > img.hero"
+          }
+        ]
+      }
+    }
+  }
+}

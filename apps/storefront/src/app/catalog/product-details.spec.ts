@@ -42,6 +42,7 @@ describe('ProductDetails', () => {
       supportEmail: '',
       whatsapp: '',
       shippingHtml,
+      accessibilityCoordinator: null,
       announcement: null,
       footerPages: [],
     });

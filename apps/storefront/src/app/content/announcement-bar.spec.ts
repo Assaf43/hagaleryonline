@@ -16,6 +16,7 @@ describe('AnnouncementBar', () => {
       supportEmail: '',
       whatsapp: '',
       shippingHtml: '',
+      accessibilityCoordinator: null,
       footerPages: [],
       announcement: { id: 1, version: 1, textHe: 'משלוח חינם', linkUrl: '/info/shipping', linkLabelHe: 'לפרטים' },
     });

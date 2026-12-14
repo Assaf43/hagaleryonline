@@ -10,6 +10,7 @@ const site = (version = 1): SiteContentView => ({
   supportEmail: 'a@b.test',
   whatsapp: '9725',
   shippingHtml: '<p>x</p>',
+  accessibilityCoordinator: null,
   announcement: { id: 4, version, textHe: 'מבצע', linkUrl: null, linkLabelHe: null },
   footerPages: [{ slug: 'terms', labelHe: 'תקנון' }],
 });

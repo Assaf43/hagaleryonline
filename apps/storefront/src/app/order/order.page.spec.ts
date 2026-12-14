@@ -104,6 +104,7 @@ describe('OrderPage', () => {
         supportEmail: 'help@example.test',
         whatsapp: '',
         shippingHtml: '',
+        accessibilityCoordinator: null,
         announcement: null,
         footerPages: [],
       });

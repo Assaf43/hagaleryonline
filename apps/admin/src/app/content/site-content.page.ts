@@ -9,24 +9,7 @@ import { errorMessage } from '../core/errors';
 import { RichTextEditor } from '../shared/rich-text-editor';
 import { ContentApi } from './content.api';
 import { FieldErrors, LEAVE_PROMPT, refusal } from './form-support';
-
-interface SiteForm {
-  supportPhone: string;
-  supportEmail: string;
-  whatsapp: string;
-  shippingHtml: string;
-}
-
-const PHONE = /^\+?[0-9][0-9 -]{4,18}[0-9]$/;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const WHATSAPP = /^[1-9][0-9]{7,14}$/;
-
-const toForm = (s: AdminSiteContent): SiteForm => ({
-  supportPhone: s.supportPhone,
-  supportEmail: s.supportEmail,
-  whatsapp: s.whatsapp,
-  shippingHtml: s.shippingHtml,
-});
+import { EMAIL, PHONE, WHATSAPP, coordinatorErrors, siteInput, toSiteForm, type SiteForm } from './site-form';
 
 /**
  * "פרטי האתר" (SRV-04, permission content.manage): the customer-service phone, e-mail and WhatsApp number and the
@@ -102,6 +85,54 @@ const toForm = (s: AdminSiteContent): SiteForm => ({
           </mat-form-field>
         </div>
 
+        <h2>רכז/ת נגישות</h2>
+        <p class="page-intro">מוצג בעמוד הצהרת הנגישות</p>
+        <div class="fields">
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-label>שם</mat-label>
+            <input
+              matInput
+              id="site-a11y-name"
+              autocomplete="off"
+              [ngModel]="form().a11yCoordinatorName"
+              (ngModelChange)="set('a11yCoordinatorName', $event)"
+              [ngModelOptions]="{ standalone: true }"
+              [errorStateMatcher]="fe.matcher('a11yCoordinatorName')"
+            />
+            <mat-error>{{ fe.all()['a11yCoordinatorName'] }}</mat-error>
+          </mat-form-field>
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-label>טלפון</mat-label>
+            <input
+              matInput
+              id="site-a11y-phone"
+              dir="ltr"
+              inputmode="tel"
+              autocomplete="off"
+              [ngModel]="form().a11yCoordinatorPhone"
+              (ngModelChange)="set('a11yCoordinatorPhone', $event)"
+              [ngModelOptions]="{ standalone: true }"
+              [errorStateMatcher]="fe.matcher('a11yCoordinatorPhone')"
+            />
+            <mat-error>{{ fe.all()['a11yCoordinatorPhone'] }}</mat-error>
+          </mat-form-field>
+          <mat-form-field subscriptSizing="dynamic">
+            <mat-label>דוא"ל</mat-label>
+            <input
+              matInput
+              id="site-a11y-email"
+              type="email"
+              dir="ltr"
+              autocomplete="off"
+              [ngModel]="form().a11yCoordinatorEmail"
+              (ngModelChange)="set('a11yCoordinatorEmail', $event)"
+              [ngModelOptions]="{ standalone: true }"
+              [errorStateMatcher]="fe.matcher('a11yCoordinatorEmail')"
+            />
+            <mat-error>{{ fe.all()['a11yCoordinatorEmail'] }}</mat-error>
+          </mat-form-field>
+        </div>
+
         <hga-rich-text-editor
           mode="inline"
           label="טקסט המשלוח בדף המוצר"
@@ -127,7 +158,15 @@ export class SiteContentPage {
   private readonly snack = inject(MatSnackBar);
 
   protected readonly fe = new FieldErrors();
-  protected readonly form = signal<SiteForm>({ supportPhone: '', supportEmail: '', whatsapp: '', shippingHtml: '' });
+  protected readonly form = signal<SiteForm>({
+    supportPhone: '',
+    supportEmail: '',
+    whatsapp: '',
+    shippingHtml: '',
+    a11yCoordinatorName: '',
+    a11yCoordinatorPhone: '',
+    a11yCoordinatorEmail: '',
+  });
   protected readonly saved = signal<AdminSiteContent | null>(null);
   protected readonly loaded = signal(false);
   protected readonly loadError = signal('');
@@ -149,7 +188,7 @@ export class SiteContentPage {
     if (this.dirty()) event.preventDefault();
   }
 
-  protected set(field: 'supportPhone' | 'supportEmail' | 'whatsapp', value: string) {
+  protected set(field: Exclude<keyof SiteForm, 'shippingHtml'>, value: string) {
     this.form.update((f) => ({ ...f, [field]: value }));
     this.fe.clear(field);
   }
@@ -172,24 +211,30 @@ export class SiteContentPage {
       errors['whatsapp'] = 'מספר הוואטסאפ צריך להיות ספרות בלבד, עם קידומת מדינה וללא פלוס.';
     }
     if (!f.shippingHtml.trim()) errors['shippingHtml'] = 'יש למלא את טקסט המשלוח.';
+    Object.assign(errors, coordinatorErrors(f));
     this.fe.set(errors);
     if (Object.keys(errors).length) return;
     this.saving.set(true);
     try {
-      const saved = await this.api.saveSite({
-        supportPhone: f.supportPhone.trim(),
-        supportEmail: f.supportEmail.trim(),
-        whatsapp: f.whatsapp.trim(),
-        shippingHtml: f.shippingHtml,
-        expectedUpdatedAt: prev.updatedAt,
-      });
+      const saved = await this.api.saveSite(siteInput(f, prev.updatedAt));
       this.saved.set(saved);
-      this.form.set(toForm(saved));
+      this.form.set(toSiteForm(saved));
       this.baseline.set(JSON.stringify(this.form()));
       this.snack.open('פרטי האתר נשמרו', undefined, { duration: 2500 });
     } catch (e) {
       const r = refusal(e);
-      if (r.field && ['supportPhone', 'supportEmail', 'whatsapp', 'shippingHtml'].includes(r.field)) {
+      if (
+        r.field &&
+        [
+          'supportPhone',
+          'supportEmail',
+          'whatsapp',
+          'shippingHtml',
+          'a11yCoordinatorName',
+          'a11yCoordinatorPhone',
+          'a11yCoordinatorEmail',
+        ].includes(r.field)
+      ) {
         this.fe.set({ [r.field]: r.message });
       } else {
         this.problem.set(r.message);
@@ -205,7 +250,7 @@ export class SiteContentPage {
     try {
       const s = await this.api.site();
       this.saved.set(s);
-      this.form.set(toForm(s));
+      this.form.set(toSiteForm(s));
       this.fe.set({});
       this.baseline.set(JSON.stringify(this.form()));
       this.loaded.set(true);

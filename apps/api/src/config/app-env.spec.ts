@@ -1,5 +1,5 @@
 import type { ConfigService } from '@nestjs/config';
-import { allowsMockProviders } from './app-env.js';
+import { allowsMockProviders, isStagingRuntime } from './app-env.js';
 
 const config = (env: Record<string, string>) => ({ get: (key: string) => env[key] }) as unknown as ConfigService;
 
@@ -26,5 +26,17 @@ describe('allowsMockProviders', () => {
     expect(allowsMockProviders(config({ NODE_ENV: 'production' }))).toBe(false);
     expect(allowsMockProviders(config({ NODE_ENV: 'production', APP_ENV: 'staging' }))).toBe(true);
     expect(allowsMockProviders(config({}))).toBe(true);
+  });
+});
+
+describe('isStagingRuntime', () => {
+  it('is true only for a production build with APP_ENV=staging', () => {
+    expect(isStagingRuntime({ NODE_ENV: 'production', APP_ENV: 'staging' })).toBe(true);
+    expect(isStagingRuntime({ NODE_ENV: 'production', APP_ENV: ' staging ' })).toBe(true);
+    expect(isStagingRuntime({ NODE_ENV: 'production' })).toBe(false);
+    expect(isStagingRuntime({ NODE_ENV: 'production', APP_ENV: 'production' })).toBe(false);
+    expect(isStagingRuntime({ NODE_ENV: 'development', APP_ENV: 'staging' })).toBe(false);
+    expect(isStagingRuntime({})).toBe(false);
+    expect(isStagingRuntime(config({ NODE_ENV: 'production', APP_ENV: 'staging' }))).toBe(true);
   });
 });

@@ -104,8 +104,16 @@ export interface SiteContentView {
   whatsapp: string;
   /** Inline rich text (product-page shipping text). */
   shippingHtml: string;
+  /** The accessibility coordinator (9d-1); null while no name is set. */
+  accessibilityCoordinator: AccessibilityCoordinator | null;
   announcement: AnnouncementView | null;
   footerPages: FooterLink[];
+}
+
+export interface AccessibilityCoordinator {
+  name: string;
+  phone: string | null;
+  email: string | null;
 }
 
 /** `GET /api/content/pages/:slug`: a published info page. */
@@ -138,6 +146,9 @@ export interface AdminSiteContent {
   supportEmail: string;
   whatsapp: string;
   shippingHtml: string;
+  a11yCoordinatorName: string | null;
+  a11yCoordinatorPhone: string | null;
+  a11yCoordinatorEmail: string | null;
   /** Seeded interim values not yet saved by an editor ("טקסט זמני"). */
   interim: boolean;
   updatedAt: string;
@@ -201,6 +212,10 @@ export interface AdminSiteContentInput {
   supportEmail: string;
   whatsapp: string;
   shippingHtml: string;
+  /** Optional (9d-1); an empty value is stored as null. */
+  a11yCoordinatorName: string | null;
+  a11yCoordinatorPhone: string | null;
+  a11yCoordinatorEmail: string | null;
   expectedUpdatedAt?: string;
 }
 

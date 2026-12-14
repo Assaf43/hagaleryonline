@@ -9,7 +9,8 @@ const DEFAULT_LIMIT_PER_MINUTE = 120;
 
 /**
  * The storefront server reports its render errors here (spec 9b.6), with the shared `X-Internal-Token`. Counted
- * under `source = ssr`. Over 120 a minute (all reports share one budget, one storefront) the rest are dropped with
+ * under `source = ssr`, or `staging_deploy` when the home staging's `nesto-pull` reports a failed deploy from inside
+ * the running `api` container (9d-1). Over 120 a minute (all reports share one budget, one storefront) the rest are dropped with
  * the same 204, so a render storm never turns into a request storm on the API. Not for browsers: no origin guard,
  * the token is the check.
  */
@@ -34,6 +35,6 @@ export class InternalErrorsController {
   report(@Body() body: unknown): void {
     if (!this.throttle.allow('storefront')) return;
     const input = parseInternalError(body);
-    this.events.capture({ ...input, source: 'ssr' });
+    this.events.capture(input);
   }
 }

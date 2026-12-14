@@ -32,6 +32,7 @@ type Body = Record<string, unknown>;
 const MAX_RAW_HTML = 200_000;
 const MAX_SORT = 9_999;
 const MAX_EMAIL = 254;
+const MAX_COORDINATOR_NAME = 100;
 const MAX_LINK = 2_000;
 /** Israeli or international: digits, dashes and spaces, an optional leading "+" (shown as written). */
 const PHONE = /^\+?[0-9][0-9 -]{4,18}[0-9]$/;
@@ -105,7 +106,21 @@ export function parseSiteContentInput(raw: unknown): AdminSiteContentInput {
   if (!CHECKOUT_EMAIL_PATTERN.test(supportEmail)) throw invalid('supportEmail');
   const whatsapp = line(b, 'whatsapp', 15);
   if (!WHATSAPP.test(whatsapp)) throw invalid('whatsapp');
-  return { supportPhone, supportEmail, whatsapp, shippingHtml: richText(b, 'shippingHtml', 'inline') };
+  const a11yCoordinatorName = optionalLine(b, 'a11yCoordinatorName', MAX_COORDINATOR_NAME);
+  const a11yCoordinatorPhone = optionalLine(b, 'a11yCoordinatorPhone', 20);
+  if (a11yCoordinatorPhone !== null && !PHONE.test(a11yCoordinatorPhone)) throw invalid('a11yCoordinatorPhone');
+  const a11yCoordinatorEmail = optionalLine(b, 'a11yCoordinatorEmail', MAX_EMAIL);
+  if (a11yCoordinatorEmail !== null && !CHECKOUT_EMAIL_PATTERN.test(a11yCoordinatorEmail))
+    throw invalid('a11yCoordinatorEmail');
+  return {
+    supportPhone,
+    supportEmail,
+    whatsapp,
+    shippingHtml: richText(b, 'shippingHtml', 'inline'),
+    a11yCoordinatorName,
+    a11yCoordinatorPhone,
+    a11yCoordinatorEmail,
+  };
 }
 
 export function parseAnnouncementInput(raw: unknown): AdminAnnouncementInput {
