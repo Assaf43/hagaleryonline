@@ -16,3 +16,21 @@ STAGING_AUTH_FILE=~/.nesto-staging-auth node e2e/perf/lighthouse.mjs \
   are read through the gate from the public API and the sitemap. Staging only sees these runs; do not parallelize.
 - `extras.mjs` adds cache headers of a hashed JS file, a font and a photo, and TTFB through the tunnel.
 - Pure helpers in `summary.mjs` (`median`, `summarize`, `toMarkdown`), tested by `scripts/perf-summary.spec.mjs`.
+
+## Flicker between pages (`flicker.mjs`)
+
+Measures (does not fix) what changes on screen between pages: home (first load) → category (header link; the drawer
+at 375) → product (first card) → home (logo) → back → forward, at 375 and 1280, light and dark, `--passes` times each.
+
+```bash
+STAGING_AUTH_FILE=~/.nesto-staging-auth node e2e/perf/flicker.mjs \
+  --base https://staging.hagaleryonline.co.il --out <dir outside the repo> --passes 2
+```
+
+- Per step, in `measurements.json`: full document load or router navigation, the API / font requests the browser
+  made, on a full load the SSR transfer-state URLs and the browser requests that repeated them (transfer-cache misses),
+  `data-theme` changes, font `loadingdone`, layout shifts with their sources, a `<main>` timeline (text length, height,
+  photos, product links) with the intervals it held no content, and CDP screencast frames for the first second
+  (luminance below the header; uniform = blank), drawn as `strip-*.png`. One video per flow (`video-*.webm`).
+- Read-only (no sign-in, cart or forms). Basic auth goes only through Playwright's `httpCredentials` for the one origin;
+  no HAR and no traces. Frames are decoded with `sharp` (hoisted from the API workspace).
