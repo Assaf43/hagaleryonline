@@ -118,6 +118,12 @@ const DEBOUNCE_MS = 200;
       background: var(--color-surface-alt);
     }
 
+    /* The option Enter will pick (aria-activedescendant): the focus ring, inside the row (audit F-09). */
+    li.active {
+      outline: var(--focus-ring-width) solid var(--color-focus-ring);
+      outline-offset: calc(-1 * var(--focus-ring-width));
+    }
+
     .empty {
       margin: 0;
       padding: var(--space-4);

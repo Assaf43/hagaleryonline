@@ -203,11 +203,18 @@
   block-size: 44px;
   padding-inline: var(--space-3);
   border-radius: var(--radius-sm);
-  border: var(--border-width) solid var(--color-border-strong);
+  border: var(--border-width) solid var(--color-border-input);
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
   inline-size: 100%;
+}
+
+// Audit F-07 (WCAG 1.4.3): the browser's default placeholder grey is 3.78:1 on the dark field; the search box has no
+// other visible label. --color-placeholder is >= 4.5:1 on every surface in both themes (tokens spec).
+::placeholder {
+  color: var(--color-placeholder);
+  opacity: 1;
 }
 
 .input[aria-invalid='true'] {

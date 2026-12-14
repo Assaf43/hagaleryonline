@@ -8,7 +8,7 @@
   align-items: center;
   gap: var(--space-2);
   background: var(--color-surface);
-  border: var(--border-width-input) solid var(--color-border-strong);
+  border: var(--border-width-input) solid var(--color-border-input);
   border-radius: var(--radius-md);
   padding-inline: var(--space-4);
   block-size: var(--search-height, 44px);
@@ -69,6 +69,12 @@
 li.active .row,
 .row:hover {
   background: var(--color-surface-alt);
+}
+
+// The option Enter will open (aria-activedescendant): the focus ring, inside the row (audit F-09).
+li.active .row {
+  outline: var(--focus-ring-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .thumb {

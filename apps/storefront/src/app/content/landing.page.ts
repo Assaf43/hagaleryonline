@@ -192,7 +192,7 @@ export function sortLandingItems(items: Card[], newestOrder: number[], sort: Lan
       select {
         block-size: 44px;
         border-radius: var(--radius-md);
-        border: var(--border-width) solid var(--color-border-strong);
+        border: var(--border-width) solid var(--color-border-input);
         background: var(--color-surface);
         color: var(--color-text);
         font: inherit;
