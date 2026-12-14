@@ -61,7 +61,9 @@ describe('App', () => {
     fixture.detectChanges();
 
     const link = (fixture.nativeElement as HTMLElement).querySelector('a[href="/favorites"]')!;
-    expect(link.getAttribute('aria-label')).toBe('המועדפים שלי (2)');
+    // Named by its own text (WCAG 2.5.3), so the name holds the visible count.
+    expect(link.hasAttribute('aria-label')).toBe(false);
+    expect(link.textContent?.replace(/\s+/g, ' ').trim()).toBe('המועדפים שלי, פריטים: 2');
     expect(link.querySelector('.count')?.textContent?.trim()).toBe('2');
     localStorage.clear();
   });
