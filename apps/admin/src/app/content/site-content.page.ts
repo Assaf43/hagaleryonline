@@ -117,7 +117,7 @@ import { EMAIL, PHONE, WHATSAPP, coordinatorErrors, siteInput, toSiteForm, type 
             <mat-error>{{ fe.all()['a11yCoordinatorPhone'] }}</mat-error>
           </mat-form-field>
           <mat-form-field subscriptSizing="dynamic">
-            <mat-label>דוא״ל</mat-label>
+            <mat-label>דוא"ל</mat-label>
             <input
               matInput
               id="site-a11y-email"
