@@ -1,7 +1,8 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { BRAND } from '@hg/models';
 import type { CategoryNode, RoomMenuItem, SiteContentView } from '@hg/models';
 import { App } from './app';
@@ -114,5 +115,40 @@ describe('App', () => {
     expect(el.querySelector('.bar')).toBeNull();
     expect(el.querySelector('.announce')).toBeNull();
     document.cookie = 'hg-ann=; Max-Age=0; Path=/';
+  });
+});
+
+// "דילוג לתוכן" was href="#main", which resolves against <base href="/">: on any page but home it went to the home
+// page (found by e2e/a11y/keyboard.spec.ts, WCAG 2.4.1). The href carries the current path (server render too) and a
+// click moves the focus in code.
+describe('App skip link', () => {
+  it('points at #main on the current page and moves the focus there', async () => {
+    @Component({ template: '<h1>room</h1>' })
+    class Room {}
+    TestBed.configureTestingModule({
+      imports: [App],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'room/:slug', component: Room }]),
+      ],
+    });
+    const fixture = TestBed.createComponent(App);
+    document.body.append(fixture.nativeElement);
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/rooms').flush([]);
+    http.expectOne('/api/categories').flush([]);
+    http.expectOne('/api/content/site').flush(site);
+    await TestBed.inject(Router).navigateByUrl('/room/living-room?x=1');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const skip = el.querySelector<HTMLAnchorElement>('a.skip-link')!;
+    expect(skip.getAttribute('href')).toBe('/room/living-room?x=1#main');
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    skip.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(el.querySelector('main#main'));
+    fixture.nativeElement.remove();
   });
 });

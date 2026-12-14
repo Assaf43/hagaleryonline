@@ -1,8 +1,17 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, PLATFORM_ID, PendingTasks, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  type ElementRef,
+  PLATFORM_ID,
+  PendingTasks,
+  inject,
+  viewChild,
+} from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
-import { filter } from 'rxjs';
+import { filter, map } from 'rxjs';
 import { SiteFooter } from './layout/site-footer';
 import { SiteHeader } from './layout/site-header';
 import { MenuData } from './layout/menu-data';
@@ -14,10 +23,10 @@ import { SiteContentStore } from './content/site-content.store';
   imports: [RouterOutlet, SiteHeader, SiteFooter, AnnouncementBar],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <a class="skip-link" href="#main">דילוג לתוכן</a>
+    <a class="skip-link" [href]="skipHref()" (click)="skipToMain($event)">דילוג לתוכן</a>
     <hg-announcement-bar />
     <hg-site-header />
-    <main id="main" tabindex="-1">
+    <main #main id="main" tabindex="-1">
       <router-outlet />
     </main>
     <hg-site-footer />
@@ -45,6 +54,24 @@ import { SiteContentStore } from './content/site-content.store';
   `,
 })
 export class App {
+  private readonly main = viewChild.required<ElementRef<HTMLElement>>('main');
+  /**
+   * "#main" alone resolves against <base href="/"> and leads to the home page, so the link carries the current path
+   * (also in the server render, before hydration); after hydration a click moves the focus without navigating.
+   */
+  protected readonly skipHref = toSignal(
+    inject(Router).events.pipe(
+      filter((e) => e instanceof NavigationEnd),
+      map((e) => `${e.urlAfterRedirects.split('#')[0]}#main`),
+    ),
+    { initialValue: '#main' },
+  );
+
+  protected skipToMain(event: Event) {
+    event.preventDefault();
+    this.main().nativeElement.focus();
+  }
+
   constructor() {
     void inject(MenuData).load();
     const content = inject(SiteContentStore);

@@ -59,7 +59,7 @@
         (click)="filtersBackdropClick($event)"
         (close)="filtersClosed()"
       >
-        <div class="filters-panel">
+        <div class="filters-panel" cdkTrapFocus>
           <div class="filters-head">
             <h2 id="filters-title">סינון</h2>
             <button type="button" class="icon-btn drawer-close" aria-label="סגירת הסינון" (click)="closeFilters()">

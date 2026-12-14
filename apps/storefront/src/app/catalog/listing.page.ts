@@ -12,6 +12,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { combineLatest } from 'rxjs';
@@ -58,6 +59,7 @@ interface Heading {
 @Component({
   selector: 'hg-listing-page',
   imports: [
+    CdkTrapFocus,
     RouterLink,
     FiltersPanel,
     ProductCard,
