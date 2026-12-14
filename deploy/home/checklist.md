@@ -184,7 +184,7 @@ media/public/products/27/` put back 3 deleted objects, sha256 matched.
 - [x] `staging-verify` on a real merge. Done 2026-12-14: PR #38 merge `a365d50`, staging served it ~1.5 minutes after
       the `staging` job; the `8602da0` run before it stopped with the "main moved on" notice.
 - [x] Failed-deploy report reaches the system screen. Done 2026-12-14: `nesto_report_deploy_failure drill9d1test0
-      deploy` -> an `error_events` row with source `staging_deploy` (admin "פריסה לסביבת הבדיקות") and a
+    deploy` -> an `error_events` row with source `staging_deploy` (admin "פריסה לסביבת הבדיקות") and a
       `system_alert` row in `notification_log` 3 s later (mock provider).
 - [x] Accessibility statement on staging. Done 2026-12-14: `/info/accessibility` (interim text, coordinator fallback),
       footer link "הצהרת נגישות", admin "פרטי האתר" coordinator fields.
