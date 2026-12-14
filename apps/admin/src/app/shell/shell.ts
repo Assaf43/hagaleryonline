@@ -1,5 +1,13 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  type ElementRef,
+  computed,
+  inject,
+  viewChild,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -97,6 +105,13 @@ import { ChangePasswordDialog } from './change-password.dialog';
 })
 export class Shell {
   protected readonly brand = BRAND.name;
+  private readonly main = viewChild.required<ElementRef<HTMLElement>>('main');
+
+  /** The skip link moves the focus in code: a bare "#main" would resolve against <base href> and leave the screen. */
+  protected skipToMain(event: Event) {
+    event.preventDefault();
+    this.main().nativeElement.focus();
+  }
   protected readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);

@@ -1,3 +1,4 @@
+<a class="skip-link" href="#main" (click)="skipToMain($event)">דילוג לתוכן</a>
 <mat-toolbar class="toolbar">
   @if (isPhone()) {
     <button
@@ -245,7 +246,9 @@
       }
     </nav>
   </mat-sidenav>
-  <mat-sidenav-content class="content">
-    <router-outlet />
+  <mat-sidenav-content>
+    <main #main id="main" class="content" tabindex="-1">
+      <router-outlet />
+    </main>
   </mat-sidenav-content>
 </mat-sidenav-container>

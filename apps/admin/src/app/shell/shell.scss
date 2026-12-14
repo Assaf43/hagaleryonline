@@ -90,7 +90,24 @@
 }
 
 .content {
+  display: block;
   padding: var(--space-6) var(--gutter);
+  outline: none;
+}
+
+// Off screen until focused: the first Tab stop on every admin screen (audit A-01).
+.skip-link {
+  position: absolute;
+  inset-inline-start: var(--space-3);
+  inset-block-start: -100px;
+  z-index: 50;
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-surface);
+  border-radius: var(--radius-sm);
+
+  &:focus {
+    inset-block-start: var(--space-3);
+  }
 }
 
 .nav-heading {

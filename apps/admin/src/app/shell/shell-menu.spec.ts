@@ -72,3 +72,40 @@ describe('Shell phone menu button', () => {
     expect(button.getAttribute('aria-expanded')).toBe('true');
   });
 });
+
+// Audit A-01: no <main> landmark and no skip link in the admin.
+describe('Shell landmarks', () => {
+  it('has a <main id="main"> around the screens and a skip link that moves the focus there', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: AuthService,
+          useValue: {
+            me: signal({ permissions: [], isSuperAdmin: false, idleTimeoutMs: null }),
+            isSuperAdmin: signal(false),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(Shell);
+    document.body.append(fixture.nativeElement);
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController).match(() => true);
+    const el = fixture.nativeElement as HTMLElement;
+    const main = el.querySelector<HTMLElement>('main#main')!;
+    expect(main).toBeTruthy();
+    expect(main.getAttribute('tabindex')).toBe('-1');
+    expect(main.querySelector('router-outlet')).toBeTruthy();
+    const skip = el.querySelector<HTMLAnchorElement>('a.skip-link')!;
+    expect(el.querySelector('a, button')).toBe(skip);
+    expect(skip.textContent?.trim()).toBe('דילוג לתוכן');
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    skip.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(main);
+    fixture.nativeElement.remove();
+  });
+});
