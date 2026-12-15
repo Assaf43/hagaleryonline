@@ -75,7 +75,16 @@ export interface SnapshotProduct {
   attributes: Map<string, Set<string>>;
   /** Active variants only; products without any are left out of the snapshot. */
   variants: SnapshotVariant[];
-  image: ImageRef | null;
-  /** Color value code → first photo linked to that color (image order). */
+  /** "רב מכר" tag (spec §6.4). */
+  bestseller: boolean;
+  /** First clean product photo (CUTOUT); products without one are left out of the snapshot (decision 116). */
+  image: ImageRef;
+  /** Color of `image`, null when it is a photo of every color. */
+  imageColor: string | null;
+  /** Color value code → first clean photo linked to that color (image order). */
   colorImages: Map<string, ImageRef>;
+  /** First room photo (LIFESTYLE) of every color, for the card's mouse-over (decision 115). */
+  roomImage: ImageRef | null;
+  /** Color value code → first room photo linked to that color. */
+  colorRoomImages: Map<string, ImageRef>;
 }

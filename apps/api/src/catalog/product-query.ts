@@ -1,7 +1,6 @@
 import type {
   Facet,
   FulfillmentMode,
-  ImageRef,
   NumericRange,
   ProductCard,
   ProductListQuery,
@@ -10,6 +9,7 @@ import type {
   Swatch,
 } from '@hg/models';
 import { salePrice, type SalePrice, type SaleRule } from '../promotions/sale-price.js';
+import { cardBadges, cardImages } from './card-images.js';
 import type { CatalogSnapshot, SnapshotProduct, SnapshotVariant } from './catalog-snapshot.js';
 
 export const DEFAULT_PAGE_SIZE = 24;
@@ -343,6 +343,7 @@ export function toCard(
     return pay < bestPay || (pay === bestPay && x.sale.unitPrice < best.sale.unitPrice) ? x : best;
   });
 
+  const isNew = now.getTime() - p.createdAt.getTime() < NEW_PRODUCT_DAYS * 24 * 60 * 60 * 1000;
   return {
     id: p.id,
     slug: p.slug,
@@ -352,15 +353,15 @@ export function toCard(
     struckFrom: cheapest.struck,
     savingsFrom: cheapest.savings,
     discountPercent: cheapest.percent,
-    compareAtFrom: cheapest.struck,
     memberPriceFrom: hasMember ? memberPay(memberBest) : null,
     memberPriceFromRegular: hasMember ? memberBest.sale.unitPrice : null,
     hasPriceRange: new Set(p.variants.map((v) => price(p, v).unitPrice)).size > 1,
     swatches: swatchesOf(snapshot, p),
-    image: cardImage(p, selectedColors),
+    ...cardImages(p, selectedColors),
+    badges: cardBadges(p.bestseller, isNew),
     fulfillment: fastest.fulfillment,
     leadTimeDays: fastest.leadTimeDays,
-    isNew: now.getTime() - p.createdAt.getTime() < NEW_PRODUCT_DAYS * 24 * 60 * 60 * 1000,
+    isNew,
   };
 }
 
@@ -375,11 +376,3 @@ function swatchesOf(snapshot: CatalogSnapshot, p: SnapshotProduct): Swatch[] {
     .map((value) => ({ code: value.code, labelHe: value.labelHe, hex: value.hex }));
 }
 
-/** The photo of the first filtered color that has one, else the product's general photo. */
-function cardImage(p: SnapshotProduct, selectedColors: ReadonlySet<string> | undefined): ImageRef | null {
-  for (const code of selectedColors ?? []) {
-    const image = p.colorImages.get(code);
-    if (image) return image;
-  }
-  return p.image;
-}

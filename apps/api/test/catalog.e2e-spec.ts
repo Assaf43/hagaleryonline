@@ -15,7 +15,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './../src/app.module.js';
 import { CacheStore } from './../src/cache/cache-store.js';
 import { configureApp } from './../src/configure-app.js';
-import { DiscountType, PromotionKind, PromotionTarget } from './../src/generated/prisma/client.js';
+import { DiscountType, ImageKind, PromotionKind, PromotionTarget } from './../src/generated/prisma/client.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { percentOffShekels } from './../src/promotions/discount-engine.js';
 import { SALE_CACHE_KEY } from './../src/promotions/promotions.service.js';
@@ -297,6 +297,55 @@ describe('Catalog API (e2e)', () => {
       expect(after.products).toHaveLength(before.products.length - 1);
     });
   });
+  // D1b (decisions 115-116, spec §6.2, §6.4): a clean product photo is required; the room photo is the mouse-over.
+  describe('card photos and tags', () => {
+    let prisma: PrismaService;
+    const SLUG = 'luna-armchair';
+    const cardOf = async () =>
+      (await list('category=armchairs&pageSize=60')).items.find((c) => c.slug === SLUG);
+    const refresh = () => app.get(CacheStore).invalidate('catalog:');
+
+    beforeAll(() => {
+      prisma = app.get(PrismaService);
+    });
+    afterAll(async () => {
+      const p = await prisma.product.findUniqueOrThrow({ where: { slug: SLUG }, include: { images: true } });
+      // The seed gives every product a clean photo first and a room photo second.
+      for (const image of p.images)
+        await prisma.image.update({
+          where: { id: image.id },
+          data: { kind: image.url.endsWith('-room.svg') ? ImageKind.LIFESTYLE : ImageKind.CUTOUT },
+        });
+      await prisma.product.update({ where: { slug: SLUG }, data: { bestseller: false } });
+      await refresh();
+    });
+
+    it('a seeded card has the clean photo, the room photo for mouse-over and no tags', async () => {
+      const card = (await cardOf())!;
+      expect(card.image?.url).toMatch(/\.svg$/);
+      expect(card.image?.url).not.toMatch(/-room\.svg$/);
+      expect(card.hoverImage?.url).toMatch(/-room\.svg$/);
+      expect(card.badges).toEqual([]);
+    });
+
+    it('a bestseller gets the "רב מכר" tag', async () => {
+      await prisma.product.update({ where: { slug: SLUG }, data: { bestseller: true } });
+      await refresh();
+      expect((await cardOf())!.badges).toEqual(['bestseller']);
+    });
+
+    it('a product with only room photos is not shown: not listed, no page, no card by id (Review B2)', async () => {
+      const p = await prisma.product.findUniqueOrThrow({ where: { slug: SLUG } });
+      const before = (await list('pageSize=100')).total;
+      await prisma.image.updateMany({ where: { productId: p.id }, data: { kind: ImageKind.LIFESTYLE } });
+      await refresh();
+      expect(await cardOf()).toBeUndefined();
+      expect((await list('pageSize=100')).total).toBe(before - 1);
+      await get(`/api/products/${SLUG}`).expect(404);
+      const cards = (await get(`/api/products/cards?ids=${p.id}`).expect(200)).body as ProductCard[];
+      expect(cards).toEqual([]);
+    });
+  });
   // D1a (decisions 118-119, spec §6.1): every price the storefront shows is the live sale price.
   describe('sale prices', () => {
     const NAME = 'ZZ catalog sale';
@@ -359,7 +408,6 @@ describe('Catalog API (e2e)', () => {
         struckFrom: low,
         savingsFrom: low - off(low, 20),
         discountPercent: 20,
-        compareAtFrom: low,
       });
 
       await sleep(3_200);

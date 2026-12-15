@@ -80,8 +80,12 @@ function product(id: number, categoryId: number, extra: Partial<SnapshotProduct>
         options: new Map(),
       },
     ],
-    image: image(id),
+    image: image(id)!,
     colorImages: new Map(),
+    bestseller: false,
+    imageColor: null,
+    roomImage: null,
+    colorRoomImages: new Map(),
     ...extra,
   };
 }
