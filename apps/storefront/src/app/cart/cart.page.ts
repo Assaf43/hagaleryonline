@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { changedText } from '../core/change-announcer';
 import { DiscountAmount } from '../core/discount-amount';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -47,6 +56,8 @@ export class CartPage {
   protected readonly joinLink = MEMBER_JOIN_LINK_HE;
   /** The line being changed (its controls ignore clicks meanwhile). */
   protected readonly busy = signal<number | null>(null);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   protected readonly error = signal('');
 
   constructor() {
@@ -62,8 +73,23 @@ export class CartPage {
     return this.change(() => this.cart.setQuantity(variantId, quantity), variantId);
   }
 
-  protected remove(variantId: number): Promise<void> {
-    return this.change(() => this.cart.remove(variantId), variantId);
+  /**
+   * The removed line takes its "הסרה" button with it, so the focus moves to the line that took its place (or the one
+   * before it), else to the page title once the cart is empty; never back to the top of the document.
+   */
+  protected async remove(variantId: number): Promise<void> {
+    const index = this.lines().findIndex((l) => l.variantId === variantId);
+    await this.change(() => this.cart.remove(variantId), variantId);
+    if (this.lines().some((l) => l.variantId === variantId)) return; // the removal failed
+    afterNextRender(
+      () => {
+        const host = this.host.nativeElement;
+        const links = host.querySelectorAll<HTMLElement>('ul.lines a.model');
+        const target = links[Math.min(index, links.length - 1)] ?? host.querySelector<HTMLElement>('h1');
+        target?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   private async change(call: () => Promise<unknown>, variantId: number): Promise<void> {

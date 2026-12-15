@@ -132,6 +132,24 @@ describe('CartPage', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
+  it('after "הסרה" the focus goes to the line that took its place, or to the title once empty', async () => {
+    await setup(cartView([cartLine(1, 1), cartLine(2, 1)]));
+    document.body.append(el());
+    el().querySelector<HTMLButtonElement>('button.remove')!.click();
+    http.expectOne({ method: 'DELETE', url: '/api/cart/items/1' }).flush(cartView([cartLine(2, 1)]));
+    await settle();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(el().querySelector('ul.lines a.model'));
+    el().querySelector<HTMLButtonElement>('button.remove')!.click();
+    http.expectOne({ method: 'DELETE', url: '/api/cart/items/2' }).flush(cartView([]));
+    await settle();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(el().querySelector('h1'));
+    el().remove();
+  });
+
   it('removes a line with "הסרה"', async () => {
     await setup(cartView([cartLine(1, 1), cartLine(2, 1)]));
     const spy = vi.spyOn(store, 'remove');

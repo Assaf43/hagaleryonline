@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { storeOrigin } from '../support/pages';
 import { expect, test } from '../support/test';
 
 // Keyboard behaviour in a real browser (9d-2 Task 1; audit round 1 F-01, F-02, F-03, F-05). The unit specs hold the
@@ -104,5 +105,26 @@ test.describe('keyboard', () => {
     await page.locator('form.password-form button[type="submit"]').click();
     await expect(page.locator('#si-email')).toBeFocused();
     await expect(page.locator('#si-email')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  test('cart: after "הסרה" the focus stays in the cart (title once it is empty)', async ({ page, fixtures }) => {
+    await page.goto('/');
+    const res = await page.request.post('/api/cart/items', {
+      data: { variantId: fixtures.variantId, quantity: 1 },
+      headers: { Origin: storeOrigin() },
+    });
+    expect(res.ok()).toBe(true);
+    await open(page, '/cart');
+    const remove = page.locator('ul.lines button.remove').first();
+    await remove.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('main h1')).toBeFocused();
+  });
+
+  test('returns: an empty "המשך" moves the focus to the first invalid field', async ({ page }) => {
+    await open(page, '/returns');
+    await page.locator('form.stack button[type="submit"]').click();
+    const first = page.locator('form.stack [aria-invalid="true"]').first();
+    await expect(first).toBeFocused();
   });
 });
