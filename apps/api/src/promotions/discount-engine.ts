@@ -119,9 +119,14 @@ export function discountAmount(rule: PromotionRule, lines: DiscountLine[]): numb
   return amountOn(rule, eligibleSubtotal(rule, lines));
 }
 
+/** `percent`% of `base` agorot, rounded half up to a multiple of 100 agorot (whole shekels). The one rounding rule. */
+export function percentOffShekels(base: number, percent: number): number {
+  return Math.floor((base * percent + 5_000) / 10_000) * 100;
+}
+
 function amountOn(rule: PromotionRule, base: number): number {
   // Percent: base × value / 100 agorot, rounded half up to a multiple of 100 agorot (whole shekels).
-  const raw = rule.discountType === 'percent' ? Math.floor((base * rule.value + 5_000) / 10_000) * 100 : rule.value;
+  const raw = rule.discountType === 'percent' ? percentOffShekels(base, rule.value) : rule.value;
   return Math.max(0, Math.min(raw, base));
 }
 
