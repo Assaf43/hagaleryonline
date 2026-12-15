@@ -13,6 +13,7 @@ import {
 import { errorMessage } from '../core/errors';
 import { SupportApi, type TicketFilter } from '../core/support.api';
 import { israelDateTime } from '../core/israel-time';
+import { resultsStatus } from '../shared/results-status';
 
 interface Filter<T> {
   value: T | null;
@@ -71,6 +72,14 @@ export class InboxPage {
     page: this.page(),
   }));
   protected readonly data = signal<AdminTicketPage | null>(null);
+  /** Read out after every search, filter or page change (admin pass 9d-2). */
+  protected readonly resultsStatus = computed(() =>
+    resultsStatus(this.data()?.total, {
+      none: 'אין פניות להצגה.',
+      one: 'נמצאה פנייה אחת.',
+      many: (n) => `נמצאו ${n} פניות.`,
+    }),
+  );
   protected readonly loading = signal(false);
   protected readonly error = signal('');
 

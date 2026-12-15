@@ -5,6 +5,7 @@ import { ADMIN_CUSTOMERS_QUERY_MAX, CUSTOMER_ORIGIN_LABELS_HE, type CustomerPage
 import { CustomersApi } from '../core/customers.api';
 import { errorMessage } from '../core/errors';
 import { israelDateTime } from '../core/israel-time';
+import { resultsStatus } from '../shared/results-status';
 
 /**
  * "לקוחות" (spec §4.5, CLB-09, permission customers.view): the accounts, newest first, 30 per page. The search (name,
@@ -39,6 +40,14 @@ export class CustomersPage {
   /** What is typed in the search field (applied on submit). */
   protected readonly text = signal('');
   protected readonly data = signal<CustomerPage | null>(null);
+  /** Read out after every search, filter or page change (admin pass 9d-2). */
+  protected readonly resultsStatus = computed(() =>
+    resultsStatus(this.data()?.total, {
+      none: 'לא נמצאו לקוחות.',
+      one: 'נמצא לקוח אחד.',
+      many: (n) => `נמצאו ${n} לקוחות.`,
+    }),
+  );
   protected readonly loading = signal(false);
   protected readonly error = signal('');
 

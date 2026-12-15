@@ -1,9 +1,9 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { Shell } from './shell';
@@ -106,6 +106,56 @@ describe('Shell landmarks', () => {
     skip.dispatchEvent(click);
     expect(click.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(main);
+    fixture.nativeElement.remove();
+  });
+});
+
+// Admin pass (9d-2), like storefront A-04: after moving to another screen the focus goes to its h1, so a screen
+// reader announces the screen (on a phone it was left on "תפריט" after the drawer closed).
+describe('Shell focus after navigation', () => {
+  it('focuses the new screen h1 on a path change, not on a query change', async () => {
+    @Component({ template: '<h1>first</h1><button id="b">x</button>' })
+    class First {}
+    @Component({ template: '<h1>second</h1>' })
+    class Second {}
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: '', component: First },
+          { path: 'second', component: Second },
+        ]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: AuthService,
+          useValue: {
+            me: signal({ permissions: [], isSuperAdmin: false, idleTimeoutMs: null }),
+            isSuperAdmin: signal(false),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(Shell);
+    document.body.append(fixture.nativeElement);
+    TestBed.inject(HttpTestingController).match(() => true);
+    const router = TestBed.inject(Router);
+    const el = fixture.nativeElement as HTMLElement;
+    const go = async (url: string) => {
+      await router.navigateByUrl(url);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    await go('/');
+    expect(document.activeElement?.tagName).not.toBe('H1');
+    el.querySelector<HTMLButtonElement>('#b')!.focus();
+    await go('/?q=x');
+    expect(document.activeElement?.id).toBe('b');
+    await go('/second');
+    const h1 = el.querySelector('main h1')!;
+    expect(h1.textContent).toBe('second');
+    expect(document.activeElement).toBe(h1);
+    expect(h1.getAttribute('tabindex')).toBe('-1');
     fixture.nativeElement.remove();
   });
 });

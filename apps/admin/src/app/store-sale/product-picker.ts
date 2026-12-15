@@ -35,9 +35,11 @@ const valueOf = (event: Event) => (event.target as HTMLInputElement).value;
     @if (error()) {
       <p class="error" role="alert">{{ error() }}</p>
     }
+    <!-- Always in the page, so a screen reader hears every search outcome (admin pass 9d-2, WCAG 4.1.3). -->
+    <p class="cdk-visually-hidden" role="status">{{ resultsStatus() }}</p>
     @if (suggestions(); as s) {
       @if (s.products.length === 0) {
-        <p class="muted" role="status">לא נמצאו מוצרים.</p>
+        <p class="muted" aria-hidden="true">לא נמצאו מוצרים.</p>
       } @else {
         <ul class="list" aria-label="תוצאות חיפוש">
           @for (p of s.products; track p.slug) {
@@ -183,6 +185,12 @@ export class ProductPicker {
   protected readonly variant = computed(() => {
     const pr = this.product();
     return pr ? matchVariant(pr, this.choice()) : null;
+  });
+  protected readonly resultsStatus = computed(() => {
+    const s = this.suggestions();
+    if (!s) return '';
+    const n = s.products.length;
+    return n === 0 ? 'לא נמצאו מוצרים.' : n === 1 ? 'נמצא מוצר אחד.' : `נמצאו ${n} מוצרים.`;
   });
   protected readonly price = formatPrice;
   protected readonly memberLabel = MEMBER_PRICE_LINE_HE;

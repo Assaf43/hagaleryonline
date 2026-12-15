@@ -45,6 +45,7 @@
   </div>
 }
 
+<p class="cdk-visually-hidden" role="status">{{ resultsStatus() }}</p>
 @if (data(); as d) {
   <ul class="orders" [attr.aria-busy]="loading()">
     @for (o of d.items; track o.number) {
