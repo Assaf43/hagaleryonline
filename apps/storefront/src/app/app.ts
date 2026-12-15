@@ -2,9 +2,11 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  Injector,
   type ElementRef,
   PLATFORM_ID,
   PendingTasks,
+  afterNextRender,
   inject,
   viewChild,
 } from '@angular/core';
@@ -14,16 +16,18 @@ import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { SiteFooter } from './layout/site-footer';
 import { SiteHeader } from './layout/site-header';
+import { NavProgress } from './layout/nav-progress';
 import { MenuData } from './layout/menu-data';
 import { AnnouncementBar } from './content/announcement-bar';
 import { SiteContentStore } from './content/site-content.store';
 
 @Component({
   selector: 'hg-root',
-  imports: [RouterOutlet, SiteHeader, SiteFooter, AnnouncementBar],
+  imports: [RouterOutlet, SiteHeader, SiteFooter, AnnouncementBar, NavProgress],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <a class="skip-link" [href]="skipHref()" (click)="skipToMain($event)">דילוג לתוכן</a>
+    <hg-nav-progress />
     <hg-announcement-bar />
     <hg-site-header />
     <main #main id="main" tabindex="-1">
@@ -86,9 +90,30 @@ export class App {
         )
         .subscribe((e) => {
           const next = e.urlAfterRedirects.split('?')[0];
-          if (path && next !== path) window.scrollTo({ top: 0 });
+          if (path && next !== path) {
+            window.scrollTo({ top: 0 });
+            this.focusHeading();
+          }
           path = next;
         });
     }
+  }
+
+  private readonly injector = inject(Injector);
+
+  /**
+   * A-04: after a client-side navigation to another page, the focus goes to its h1 (made focusable), so a screen
+   * reader announces the new page instead of staying on a link of the old one.
+   */
+  private focusHeading(): void {
+    afterNextRender(
+      () => {
+        const h1 = this.main().nativeElement.querySelector<HTMLElement>('h1');
+        if (!h1) return;
+        if (!h1.hasAttribute('tabindex')) h1.setAttribute('tabindex', '-1');
+        h1.focus({ preventScroll: true });
+      },
+      { injector: this.injector },
+    );
   }
 }

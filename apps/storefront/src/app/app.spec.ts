@@ -152,3 +152,52 @@ describe('App skip link', () => {
     fixture.nativeElement.remove();
   });
 });
+
+// A-04: after a client-side navigation to another page the focus goes to its h1, so a screen reader announces the
+// new page; the first load and query-only changes (filters, sort) leave the focus alone.
+describe('App focus after navigation', () => {
+  it('focuses the new page h1 on a path change only', async () => {
+    @Component({ template: '<h1>first</h1><button id="b">x</button>' })
+    class First {}
+    @Component({ template: '<h1>second</h1>' })
+    class Second {}
+    TestBed.configureTestingModule({
+      imports: [App],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([
+          { path: '', component: First },
+          { path: 'second', component: Second },
+        ]),
+      ],
+    });
+    const fixture = TestBed.createComponent(App);
+    document.body.append(fixture.nativeElement);
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/rooms').flush([]);
+    http.expectOne('/api/categories').flush([]);
+    http.expectOne('/api/content/site').flush(site);
+    const router = TestBed.inject(Router);
+    const el = fixture.nativeElement as HTMLElement;
+    const go = async (url: string) => {
+      await router.navigateByUrl(url);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+
+    await go('/');
+    expect(document.activeElement?.tagName).not.toBe('H1');
+    el.querySelector<HTMLButtonElement>('#b')!.focus();
+    await go('/?sort=x');
+    expect(document.activeElement?.id).toBe('b');
+    await go('/second');
+    const h1 = el.querySelector('main h1')!;
+    expect(h1.textContent).toBe('second');
+    expect(document.activeElement).toBe(h1);
+    expect(h1.getAttribute('tabindex')).toBe('-1');
+    fixture.nativeElement.remove();
+  });
+});
