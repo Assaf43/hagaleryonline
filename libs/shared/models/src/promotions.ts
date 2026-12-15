@@ -42,7 +42,12 @@ export type CouponProblem =
   /** A members-only coupon (decision 94), or a personal code (decision 90), entered without an account. */
   | 'members_only'
   /** A welcome code (decision 93) entered by an account that already has a paid order. */
-  | 'first_order_only';
+  | 'first_order_only'
+  /**
+   * The coupon does not apply to sale prices (`appliesToSalePrices` off, decision 122) and every line it would target
+   * is at a sale price.
+   */
+  | 'sale_prices';
 
 /**
  * `GET /api/promotions/welcome` (public, spec §6.4): the Hebrew name of the active welcome template (active and inside
@@ -79,6 +84,7 @@ export const COUPON_MESSAGES_HE: Record<Exclude<CouponProblem, 'below_minimum'>,
   lost_to_member_prices: 'מחירי המועדון משתלמים יותר מהקופון, ולכן הקופון לא הופעל',
   members_only: 'הקופון מיועד לחברי מועדון בלבד. התחברו כדי להשתמש בו',
   first_order_only: 'הקוד תקף לרכישה הראשונה בלבד',
+  sale_prices: 'הקופון לא חל על מוצרים במחיר מבצע',
 };
 
 /** "הקופון תקף מסכום של {price}"; `price` is the formatted minimum, e.g. "1,000 ₪". */

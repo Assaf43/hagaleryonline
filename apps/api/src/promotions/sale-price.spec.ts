@@ -73,6 +73,32 @@ describe('salePrice', () => {
     expect(salePrice(variant({ categoryPathIds: [3] }), [rule({ id: 1, targetIds: [2] })]).salePromotionId).toBeNull();
   });
 
+  it('a sale that rounds to 0 off is no sale: 1% of 10 ₪', () => {
+    const r = rule({ id: 3, percent: 1 });
+    expect(salePrice(variant({ price: 1000 }), [r])).toEqual({
+      unitPrice: 1000,
+      struck: null,
+      savings: null,
+      percent: null,
+      salePromotionId: null,
+    });
+    // compareAtPrice still strikes, but the line is not at a sale price.
+    expect(salePrice(variant({ price: 1000, compareAtPrice: 2000 }), [r])).toEqual({
+      unitPrice: 1000,
+      struck: 2000,
+      savings: 1000,
+      percent: 50,
+      salePromotionId: null,
+    });
+  });
+
+  it('never below 0: 90% of 0.60 ₪ rounds to 1 ₪ off and stops at 0', () => {
+    expect(salePrice(variant({ price: 60 }), [rule({ id: 1, percent: 90 })])).toMatchObject({
+      unitPrice: 0,
+      salePromotionId: 1,
+    });
+  });
+
   it('a rule for another product does not match', () => {
     const r = rule({ id: 1, target: 'products', targetIds: [99] });
     expect(salePrice(variant(), [r]).unitPrice).toBe(349000);

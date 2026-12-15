@@ -51,17 +51,19 @@ export function salePrice(v: SaleVariantInput, rules: SaleRule[]): SalePrice {
     if (!matches(r, v)) continue;
     if (!best || r.percent > best.percent || (r.percent === best.percent && r.id < best.id)) best = r;
   }
+  // Below 5 ₪ the shekel rounding can take off more than the price (90% of 0.60 ₪ → 1 ₪): never below 0.
   const unitPrice = best ? Math.max(0, v.price - percentOffShekels(v.price, best.percent)) : v.price;
+  // A sale that takes nothing off (it rounds to 0 ₪) is no sale: the line is not at a sale price.
+  const salePromotionId = best && unitPrice < v.price ? best.id : null;
   const struck =
     v.compareAtPrice !== null && v.compareAtPrice > unitPrice
       ? v.compareAtPrice
-      : best && unitPrice < v.price
+      : salePromotionId !== null
         ? v.price
         : null;
-  if (struck === null)
-    return { unitPrice, struck: null, savings: null, percent: null, salePromotionId: best?.id ?? null };
+  if (struck === null) return { unitPrice, struck: null, savings: null, percent: null, salePromotionId };
   const savings = struck - unitPrice;
   // Integer-first rounding: round(savings * 100 / struck), half up.
   const percent = Math.floor((savings * 200 + struck) / (struck * 2));
-  return { unitPrice, struck, savings, percent, salePromotionId: best?.id ?? null };
+  return { unitPrice, struck, savings, percent, salePromotionId };
 }

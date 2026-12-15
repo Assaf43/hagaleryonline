@@ -5,6 +5,7 @@ import { insertSizeAxis, SIZE_AXIS, sizeAxis } from '../catalog/size-axis.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { PricingLine } from '../promotions/cart-pricing.js';
+import { salePrice } from '../promotions/sale-price.js';
 import type { ShipmentItem } from '../shipping/shipping-provider.js';
 import { availableStock } from './available-stock.js';
 import { lineLimit } from './cart-rules.js';
@@ -118,6 +119,15 @@ export function pricingLine(line: ComputedLine, quantity: number): PricingLine {
     quantity,
     price: line.unitPrice,
     memberPrice: line.memberPrice,
+    salePrice: salePrice(
+      {
+        productId: line.productId,
+        categoryPathIds: line.categoryPathIds,
+        price: line.unitPrice,
+        compareAtPrice: line.compareAtPrice,
+      },
+      [],
+    ),
   };
 }
 

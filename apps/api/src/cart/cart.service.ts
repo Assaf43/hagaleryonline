@@ -4,12 +4,7 @@ import { FULFILLMENT } from '../catalog/catalog.repository.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { memberSavings, priceCart, regularDiscountLines, unpricedLine } from '../promotions/cart-pricing.js';
-import {
-  couponError,
-  couponProblemMessageHe,
-  eligibleSubtotal,
-  type DiscountLine,
-} from '../promotions/discount-engine.js';
+import { couponError, couponProblemMessageHe, eligibility, type DiscountLine } from '../promotions/discount-engine.js';
 import { normalizeCouponCode, PromotionsService } from '../promotions/promotions.service.js';
 import type { ShipmentItem } from '../shipping/shipping-provider.js';
 import { ShippingService } from '../shipping/shipping.service.js';
@@ -248,7 +243,7 @@ export class CartService implements OnModuleInit, OnModuleDestroy {
     });
     const message = problem
       ? couponProblemMessageHe(problem, null)
-      : couponError(found, found ? eligibleSubtotal(found, lines) : 0, new Date(), { isMember: buyer.isMember });
+      : couponError(found, found ? eligibility(found, lines) : 0, new Date(), { isMember: buyer.isMember });
     if (message) throw new CouponRefused(message);
     // A valid coupon has eligible lines, so there is a cart.
     await this.prisma.cart.update({ where: { id: cart!.id }, data: { couponCode: code } });
@@ -527,7 +522,7 @@ export class CartService implements OnModuleInit, OnModuleDestroy {
       const { variantId, available, shown, limit, fulfillment } = line;
       // An unavailable line keeps its saved quantity (shown at its regular price, but left out of totals and checkout).
       const quantity = available ? line.quantity : line.storedQuantity;
-      const price = pricedLines.get(variantId) ?? unpricedLine(line.unitPrice, quantity);
+      const price = pricedLines.get(variantId) ?? unpricedLine(pricingLine(line, quantity));
       return {
         variantId,
         productSlug: line.productSlug,
