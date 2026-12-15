@@ -123,10 +123,7 @@ describe('design tokens', () => {
       for (const surface of ['--color-bg', '--color-surface', '--color-surface-alt', '--color-sale-soft'])
         expect(contrast(v['--color-sale'], v[surface]), `${theme} sale on ${surface}`).toBeGreaterThanOrEqual(4.5);
       for (const tag of ['discount', 'merch', 'savings', 'delivery'])
-        expect(
-          contrast(v[`--tag-${tag}-fg`], v[`--tag-${tag}-bg`]),
-          `${theme} tag ${tag}`,
-        ).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(v[`--tag-${tag}-fg`], v[`--tag-${tag}-bg`]), `${theme} tag ${tag}`).toBeGreaterThanOrEqual(4.5);
       expect(contrast(v['--photo-button-fg'], v['--photo-button-bg']), `${theme} photo button`).toBeGreaterThanOrEqual(
         4.5,
       );
