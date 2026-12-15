@@ -97,6 +97,8 @@ model Product {
   sortOrder        Int                @default(0) @map("sort_order")
   /// "Best sellers" sort: higher first. Updated from orders in a later phase.
   popularity       Int                @default(0)
+  /// "רב מכר" tag on the product card (spec 2026-12-15 §6.4): set by the admin, not computed from orders.
+  bestseller       Boolean            @default(false)
   /// Denormalized text for search (decision 47): model name, SKUs, Hebrew name, description,
   /// category and attribute labels. Rebuilt whenever the product changes; trigram-indexed.
   searchText       String             @default("") @map("search_text")

@@ -86,8 +86,6 @@ export interface ProductCard {
   savingsFrom: number | null;
   /** Whole percent off `struckFrom`; null when nothing is struck. */
   discountPercent: number | null;
-  /** Same as `struckFrom`, kept until its callers move (D1b). */
-  compareAtFrom: number | null;
   /**
    * Lowest price a member pays over the variants on the card — per variant the member price when it is below that
    * variant's sale unit price, else the sale unit price (decision 123); null when no variant's member price is below its
@@ -102,12 +100,23 @@ export interface ProductCard {
   /** True when variants differ in displayed price ("החל מ"). */
   hasPriceRange: boolean;
   swatches: Swatch[];
+  /**
+   * The clean product photo (CUTOUT, decision 116): of the first selected colour that has its own, else the product's
+   * first. Never null for a product the site shows; the type keeps null for old cached payloads.
+   */
   image: ImageRef | null;
+  /** Room photo (LIFESTYLE) shown on mouse-over (decision 115): of the colour that gave `image`, else the product's. */
+  hoverImage: ImageRef | null;
+  /** Merchandising tags in display order; the card shows the first (spec §6.4). */
+  badges: ProductBadge[];
   /** Fastest delivery among matching variants. */
   fulfillment: FulfillmentMode;
   leadTimeDays: number;
   isNew: boolean;
 }
+
+/** "רב מכר" (admin checkbox `Product.bestseller`) and "חדש" (`isNew`). */
+export type ProductBadge = 'bestseller' | 'new';
 
 /** GET /api/products/:slug/related (PRD-12): manual picks first, then automatic results, up to 8 each. */
 export interface RelatedProducts {

@@ -96,7 +96,14 @@ export interface AdminProductRow {
   updatedAt: string;
   /** First photo, smallest size. */
   thumbnailUrl: string | null;
+  /** Has a clean product photo (CUTOUT); without one the product is not shown on the site (decision 116). */
+  cleanPhoto: boolean;
+  /** Has a room photo (LIFESTYLE); without one the admin only warns (decision 116). */
+  roomPhoto: boolean;
 }
+
+/** Product list filter by photos (decision 116): `no_clean` = hidden for a missing clean photo, `no_room` = warning. */
+export type ProductPhotoFilter = 'all' | 'no_clean' | 'no_room';
 
 /** GET /api/admin/catalog/products?q=&categoryId=&status=&page= */
 export interface AdminProductPage {
@@ -142,6 +149,8 @@ export interface AdminProductInput {
   requiresAssembly: boolean;
   active: boolean;
   sortOrder: number;
+  /** "רב מכר" tag on the card. Absent = unchanged (an empty Excel cell). */
+  bestseller?: boolean;
   variants: AdminVariant[];
   /**
    * Manual "goes with" / "similar" picks (decision 67): product ids in display order. Stored both
@@ -166,9 +175,10 @@ export interface RelatedPick {
 
 export interface AdminProduct extends Omit<
   AdminProductInput,
-  'expectedUpdatedAt' | 'relations' | 'goesWithAutofill' | 'similarAutofill'
+  'expectedUpdatedAt' | 'relations' | 'goesWithAutofill' | 'similarAutofill' | 'bestseller'
 > {
   id: number;
+  bestseller: boolean;
   relations: { goesWith: RelatedPick[]; similar: RelatedPick[] };
   goesWithAutofill: boolean;
   similarAutofill: boolean;
@@ -183,8 +193,8 @@ export interface AdminProduct extends Omit<
 export type ImageKindCode = 'cutout' | 'lifestyle';
 
 export const IMAGE_KIND_LABELS_HE: Record<ImageKindCode, string> = {
-  cutout: 'רקע לבן',
-  lifestyle: 'אווירה',
+  cutout: 'תמונת מוצר נקייה',
+  lifestyle: 'תמונה בחדר',
 };
 
 /** Photo uploads: JPG, PNG or WebP up to 15MB, at least 600px on the long side. */
@@ -239,7 +249,8 @@ export type CatalogErrorCode =
   | 'not_found';
 
 /** Why a product cannot be shown yet: no active variant, no photo, or its category is hidden. */
-export type ActivationProblem = 'no_variants' | 'no_images' | 'category_hidden';
+/** `no_clean_photo`: photos exist but none is a clean product photo (CUTOUT, decision 116). */
+export type ActivationProblem = 'no_variants' | 'no_images' | 'no_clean_photo' | 'category_hidden';
 
 /** Hebrew names of the fulfillment modes, used by the admin and the Excel template. */
 export const FULFILLMENT_LABELS_HE: Record<FulfillmentMode, string> = {
