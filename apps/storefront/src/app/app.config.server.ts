@@ -8,9 +8,11 @@ import {
   mergeApplicationConfig,
   provideAppInitializer,
 } from '@angular/core';
+import { HttpBackend } from '@angular/common/http';
 import { provideServerRendering, withRoutes } from '@angular/ssr';
 import { THEME_ATTRIBUTE, readThemeCookie } from '@hg/theme';
 import { appConfig } from './app.config';
+import { ApiOriginBackend } from './core/api-origin-backend';
 import { applyCspNonce, provideCspNonce } from './core/csp-nonce';
 import { API_ORIGIN, SEO_INDEXING, SEO_INDEXING_STATE, SITE_ORIGIN } from './core/server-tokens';
 import { serverRoutes } from './app.routes.server';
@@ -39,6 +41,8 @@ const serverConfig: ApplicationConfig = {
     provideAppInitializer(applyCspNonce),
     // The server render calls the API directly (API_URL), not through the browser-facing address.
     { provide: API_ORIGIN, useFactory: () => readServerEnv().apiUrl },
+    // ...in the backend, after the transfer cache, so the cache keys stay the public /api paths (Task 6).
+    { provide: HttpBackend, useExisting: ApiOriginBackend },
     { provide: SITE_ORIGIN, useFactory: () => readServerEnv().siteUrl },
     // NFR-06: indexing stays off (every page noindex) unless SEO_INDEXING=true — production only.
     { provide: SEO_INDEXING, useFactory: () => readServerEnv().indexing },

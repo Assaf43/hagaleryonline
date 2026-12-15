@@ -1,0 +1,41 @@
+import { HttpRequest, type HttpEvent } from '@angular/common/http';
+import { FetchBackend } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { of, type Observable } from 'rxjs';
+import { ApiOriginBackend } from './api-origin-backend';
+import { API_ORIGIN } from './server-tokens';
+
+// Task 6: the server reaches the API at API_URL, but the transfer cache must key on the public path, so the rewrite
+// happens in the backend (after the cache interceptor), never in an interceptor.
+describe('ApiOriginBackend', () => {
+  function setup(origin?: string) {
+    const handle = vi.fn((_req: HttpRequest<unknown>): Observable<HttpEvent<unknown>> => of());
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: FetchBackend, useValue: { handle } },
+        ...(origin ? [{ provide: API_ORIGIN, useValue: origin }] : []),
+      ],
+    });
+    return { backend: TestBed.inject(ApiOriginBackend), handle };
+  }
+
+  it('sends /api and /media to the API origin', () => {
+    const { backend, handle } = setup('http://localhost:3000');
+    backend.handle(new HttpRequest('GET', '/api/rooms')).subscribe();
+    backend.handle(new HttpRequest('GET', '/media/a/b.webp')).subscribe();
+    expect(handle.mock.calls.map(([r]) => r.url)).toEqual([
+      'http://localhost:3000/api/rooms',
+      'http://localhost:3000/media/a/b.webp',
+    ]);
+  });
+
+  it('leaves other URLs and the browser (no API_ORIGIN) alone', () => {
+    const server = setup('http://localhost:3000');
+    server.backend.handle(new HttpRequest('GET', '/assets/x.json')).subscribe();
+    expect(server.handle.mock.calls[0][0].url).toBe('/assets/x.json');
+    TestBed.resetTestingModule();
+    const browser = setup();
+    browser.backend.handle(new HttpRequest('GET', '/api/rooms')).subscribe();
+    expect(browser.handle.mock.calls[0][0].url).toBe('/api/rooms');
+  });
+});
