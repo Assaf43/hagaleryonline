@@ -104,6 +104,12 @@ export class PromotionFormPage {
   protected readonly isNew = computed(() => this.id() === 'new');
   protected readonly coupon = computed(() => this.form().kind === 'coupon');
   protected readonly template = computed(() => this.form().kind === 'personal_template');
+  /** "מחיר מבצע" (decisions 118-119): a percent on categories or products for everyone, no order-discount fields. */
+  protected readonly sale = computed(() => this.form().kind === 'sale_price');
+  /** A sale price is not offered on the whole order. */
+  protected readonly shownTargets = computed(() =>
+    this.sale() ? this.targets.filter((t) => t[0] !== 'order') : this.targets,
+  );
   /** The form as loaded or last saved; leaving with other values asks first. */
   private readonly baseline = signal('');
   protected readonly dirty = computed(() => this.loaded() && JSON.stringify(this.form()) !== this.baseline());
@@ -139,8 +145,21 @@ export class PromotionFormPage {
     this.clear(field);
   }
 
+  /** A saved sale price stays one and a saved discount never becomes one (the API refuses the change). */
+  protected kindLocked(kind: PromotionKind): boolean {
+    const saved = this.saved();
+    return !!saved && !this.isNew() && (saved.kind === 'sale_price') !== (kind === 'sale_price');
+  }
+
   protected setKind(kind: PromotionKind) {
-    this.form.update((f) => ({ ...f, kind }));
+    this.form.update((f) =>
+      kind === 'sale_price'
+        ? { ...f, kind, discountType: 'percent', target: f.target === 'order' ? 'categories' : f.target }
+        : { ...f, kind },
+    );
+    this.clear('value');
+    this.clear('targetIds');
+    this.clear('minSubtotal');
     this.clear('code');
     this.clear('usageLimit');
     this.clear('validityDays');
@@ -179,6 +198,10 @@ export class PromotionFormPage {
 
   protected setAppliesToMemberPrices(appliesToMemberPrices: boolean) {
     this.form.update((f) => ({ ...f, appliesToMemberPrices }));
+  }
+
+  protected setAppliesToSalePrices(appliesToSalePrices: boolean) {
+    this.form.update((f) => ({ ...f, appliesToSalePrices }));
   }
 
   protected setWelcome(isWelcome: boolean) {

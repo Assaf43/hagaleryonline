@@ -5,6 +5,8 @@ import {
   MEMBER_GUEST_LINE_HE,
   MEMBER_PRICE_LABEL_HE,
   REGULAR_PRICE_SR_HE,
+  SAVINGS_PREFIX_HE,
+  STRUCK_PRICE_SR_HE,
   Viewer,
   memberPriceView,
 } from './member-price';
@@ -51,7 +53,7 @@ const MAX_SWATCHES = 4;
         </h3>
         @let pv = priceView();
         <p class="price-row">
-          <span class="price" [class.sale]="pv.memberLine?.kind !== 'member' && p.compareAtFrom">
+          <span class="price" [class.sale]="pv.memberLine?.kind !== 'member' && p.struckFrom">
             @if (p.hasPriceRange) {
               <span class="from">החל מ-</span>
             }
@@ -59,8 +61,13 @@ const MAX_SWATCHES = 4;
           </span>
           @if (pv.struck) {
             <s class="old-price num"
-              ><span class="visually-hidden">{{ pv.memberLine?.kind === 'member' ? regularSr : 'במקום ' }}</span
+              ><span class="visually-hidden">{{ pv.memberLine?.kind === 'member' ? regularSr : struckSr }}</span
               >{{ price(pv.struck) }}</s
+            >
+          }
+          @if (pv.savings) {
+            <span class="savings"
+              >{{ savingsPrefix }} <bdi class="num">{{ price(pv.savings) }}</bdi></span
             >
           }
         </p>
@@ -231,6 +238,11 @@ const MAX_SWATCHES = 4;
       font-size: var(--font-small);
     }
 
+    .savings {
+      font-size: var(--font-small);
+      font-weight: 600;
+    }
+
     .member-line {
       margin: 0;
       font-size: var(--font-small);
@@ -272,13 +284,16 @@ export class ProductCard {
   protected readonly guestLine = MEMBER_GUEST_LINE_HE;
   protected readonly memberLabel = MEMBER_PRICE_LABEL_HE;
   protected readonly regularSr = REGULAR_PRICE_SR_HE;
-  /** The viewer is known only in the browser, so the server render shows the regular price (CLB-03). */
+  protected readonly struckSr = STRUCK_PRICE_SR_HE;
+  protected readonly savingsPrefix = SAVINGS_PREFIX_HE;
+  /** The viewer is known only in the browser, so the server render shows the guest price (CLB-03). */
   protected readonly priceView = computed(() => {
     const p = this.product();
-    // A member strikes the regular price of the variant that gives the member price, not the cheapest variant's.
+    // `priceFrom` is the displayed (sale) price with `struckFrom` struck (decisions 118-119). A member strikes the
+    // displayed price of the variant that gives the member price, not the cheapest variant's (decision 123).
     return memberPriceView(
       p.priceFrom,
-      p.compareAtFrom,
+      p.struckFrom,
       p.memberPriceFrom,
       this.viewer.isMember(),
       p.memberPriceFromRegular ?? p.priceFrom,

@@ -168,6 +168,16 @@ describe('admin promotions screens', () => {
       expect(plain.textContent).not.toContain('גם על מחירי מועדון');
     });
 
+    it('a sale price shows its kind "מחיר מבצע"; a discount off sale prices says so (decisions 118, 122)', async () => {
+      const sale: AdminPromotion = { ...base, id: 5, kind: 'sale_price', name: 'מבצע חורף', value: 30 };
+      const { el } = await list([sale, { ...COUPON, appliesToSalePrices: false }, base]);
+      const [saleRow, couponRow, autoRow] = [...el.querySelectorAll('.promotion')];
+      expect(visible(saleRow.querySelector('.kind'))).toBe('מחיר מבצע');
+      expect(saleRow.textContent).not.toContain('לא על מחירי מבצע');
+      expect(couponRow.querySelector('.flag-chip')?.textContent?.trim()).toBe('לא על מחירי מבצע');
+      expect(autoRow.textContent).not.toContain('לא על מחירי מבצע');
+    });
+
     it('shows an empty state and a link to a new promotion', async () => {
       const { el } = await list([]);
       expect(el.querySelector('.empty')?.textContent).toContain('אין מבצעים עדיין');
@@ -250,6 +260,7 @@ describe('admin promotions screens', () => {
         isWelcome: false,
         membersOnly: false,
         appliesToMemberPrices: false,
+        appliesToSalePrices: true,
       });
       req.flush({ ...COUPON, id: 8 });
       await settle(fixture);
@@ -358,6 +369,134 @@ describe('admin promotions screens', () => {
         await open('1', { ...base, membersOnly: true, appliesToMemberPrices: false });
         expect(membersBox()?.checked).toBe(true);
         expect(memberPricesBox()?.checked).toBe(false);
+      });
+    });
+
+    describe('sale-prices switch (decision 122)', () => {
+      const saleBox = () => el().querySelector<HTMLInputElement>('#promo-sale-prices');
+      const pickKind = (k: string) => {
+        el().querySelector<HTMLInputElement>(`input[name="kind"][value="${k}"]`)!.click();
+        fixture.detectChanges();
+      };
+
+      it('is offered on, with its label and hint, for a coupon, an automatic promotion and a template', async () => {
+        await open('new');
+        for (const k of ['coupon', 'automatic', 'personal_template']) {
+          pickKind(k);
+          expect(saleBox()?.type).toBe('checkbox');
+          expect(saleBox()?.checked).toBe(true);
+        }
+        expect(el().querySelector('label[for="promo-sale-prices"]')?.textContent?.trim()).toBe(
+          'חל גם על מוצרים במחיר מבצע',
+        );
+        const hint = document.getElementById(saleBox()!.getAttribute('aria-describedby') ?? '');
+        expect(hint?.textContent?.trim()).toBe('כשהמתג כבוי, שורות שנמכרות במחיר מבצע לא יקבלו את ההנחה הזו.');
+      });
+
+      it('is saved off when unticked', async () => {
+        await open('new');
+        type('promo-name', 'קופון בלי מבצעים');
+        type('promo-code', 'FULL10');
+        type('promo-value', '10');
+        saleBox()!.click();
+        fixture.detectChanges();
+        await save();
+        const req = http.expectOne({ method: 'POST', url: '/api/admin/promotions' });
+        expect(req.request.body).toMatchObject({ kind: 'coupon', appliesToSalePrices: false });
+        req.flush({ ...COUPON, id: 8 });
+        await settle(fixture);
+      });
+
+      it('shows the saved state', async () => {
+        await open('2', { ...COUPON, appliesToSalePrices: false });
+        expect(saleBox()?.checked).toBe(false);
+      });
+    });
+
+    describe('sale price kind "מחיר מבצע" (decisions 118-119)', () => {
+      const kindRadio = (k: string) => el().querySelector<HTMLInputElement>(`input[name="kind"][value="${k}"]`)!;
+      const pickSale = async () => {
+        kindRadio('sale_price').click();
+        fixture.detectChanges();
+        await settle(fixture);
+      };
+
+      it('hides code, usage limit, minimum, fixed amount, whole order and the club, welcome and sale switches', async () => {
+        await open('new');
+        expect(kindRadio('sale_price').closest('label')?.textContent?.trim()).toBe('מחיר מבצע');
+        await pickSale();
+        for (const id of [
+          'promo-code',
+          'promo-limit',
+          'promo-min',
+          'promo-members-only',
+          'promo-member-prices',
+          'promo-sale-prices',
+          'promo-welcome',
+          'promo-validity',
+        ])
+          expect(el().querySelector(`#${id}`)).toBeNull();
+        expect(el().querySelector('input[name="discountType"]')).toBeNull();
+        expect(el().querySelector('input[name="target"][value="order"]')).toBeNull();
+        // The whole order is not offered: the form moves to categories.
+        expect(el().querySelector<HTMLInputElement>('input[name="target"][value="categories"]')?.checked).toBe(true);
+        expect(el().textContent).toContain(
+          'מוצג לכל הלקוחות בכרטיסי המוצרים, בדף המוצר ובסל, בלי קוד. כשכמה מבצעים חלים על אותו מוצר, הוא מקבל את האחוז הגבוה מביניהם.',
+        );
+        expect(el().textContent).toContain('מספר שלם בין 1 ל-90. המחיר אחרי ההנחה מעוגל לשקל שלם.');
+      });
+
+      it('saves a sale on a category with a percent up to 90, dates and active state', async () => {
+        await open('new');
+        el().querySelector<HTMLInputElement>('input[name="discountType"][value="fixed"]')!.click();
+        fixture.detectChanges();
+        await pickSale();
+        el().querySelector<HTMLInputElement>('.categories input[type="checkbox"]')!.click();
+        fixture.detectChanges();
+        type('promo-name', 'מבצע ספות');
+        type('promo-value', '91');
+        await save();
+        http.expectNone('/api/admin/promotions');
+        expect(el().textContent).toContain('מספר שלם בין 1 ל-90');
+        type('promo-value', '30');
+        type('promo-start-date', '27.3.2026');
+        await save();
+        const req = http.expectOne({ method: 'POST', url: '/api/admin/promotions' });
+        expect(req.request.body).toEqual({
+          name: 'מבצע ספות',
+          kind: 'sale_price',
+          code: null,
+          discountType: 'percent',
+          value: 30,
+          target: 'categories',
+          targetIds: [3],
+          minSubtotal: 0,
+          startsAt: '2026-03-26T22:00:00.000Z',
+          endsAt: null,
+          usageLimit: null,
+          validityDays: null,
+          active: true,
+          isWelcome: false,
+          membersOnly: false,
+          appliesToMemberPrices: false,
+          appliesToSalePrices: true,
+        });
+        req.flush({ ...base, id: 9, kind: 'sale_price' });
+        await settle(fixture);
+      });
+
+      it('a saved sale price cannot become another kind, and a saved discount cannot become a sale price', async () => {
+        await open('1', { ...base, kind: 'sale_price', value: 30 });
+        expect(kindRadio('sale_price').checked).toBe(true);
+        expect(kindRadio('sale_price').disabled).toBe(false);
+        for (const k of ['coupon', 'automatic', 'personal_template']) expect(kindRadio(k).disabled).toBe(true);
+        expect(input('promo-value').value).toBe('30');
+      });
+
+      it('a saved discount cannot become a sale price', async () => {
+        await open('2', COUPON);
+        expect(kindRadio('sale_price').disabled).toBe(true);
+        expect(kindRadio('automatic').disabled).toBe(false);
       });
     });
 

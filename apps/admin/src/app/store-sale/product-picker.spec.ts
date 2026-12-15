@@ -19,8 +19,22 @@ const product = {
     },
   ],
   variants: [
-    { id: 11, sku: 'ALBA-B', price: 500_000, inStock: true, options: { color: 'beige' } },
-    { id: 12, sku: 'ALBA-G', price: 520_000, inStock: true, options: { color: 'gray' } },
+    {
+      id: 11,
+      sku: 'ALBA-B',
+      price: 500_000,
+      salePrice: { unitPrice: 500_000, struck: null, savings: null, percent: null, salePromotionId: null },
+      inStock: true,
+      options: { color: 'beige' },
+    },
+    {
+      id: 12,
+      sku: 'ALBA-G',
+      price: 520_000,
+      salePrice: { unitPrice: 520_000, struck: null, savings: null, percent: null, salePromotionId: null },
+      inStock: true,
+      options: { color: 'gray' },
+    },
   ],
 } as unknown as ProductDetail;
 
@@ -134,6 +148,57 @@ describe('store sale product picker', () => {
     const tag = el().querySelector('.line .member-price')!;
     expect(tag.textContent).toContain('מחיר מועדון:');
     expect(tag.querySelector('bdi')!.textContent).toContain('4,800');
+  });
+
+  it('marks a line at a sale price with its unit price and the struck regular price (decision 118)', () => {
+    const regular = cart(1);
+    const sale = {
+      ...regular,
+      lines: [
+        { ...regular.lines[0], unitPrice: 364_000, struckUnitPrice: 520_000, atSalePrice: true, lineTotal: 364_000 },
+      ],
+    } as StoreCartView;
+    fixture.componentRef.setInput('cart', regular);
+    fixture.detectChanges();
+    expect(el().querySelector('.line .sale-price')).toBeNull();
+    fixture.componentRef.setInput('cart', sale);
+    fixture.detectChanges();
+    const tag = el().querySelector('.line .sale-price')!;
+    expect(tag.textContent).toContain('מחיר מבצע:');
+    expect(tag.querySelector('bdi')!.textContent).toContain('3,640');
+    expect(tag.querySelector('s')!.textContent).toContain('במקום');
+    expect(tag.querySelector('s')!.textContent).toContain('5,200');
+  });
+
+  it('shows the picked variant at its displayed (sale) price', async () => {
+    const onSale = {
+      ...product,
+      variants: product.variants.map((v) => ({
+        ...v,
+        salePrice: { unitPrice: v.price - 100_000, struck: v.price, savings: 100_000, percent: 20 },
+      })),
+    } as unknown as ProductDetail;
+    const input = el().querySelector<HTMLInputElement>('input[name="q"]')!;
+    input.value = 'alba';
+    input.dispatchEvent(new Event('input'));
+    el().querySelector('form')!.dispatchEvent(new Event('submit'));
+    http
+      .expectOne((r) => r.url === '/api/search/suggest')
+      .flush({
+        products: [{ slug: 'alba', modelName: 'ALBA', nameHe: 'ספה', priceFrom: 400_000, image: null }],
+        categories: [],
+      });
+    await settle(fixture);
+    el().querySelector<HTMLButtonElement>('.pick')!.click();
+    http.expectOne('/api/products/alba').flush(onSale);
+    await settle(fixture);
+    const select = el().querySelector<HTMLSelectElement>('select')!;
+    select.value = 'gray';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const line = el().querySelector('.variant-price')!;
+    expect(line.textContent).toContain('4,200');
+    expect(line.querySelector('s')?.textContent).toContain('5,200');
   });
 
   it('Enter in the coupon field applies the coupon like the button', async () => {

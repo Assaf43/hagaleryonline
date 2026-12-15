@@ -240,6 +240,21 @@ describe('store sale page', () => {
     expect(tag.querySelector('bdi')!.textContent).toContain('4,500');
   });
 
+  it('marks a line at a sale price in the summary, with its unit price and the struck price (decision 118)', async () => {
+    const saleCart = {
+      ...cartWith(customer),
+      lines: [{ ...line, unitPrice: 360_000, struckUnitPrice: 450_000, atSalePrice: true, lineTotal: 360_000 }],
+    } as unknown as StoreCartView;
+    const fixture = await open(saleCart);
+    fixture.componentInstance.delivery.set(delivery);
+    fixture.componentInstance.goTo('summary');
+    await settle(fixture);
+    const tag = el(fixture).querySelector('.summary-lines .sale-price')!;
+    expect(tag.textContent).toContain('מחיר מבצע:');
+    expect(tag.querySelector('bdi')!.textContent).toContain('3,600');
+    expect(tag.querySelector('s')!.textContent).toContain('4,500');
+  });
+
   describe('marketing consent by SMS (CLB-08)', () => {
     const toSummaryWith = async (c: StoreCustomer) => {
       const fixture = await open(cartWith(c));

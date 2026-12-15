@@ -219,4 +219,18 @@ describe('MiniCart', () => {
     el.querySelector<HTMLButtonElement>('button.retry')!.click();
     http.expectOne('/api/cart').flush(cartView());
   });
+
+  it('a line at a sale price shows its struck price next to the line total (decision 118)', async () => {
+    const view = cartView([cartLine(1, 2, 350000), cartLine(2, 1, 99000)]);
+    Object.assign(view.lines[0], { struckUnitPrice: 500000, atSalePrice: true });
+    const { el } = await setup(view);
+    const [sale, plain] = [...el.querySelectorAll('.line')];
+    expect(sale.querySelector('.line-price .num.sale')?.textContent).toContain('7,000');
+    const old = sale.querySelector('.line-price s.old')!;
+    expect(old.classList.contains('num')).toBe(true);
+    expect(old.querySelector('.visually-hidden')?.textContent).toBe('במקום ');
+    expect(old.textContent).toContain('10,000');
+    expect(plain.querySelector('.line-price s')).toBeNull();
+    expect(plain.querySelector('.line-price .sale')).toBeNull();
+  });
 });

@@ -35,6 +35,9 @@
           @if (p.appliesToMemberPrices) {
             <span class="flag-chip">גם על מחירי מועדון</span>
           }
+          @if (!p.appliesToSalePrices && p.kind !== 'sale_price') {
+            <span class="flag-chip">לא על מחירי מבצע</span>
+          }
         </span>
         @if (p.code) {
           <span class="code"

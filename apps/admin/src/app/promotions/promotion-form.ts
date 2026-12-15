@@ -43,6 +43,8 @@ export interface PromotionForm {
   /** "חברי מועדון בלבד" and "חל גם על מחירי מועדון" (decision 92): either kind. */
   membersOnly: boolean;
   appliesToMemberPrices: boolean;
+  /** "חל גם על מוצרים במחיר מבצע" (decision 122): coupons, automatic promotions and templates. */
+  appliesToSalePrices: boolean;
 }
 
 /** The form's fields that can show an error, in the order they appear (the first one gets the focus). */
@@ -77,12 +79,16 @@ export const FIELD_IDS: Record<PromotionField, string> = {
   validityDays: 'promo-validity',
 };
 
+/** A sale price takes at most 90% off (spec §6.1; the API refuses more). */
+export const SALE_PERCENT_MAX = 90;
+
 export const MESSAGES = {
   name: 'חובה לתת שם למבצע',
   codeRequired: 'חובה למלא קוד קופון',
   codePattern: `אותיות באנגלית או בעברית, ספרות, מקף או קו תחתון, עד ${MAX_COUPON_CODE_LENGTH} תווים`,
   codeTaken: 'כבר יש קופון עם הקוד הזה',
   percent: 'מספר שלם בין 1 ל-100',
+  salePercent: `מספר שלם בין 1 ל-${SALE_PERCENT_MAX}`,
   fixed: 'סכום בשקלים שלמים, גדול מ-0',
   minSubtotal: 'סכום בשקלים שלמים, 0 ומעלה',
   categories: 'צריך לבחור לפחות קטגוריה אחת',
@@ -128,6 +134,7 @@ export function emptyForm(): PromotionForm {
     isWelcome: false,
     membersOnly: false,
     appliesToMemberPrices: false,
+    appliesToSalePrices: true,
   };
 }
 
@@ -163,6 +170,7 @@ export function toForm(p: AdminPromotion): PromotionForm {
     isWelcome: p.isWelcome,
     membersOnly: p.membersOnly,
     appliesToMemberPrices: p.appliesToMemberPrices,
+    appliesToSalePrices: p.appliesToSalePrices,
   };
 }
 
@@ -178,6 +186,9 @@ export function promotionInput(f: PromotionForm): { input: AdminPromotionInput |
   const errors: PromotionErrors = {};
   const coupon = f.kind === 'coupon';
   const template = f.kind === 'personal_template';
+  // A sale price (decisions 118-119): a percent on categories or products, none of the order-discount fields.
+  const sale = f.kind === 'sale_price';
+  const discountType: DiscountType = sale ? 'percent' : f.discountType;
 
   const name = f.name.trim();
   if (!name) errors.name = MESSAGES.name;
@@ -188,9 +199,9 @@ export function promotionInput(f: PromotionForm): { input: AdminPromotionInput |
     errors.code = MESSAGES.codePattern;
 
   let value: number | undefined;
-  if (f.discountType === 'percent') {
-    value = whole(f.value, 1, 100);
-    if (value === undefined) errors.value = MESSAGES.percent;
+  if (discountType === 'percent') {
+    value = whole(f.value, 1, sale ? SALE_PERCENT_MAX : 100);
+    if (value === undefined) errors.value = sale ? MESSAGES.salePercent : MESSAGES.percent;
   } else {
     const agorot = wholeShekels(f.value);
     value = agorot ? agorot : undefined;
@@ -199,10 +210,10 @@ export function promotionInput(f: PromotionForm): { input: AdminPromotionInput |
 
   const targetIds =
     f.target === 'categories' ? f.categoryIds : f.target === 'products' ? f.products.map((p) => p.id) : [];
-  if (f.target !== 'order' && targetIds.length === 0)
-    errors.targetIds = f.target === 'categories' ? MESSAGES.categories : MESSAGES.products;
+  if ((f.target !== 'order' || sale) && targetIds.length === 0)
+    errors.targetIds = f.target === 'products' ? MESSAGES.products : MESSAGES.categories;
 
-  const min = wholeShekels(f.minSubtotal);
+  const min = sale ? 0 : wholeShekels(f.minSubtotal);
   if (min === undefined) errors.minSubtotal = MESSAGES.minSubtotal;
 
   const startsAt = edge(f.startDate, f.startTime, 'startDate', 'startTime', errors, israelStartToUtc);
@@ -232,7 +243,7 @@ export function promotionInput(f: PromotionForm): { input: AdminPromotionInput |
       name,
       kind: f.kind,
       code,
-      discountType: f.discountType,
+      discountType,
       value: value!,
       target: f.target,
       targetIds,
@@ -244,8 +255,10 @@ export function promotionInput(f: PromotionForm): { input: AdminPromotionInput |
       validityDays,
       // Always sent: only a template can be the welcome one (the API refuses it elsewhere), and saving any other kind clears it.
       isWelcome: template && f.isWelcome,
-      membersOnly: f.membersOnly,
-      appliesToMemberPrices: f.appliesToMemberPrices,
+      membersOnly: !sale && f.membersOnly,
+      appliesToMemberPrices: !sale && f.appliesToMemberPrices,
+      // The API stores a sale price itself as true.
+      appliesToSalePrices: sale || f.appliesToSalePrices,
     },
     errors: {},
   };

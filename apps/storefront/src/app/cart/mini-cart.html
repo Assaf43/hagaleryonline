@@ -54,7 +54,15 @@
               >
             </div>
             @if (l.available) {
-              <span class="line-price num">{{ price(l.lineTotal) }}</span>
+              <span class="line-price">
+                <span class="num" [class.sale]="isSale(l)">{{ price(l.lineTotal) }}</span>
+                @if (struck(l); as old) {
+                  <s class="old num"
+                    ><span class="visually-hidden">{{ l.atMemberPrice ? regularSr : struckSr }}</span
+                    >{{ price(old * l.quantity) }}</s
+                  >
+                }
+              </span>
             }
           </li>
         }

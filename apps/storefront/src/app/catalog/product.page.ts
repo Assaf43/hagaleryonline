@@ -25,7 +25,7 @@ import { DeliveryLine } from './delivery-line';
 import { FavoriteButton } from './favorite-button';
 import { galleryImages } from './gallery-images';
 import { JoinBox } from './member-join-box';
-import { Viewer, memberPriceView } from './member-price';
+import { Viewer, variantPriceView } from './member-price';
 import { PriceBlock } from './price-block';
 import { ProductDetails } from './product-details';
 import { ProductGallery } from './product-gallery';
@@ -235,7 +235,7 @@ export class ProductPage {
   /** What the sticky bar shows: what this viewer pays (the member price for a member, decided in the browser). */
   protected readonly stickyPrice = computed(() => {
     const v = this.variant();
-    return v ? memberPriceView(v.price, v.compareAtPrice, v.memberPrice, this.viewer.isMember()).main : 0;
+    return v ? variantPriceView(v, this.viewer.isMember()).main : 0;
   });
 
   readonly product = signal<ProductDetail | null>(null);
