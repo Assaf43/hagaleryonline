@@ -14,9 +14,11 @@ import {
  *
  * - Eligible lines: every line (target `order`), lines whose category path contains a target category (so a
  *   category includes its sub-categories), or lines of a target product. The base is the line total at the price
- *   charged (after the variant's sale price; the member price for a line at its member price). Shipping is never
+ *   charged (the variant's sale unit price; the member price for a line at its member price). Shipping is never
  *   discounted — it is not a line. A line at its member price is eligible only for a promotion that applies to
- *   member prices (decision 92): otherwise it is left out, of the minimum too.
+ *   member prices (decision 92), and a line at a sale price only for one that applies to sale prices (decision 122):
+ *   otherwise it is left out, of the minimum too. A coupon left with nothing only because its target lines are all at
+ *   a sale price is `sale_prices`; one that targets nothing in the cart is `not_applicable`.
  * - Members only (decision 94): a members-only promotion is a candidate only for a member (`isMember`); a members-only
  *   coupon entered without an account is `members_only`, and with an account it works once (`usedByAccount`).
  * - A promotion applies when it is active, `startsAt ≤ now ≤ endsAt` (either may be open), its usage limit is not
@@ -57,6 +59,8 @@ export interface PromotionRule {
   membersOnly: boolean;
   /** Lines at their member price are eligible too (decision 92); off → they are left out. */
   appliesToMemberPrices: boolean;
+  /** Lines at a sale price (decision 122) are eligible too; off → they are left out. */
+  appliesToSalePrices: boolean;
   /**
    * Members-only coupons: the account's uses (its paid plus live pending orders holding it, the caller's count);
    * one use and it is `exhausted` for that account. Unset for a guest or any other promotion.
@@ -79,6 +83,16 @@ export interface DiscountLine {
   lineTotal: number;
   /** The line is priced at its member price (decision 92). */
   atMemberPrice: boolean;
+  /** The line is priced at a sale price (decision 118); never together with `atMemberPrice`. */
+  atSalePrice: boolean;
+}
+
+/** A promotion's eligible subtotal, and whether it is 0 only because its sale lines are left out. */
+export interface Eligibility {
+  /** Agorot. */
+  subtotal: number;
+  /** `subtotal` is 0, but would not be if the promotion applied to sale prices. */
+  saleExcluded: boolean;
 }
 
 /**
@@ -102,6 +116,7 @@ export function eligibleSubtotal(rule: PromotionRule, lines: DiscountLine[]): nu
   const targets = new Set(rule.targetIds);
   const eligible = (l: DiscountLine) => {
     if (l.atMemberPrice && !rule.appliesToMemberPrices) return false;
+    if (l.atSalePrice && !rule.appliesToSalePrices) return false;
     switch (rule.target) {
       case 'order':
         return true;
@@ -114,21 +129,39 @@ export function eligibleSubtotal(rule: PromotionRule, lines: DiscountLine[]): nu
   return lines.filter(eligible).reduce((sum, l) => sum + l.lineTotal, 0);
 }
 
+/** The eligible subtotal with the reason it may be 0 (coupon problems). */
+export function eligibility(rule: PromotionRule, lines: DiscountLine[]): Eligibility {
+  const subtotal = eligibleSubtotal(rule, lines);
+  const saleExcluded =
+    subtotal === 0 && !rule.appliesToSalePrices && eligibleSubtotal({ ...rule, appliesToSalePrices: true }, lines) > 0;
+  return { subtotal, saleExcluded };
+}
+
+/** A bare number: a subtotal with no line detail (never `saleExcluded`). */
+function asEligibility(eligible: number | Eligibility): Eligibility {
+  return typeof eligible === 'number' ? { subtotal: eligible, saleExcluded: false } : eligible;
+}
+
 /** The discount the promotion gives on these lines, ignoring its eligibility rules (agorot). */
 export function discountAmount(rule: PromotionRule, lines: DiscountLine[]): number {
   return amountOn(rule, eligibleSubtotal(rule, lines));
 }
 
+/** `percent`% of `base` agorot, rounded half up to a multiple of 100 agorot (whole shekels). The one rounding rule. */
+export function percentOffShekels(base: number, percent: number): number {
+  return Math.floor((base * percent + 5_000) / 10_000) * 100;
+}
+
 function amountOn(rule: PromotionRule, base: number): number {
   // Percent: base × value / 100 agorot, rounded half up to a multiple of 100 agorot (whole shekels).
-  const raw = rule.discountType === 'percent' ? Math.floor((base * rule.value + 5_000) / 10_000) * 100 : rule.value;
+  const raw = rule.discountType === 'percent' ? percentOffShekels(base, rule.value) : rule.value;
   return Math.max(0, Math.min(raw, base));
 }
 
-/** Why the promotion does not apply to an eligible subtotal of `eligible` now; null when it does. */
+/** Why the promotion does not apply to its eligible subtotal now; null when it does. */
 function ruleProblem(
   rule: PromotionRule,
-  eligible: number,
+  { subtotal: eligible, saleExcluded }: Eligibility,
   now: Date,
   context: DiscountContext = GUEST,
 ): Exclude<CouponProblem, 'unknown' | 'lost' | 'lost_to_member_prices'> | null {
@@ -139,7 +172,7 @@ function ruleProblem(
   if (rule.usageLimit !== null && rule.usedCount >= rule.usageLimit) return 'exhausted';
   // Once per account (decision 94).
   if (rule.membersOnly && rule.kind === 'coupon' && (rule.usedByAccount ?? 0) >= 1) return 'exhausted';
-  if (eligible <= 0) return 'not_applicable';
+  if (eligible <= 0) return saleExcluded ? 'sale_prices' : 'not_applicable';
   if (eligible < rule.minSubtotal) return 'below_minimum';
   if (amountOn(rule, eligible) <= 0) return 'not_applicable';
   return null;
@@ -148,19 +181,24 @@ function ruleProblem(
 /** Not active, out of its dates or used up (by `usedCount`): an order holding it may not be paid again (retry). */
 export function promotionEnded(rule: PromotionRule, now: Date): boolean {
   // As a member: whether the order may still use it is about the promotion, not about who pays (the order has it).
-  const problem = ruleProblem({ ...rule, usedByAccount: undefined }, Number.MAX_SAFE_INTEGER, now, { isMember: true });
+  const problem = ruleProblem({ ...rule, usedByAccount: undefined }, asEligibility(Number.MAX_SAFE_INTEGER), now, {
+    isMember: true,
+  });
   return problem === 'not_started' || problem === 'expired' || problem === 'exhausted';
 }
 
-/** Why an entered coupon gives no discount (null: it is valid); `rule` is null when no coupon has that code. */
+/**
+ * Why an entered coupon gives no discount (null: it is valid); `rule` is null when no coupon has that code.
+ * `eligible`: its `eligibility` on the lines, or a bare subtotal.
+ */
 export function couponProblem(
   rule: PromotionRule | null,
-  eligible: number,
+  eligible: number | Eligibility,
   now: Date,
   context: DiscountContext = GUEST,
 ): CouponProblem | null {
   if (!rule || rule.kind !== 'coupon') return 'unknown';
-  return ruleProblem(rule, eligible, now, context);
+  return ruleProblem(rule, asEligibility(eligible), now, context);
 }
 
 /** The Hebrew message of a coupon problem (spec §6). */
@@ -169,10 +207,10 @@ export function couponProblemMessageHe(problem: CouponProblem, rule: PromotionRu
   return COUPON_MESSAGES_HE[problem];
 }
 
-/** The Hebrew error for an entered coupon, or null when it is valid (`eligible`: its eligible subtotal). */
+/** The Hebrew error for an entered coupon, or null when it is valid (`eligible`: as `couponProblem`). */
 export function couponError(
   rule: PromotionRule | null,
-  eligible: number,
+  eligible: number | Eligibility,
   now: Date,
   context: DiscountContext = GUEST,
 ): string | null {
@@ -194,20 +232,20 @@ export function evaluateDiscount(
   let best: { rule: PromotionRule; amount: number } | null = null;
   for (const rule of [...promotions].sort((a, b) => a.id - b.id)) {
     if (rule.kind !== 'automatic') continue;
-    const eligible = eligibleSubtotal(rule, lines);
+    const eligible = eligibility(rule, lines);
     if (ruleProblem(rule, eligible, now, context)) continue;
-    const amount = amountOn(rule, eligible);
+    const amount = amountOn(rule, eligible.subtotal);
     if (amount > 0 && (!best || amount > best.amount)) best = { rule, amount };
   }
 
   let couponOutcome: CouponOutcome = 'none';
   let problem: CouponProblem | null = null;
   if (coupon) {
-    const eligible = eligibleSubtotal(coupon, lines);
+    const eligible = eligibility(coupon, lines);
     problem = couponProblem(coupon, eligible, now, context);
     if (problem) couponOutcome = 'invalid';
     else {
-      const amount = amountOn(coupon, eligible);
+      const amount = amountOn(coupon, eligible.subtotal);
       if (best && best.amount >= amount) {
         couponOutcome = 'lost_to_automatic';
         problem = 'lost';

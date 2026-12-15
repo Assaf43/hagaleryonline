@@ -5,9 +5,10 @@
 
 /**
  * `personal_template` (decisions 93–94): no code of its own; personal codes issued from it (one account each, single
- * use) are evaluated as coupons with its current terms.
+ * use) are evaluated as coupons with its current terms. `sale_price` (decisions 118–119): "מחיר מבצע", a percent off the
+ * unit price of the matching variants (never an order discount): no code, limit, minimum or members-only.
  */
-export type PromotionKind = 'automatic' | 'coupon' | 'personal_template';
+export type PromotionKind = 'automatic' | 'coupon' | 'personal_template' | 'sale_price';
 export type DiscountType = 'percent' | 'fixed';
 export type PromotionTarget = 'order' | 'categories' | 'products';
 
@@ -41,7 +42,12 @@ export type CouponProblem =
   /** A members-only coupon (decision 94), or a personal code (decision 90), entered without an account. */
   | 'members_only'
   /** A welcome code (decision 93) entered by an account that already has a paid order. */
-  | 'first_order_only';
+  | 'first_order_only'
+  /**
+   * The coupon does not apply to sale prices (`appliesToSalePrices` off, decision 122) and every line it would target
+   * is at a sale price.
+   */
+  | 'sale_prices';
 
 /**
  * `GET /api/promotions/welcome` (public, spec §6.4): the Hebrew name of the active welcome template (active and inside
@@ -78,6 +84,7 @@ export const COUPON_MESSAGES_HE: Record<Exclude<CouponProblem, 'below_minimum'>,
   lost_to_member_prices: 'מחירי המועדון משתלמים יותר מהקופון, ולכן הקופון לא הופעל',
   members_only: 'הקופון מיועד לחברי מועדון בלבד. התחברו כדי להשתמש בו',
   first_order_only: 'הקוד תקף לרכישה הראשונה בלבד',
+  sale_prices: 'הקופון לא חל על מוצרים במחיר מבצע',
 };
 
 /** "הקופון תקף מסכום של {price}"; `price` is the formatted minimum, e.g. "1,000 ₪". */
@@ -101,6 +108,7 @@ export const PROMOTION_KIND_LABELS_HE: Record<PromotionKind, string> = {
   automatic: 'מבצע אוטומטי',
   coupon: 'קופון',
   personal_template: 'תבנית לקוד אישי',
+  sale_price: 'מחיר מבצע',
 };
 
 /** Days a personal code is valid from its issue (a template's `validityDays`). */
@@ -158,6 +166,8 @@ export interface AdminPromotion {
   membersOnly: boolean;
   /** "חל גם על מחירי מועדון": off = lines sold at a member price are not discounted by this promotion. */
   appliesToMemberPrices: boolean;
+  /** "חל גם על מוצרים במחיר מבצע" (decision 122): off = lines sold at a sale price are not discounted by this promotion. */
+  appliesToSalePrices: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -187,6 +197,8 @@ export interface AdminPromotionInput {
   /** Missing: false on create, unchanged on edit. 400 when not a boolean. */
   membersOnly?: boolean;
   appliesToMemberPrices?: boolean;
+  /** Missing: true on create, unchanged on edit. 400 when not a boolean. Ignored (stored true) on `sale_price`. */
+  appliesToSalePrices?: boolean;
 }
 
 /** GET /api/admin/promotions/categories: every category in tree order, for the category picker. */

@@ -51,7 +51,8 @@ function compare(a: VariantDetail, b: VariantDetail, axes: readonly OptionAxis[]
   }
   const byAvailability = AVAILABILITY_RANK[a.fulfillment] - AVAILABILITY_RANK[b.fulfillment];
   if (byAvailability !== 0) return byAvailability;
-  return a.price - b.price;
+  // The price the shopper sees and pays (decision 118), not the regular price.
+  return a.salePrice.unitPrice - b.salePrice.unitPrice;
 }
 
 /** Precondition: `candidates` is non-empty (a product always has at least one variant). */

@@ -5,6 +5,7 @@ import {
   discountAmount,
   eligibleSubtotal,
   evaluateDiscount,
+  eligibility,
   promotionEnded,
   type DiscountLine,
   type PromotionRule,
@@ -32,6 +33,7 @@ function rule(patch: Partial<PromotionRule> = {}): PromotionRule {
     active: true,
     membersOnly: false,
     appliesToMemberPrices: false,
+    appliesToSalePrices: true,
     ...patch,
   };
 }
@@ -43,11 +45,13 @@ const line = (
   categoryPathIds: number[],
   lineTotal: number,
   atMemberPrice = false,
+  atSalePrice = false,
 ): DiscountLine => ({
   productId,
   categoryPathIds,
   lineTotal,
   atMemberPrice,
+  atSalePrice,
 });
 const cornerSofa = line(1, [10, 11], 300_000);
 const table = line(2, [20], 100_000);
@@ -291,6 +295,49 @@ describe('discount engine (spec §6, CRT-03, decision 70)', () => {
       expect(couponProblem({ ...used, usedByAccount: 0 }, 400_000, NOW, { isMember: true })).toBeNull();
       // Only members-only coupons are limited per account.
       expect(couponProblem(coupon({ usedByAccount: 3 }), 400_000, NOW)).toBeNull();
+    });
+  });
+
+  describe('sale prices (decision 122, ruling R1)', () => {
+    /** A 2,100 ₪ sofa and a 1,700 ₪ bed at their sale prices, and a 500 ₪ lamp at its regular price. */
+    const saleSofa = line(1, [10], 210_000, false, true);
+    const saleBed = line(2, [30], 170_000, false, true);
+    const lamp = line(3, [40], 50_000);
+
+    it('switch on: sale lines count; off: they are left out, of the minimum too', () => {
+      expect(eligibleSubtotal(rule(), [saleSofa, saleBed, lamp])).toBe(430_000);
+      expect(eligibleSubtotal(rule({ appliesToSalePrices: false }), [saleSofa, saleBed, lamp])).toBe(50_000);
+      const min = rule({ appliesToSalePrices: false, discountType: 'fixed', value: 10_000, minSubtotal: 100_000 });
+      expect(evaluateDiscount([saleSofa, saleBed, lamp], [min], null, NOW).applied).toBeNull();
+      expect(
+        evaluateDiscount([saleSofa, lamp], [{ ...min, appliesToSalePrices: true }], null, NOW).applied?.amount,
+      ).toBe(10_000);
+    });
+
+    it('an automatic promotion with the switch off gives nothing on a cart of sale lines', () => {
+      const result = evaluateDiscount([saleSofa, saleBed], [rule({ appliesToSalePrices: false })], null, NOW);
+      expect(result).toMatchObject({ applied: null, couponOutcome: 'none', couponProblem: null });
+    });
+
+    it('a coupon with the switch off on a cart of only sale lines is invalid with sale_prices, not a ₪0 discount', () => {
+      const code = coupon({ value: 10, appliesToSalePrices: false });
+      const result = evaluateDiscount([saleSofa, saleBed], [], code, NOW);
+      expect(result).toMatchObject({ applied: null, couponOutcome: 'invalid', couponProblem: 'sale_prices' });
+      expect(couponProblem(code, eligibility(code, [saleSofa, saleBed]), NOW)).toBe('sale_prices');
+      expect(couponError(code, eligibility(code, [saleSofa, saleBed]), NOW)).toBe('הקופון לא חל על מוצרים במחיר מבצע');
+      // With a regular line too, it applies to that line only.
+      expect(evaluateDiscount([saleSofa, saleBed, lamp], [], code, NOW).applied?.amount).toBe(5_000);
+    });
+
+    it('a coupon that targets nothing in the cart, sale lines or not, stays not_applicable', () => {
+      const code = coupon({ appliesToSalePrices: false, target: 'products', targetIds: [99] });
+      expect(evaluateDiscount([saleSofa, lamp], [], code, NOW).couponProblem).toBe('not_applicable');
+      expect(eligibility(code, [saleSofa, lamp])).toEqual({ subtotal: 0, saleExcluded: false });
+      // Only the sale line is targeted: the exclusion is the reason.
+      const sofaOnly = { ...code, targetIds: [1] };
+      expect(eligibility(sofaOnly, [saleSofa, lamp])).toEqual({ subtotal: 0, saleExcluded: true });
+      // A plain number (no line detail) keeps the old reason.
+      expect(couponProblem(code, 0, NOW)).toBe('not_applicable');
     });
   });
 });

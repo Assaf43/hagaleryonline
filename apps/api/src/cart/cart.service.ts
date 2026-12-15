@@ -3,13 +3,17 @@ import type { CartErrorCode, CartLine, CartNotice, CartView, CouponProblem, Fulf
 import { FULFILLMENT } from '../catalog/catalog.repository.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { memberSavings, priceCart, regularDiscountLines, unpricedLine } from '../promotions/cart-pricing.js';
 import {
-  couponError,
-  couponProblemMessageHe,
-  eligibleSubtotal,
-  type DiscountLine,
-} from '../promotions/discount-engine.js';
+  hasMemberPricedLine,
+  memberDiscountLines,
+  memberSavings,
+  priceCart,
+  regularDiscountLines,
+  unpricedLine,
+  type PricingLine,
+} from '../promotions/cart-pricing.js';
+import { couponError, couponProblemMessageHe, eligibility, type DiscountLine } from '../promotions/discount-engine.js';
+import { salePrice, type SaleRule } from '../promotions/sale-price.js';
 import { normalizeCouponCode, PromotionsService } from '../promotions/promotions.service.js';
 import type { ShipmentItem } from '../shipping/shipping-provider.js';
 import { ShippingService } from '../shipping/shipping.service.js';
@@ -151,7 +155,8 @@ export class CartService implements OnModuleInit, OnModuleDestroy {
     if (owner.store && !existing) throw notFound();
     const orderable = await this.orderable(variantId, existing?.id);
     if (!orderable) throw notFound();
-    const { price, limit, fulfillment } = orderable;
+    const { limit, fulfillment } = orderable;
+    const price = orderable.guestPrice(await this.saleRules());
     if (limit < 1) throw unavailable();
     const { customerId } = owner;
 
@@ -171,7 +176,8 @@ export class CartService implements OnModuleInit, OnModuleDestroy {
           .id;
       }
       const key = { cartId_variantId: { cartId, variantId } };
-      // Adding again means the customer saw the current price: it becomes the line's reference price.
+      // Adding again means the customer saw the current price: it becomes the line's reference price. It is the guest
+      // unit price (the sale price while a sale applies), so a sale that starts or ends later shows the price notice.
       const item = await tx.cartItem.upsert({
         where: key,
         create: { cartId, variantId, quantity, unitPriceAtAdd: price },
@@ -224,15 +230,16 @@ export class CartService implements OnModuleInit, OnModuleDestroy {
   async applyCoupon(owner: CartOwner, rawCode: string): Promise<CartResult> {
     const code = normalizeCouponCode(rawCode);
     const cart = await this.resolve(owner);
-    // Checked at regular prices: the most lenient of the two pricings (decision 92) — a coupon that fits only at
-    // regular prices is still a valid entry, and the view then says whether member pricing beat it.
-    const lines: DiscountLine[] = cart
-      ? regularDiscountLines(
-          (await computeCartLines(this.prisma, cart.id, await this.catalog.snapshot()))
-            .filter((l) => l.available)
-            .map((l) => pricingLine(l, l.quantity)),
-        )
+    // Checked at guest prices (decision 92) — a coupon that fits only there is still a valid entry, and the view then
+    // says whether member pricing beat it — and, for a member, also at the member run's prices (decision 123): a coupon
+    // that skips sale lines but applies to member prices fits a sale line at its lower member price. Valid in either
+    // run → accepted; invalid in both → the guest run's reason.
+    const pricing: PricingLine[] = cart
+      ? (await computeCartLines(this.prisma, cart.id, await this.catalog.snapshot(), await this.saleRules()))
+          .filter((l) => l.available)
+          .map((l) => pricingLine(l, l.quantity))
       : [];
+    const lines: DiscountLine[] = regularDiscountLines(pricing);
     // No cart yet: a signed-in customer is still a member (a personal code is then "not applicable", never "sign in").
     const buyer = cart
       ? await this.buyer(cart.id, owner)
@@ -246,10 +253,19 @@ export class CartService implements OnModuleInit, OnModuleDestroy {
       customer,
       isMember: buyer.isMember,
     });
+    const now = new Date();
+    const context = { isMember: buyer.isMember };
     const message = problem
       ? couponProblemMessageHe(problem, null)
-      : couponError(found, found ? eligibleSubtotal(found, lines) : 0, new Date(), { isMember: buyer.isMember });
-    if (message) throw new CouponRefused(message);
+      : couponError(found, found ? eligibility(found, lines) : 0, now, context);
+    const memberFits =
+      message !== null &&
+      problem === null &&
+      found !== null &&
+      buyer.isMember &&
+      hasMemberPricedLine(pricing) &&
+      couponError(found, eligibility(found, memberDiscountLines(pricing)), now, context) === null;
+    if (message && !memberFits) throw new CouponRefused(message);
     // A valid coupon has eligible lines, so there is a cart.
     await this.prisma.cart.update({ where: { id: cart!.id }, data: { couponCode: code } });
     return { view: await this.buildView(cart!.id, [], owner), token: cookieOf(owner) };
@@ -368,7 +384,9 @@ export class CartService implements OnModuleInit, OnModuleDestroy {
   async shippableItems(owner: CartOwner): Promise<ShipmentItem[]> {
     const cart = await this.resolve(owner);
     if (!cart) return [];
-    return shipmentItems(await computeCartLines(this.prisma, cart.id, await this.catalog.snapshot()));
+    return shipmentItems(
+      await computeCartLines(this.prisma, cart.id, await this.catalog.snapshot(), await this.saleRules()),
+    );
   }
 
   /**
@@ -409,22 +427,42 @@ export class CartService implements OnModuleInit, OnModuleDestroy {
     return { id: cart.id };
   }
 
-  /** A shown variant's current price, fulfillment and line limit (for this cart); null when it is not shown. */
+  /**
+   * A shown variant's fulfillment, line limit (for this cart) and current guest unit price under the live sale rules
+   * (`guestPrice`); null when it is not shown.
+   */
   private async orderable(
     variantId: number,
     cartId?: string,
     db: Prisma.TransactionClient | PrismaService = this.prisma,
     snapshot?: CatalogSnapshot,
   ) {
-    const shown = findShown(snapshot ?? (await this.catalog.snapshot()), variantId);
+    const catalog = snapshot ?? (await this.catalog.snapshot());
+    const shown = findShown(catalog, variantId);
     const variant = await db.variant.findUnique({
       where: { id: variantId },
-      select: { price: true, fulfillment: true, active: true },
+      select: { price: true, compareAtPrice: true, fulfillment: true, active: true },
     });
     if (!shown || !variant?.active) return null;
     const fulfillment = FULFILLMENT[variant.fulfillment];
     const stock = (await availableStock(db, [variantId], cartId)).get(variantId) ?? 0;
-    return { price: variant.price, fulfillment, limit: lineLimit(fulfillment, stock) };
+    // The same helper and inputs as the cart line (cart-lines.ts) and the catalog card.
+    const input = {
+      productId: shown.product.id,
+      categoryPathIds: catalog.categoriesById.get(shown.product.categoryId)?.pathIds ?? [],
+      price: variant.price,
+      compareAtPrice: variant.compareAtPrice,
+    };
+    return {
+      fulfillment,
+      limit: lineLimit(fulfillment, stock),
+      guestPrice: (saleRules: SaleRule[]) => salePrice(input, saleRules).unitPrice,
+    };
+  }
+
+  /** The live sale rules (decision 118), read once per request. */
+  private saleRules(): Promise<SaleRule[]> {
+    return this.promotions.saleRules();
   }
 
   /**
@@ -452,7 +490,7 @@ export class CartService implements OnModuleInit, OnModuleDestroy {
    * and for a guest the hint of what a member would save on the same cart.
    */
   private async buildView(cartId: string, requestNotices: CartNotice[], owner: CartOwner): Promise<CartView> {
-    const computed = await computeCartLines(this.prisma, cartId, await this.catalog.snapshot());
+    const computed = await computeCartLines(this.prisma, cartId, await this.catalog.snapshot(), await this.saleRules());
 
     const notices: CartNotice[] = [...requestNotices];
     for (const line of computed) {
@@ -471,9 +509,11 @@ export class CartService implements OnModuleInit, OnModuleDestroy {
         fix.quantity = limit;
         notices.push(clampedNotice(variantId, fulfillment, limit));
       }
-      if (line.unitPrice !== line.unitPriceAtAdd) {
+      // The guest unit price (decision 118): a sale that starts or ends is a price change like any other.
+      const guestPrice = line.salePrice.unitPrice;
+      if (guestPrice !== line.unitPriceAtAdd) {
         // Shown once: from now on the new price is the line's reference price.
-        fix.unitPriceAtAdd = line.unitPrice;
+        fix.unitPriceAtAdd = guestPrice;
         notices.push({ variantId, kind: 'price_changed', messageHe: `המחיר של ${line.modelName} עודכן` });
       }
       if (Object.keys(fix).length > 0)
@@ -527,7 +567,7 @@ export class CartService implements OnModuleInit, OnModuleDestroy {
       const { variantId, available, shown, limit, fulfillment } = line;
       // An unavailable line keeps its saved quantity (shown at its regular price, but left out of totals and checkout).
       const quantity = available ? line.quantity : line.storedQuantity;
-      const price = pricedLines.get(variantId) ?? unpricedLine(line.unitPrice, quantity);
+      const price = pricedLines.get(variantId) ?? unpricedLine(pricingLine(line, quantity));
       return {
         variantId,
         productSlug: line.productSlug,
@@ -536,9 +576,11 @@ export class CartService implements OnModuleInit, OnModuleDestroy {
         optionLabels: line.optionLabels,
         image: line.image,
         unitPrice: price.unitPrice,
+        struckUnitPrice: price.struckUnitPrice,
         compareAtPrice: line.compareAtPrice,
         memberPrice: line.memberPrice,
         atMemberPrice: price.atMemberPrice,
+        atSalePrice: price.atSalePrice,
         quantity,
         lineTotal: price.lineTotal,
         maxQuantity: limit,

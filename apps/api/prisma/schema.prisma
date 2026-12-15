@@ -77,31 +77,31 @@ model Room {
 }
 
 model Product {
-  id               Int      @id @default(autoincrement())
+  id               Int                @id @default(autoincrement())
   favoritedBy      CustomerFavorite[]
-  slug             String   @unique
+  slug             String             @unique
   /// English model name, required and unique (decision 46), e.g. ALBA.
-  modelName        String   @unique @map("model_name")
-  nameHe           String   @map("name_he")
-  descriptionHe    String   @default("") @map("description_he")
-  categoryId       Int      @map("category_id")
-  countryOfOrigin  String?  @map("country_of_origin")
-  warrantyMonths   Int?     @map("warranty_months")
-  careHe           String?  @map("care_he")
-  requiresAssembly Boolean  @default(false) @map("requires_assembly")
-  active           Boolean  @default(true)
+  modelName        String             @unique @map("model_name")
+  nameHe           String             @map("name_he")
+  descriptionHe    String             @default("") @map("description_he")
+  categoryId       Int                @map("category_id")
+  countryOfOrigin  String?            @map("country_of_origin")
+  warrantyMonths   Int?               @map("warranty_months")
+  careHe           String?            @map("care_he")
+  requiresAssembly Boolean            @default(false) @map("requires_assembly")
+  active           Boolean            @default(true)
   /// Fill the "goes with" / "similar" rows with automatic results after the manual picks (decision 67).
-  goesWithAutofill Boolean  @default(true) @map("goes_with_autofill")
-  similarAutofill  Boolean  @default(true) @map("similar_autofill")
+  goesWithAutofill Boolean            @default(true) @map("goes_with_autofill")
+  similarAutofill  Boolean            @default(true) @map("similar_autofill")
   /// "Recommended" sort: lower first.
-  sortOrder        Int      @default(0) @map("sort_order")
+  sortOrder        Int                @default(0) @map("sort_order")
   /// "Best sellers" sort: higher first. Updated from orders in a later phase.
-  popularity       Int      @default(0)
+  popularity       Int                @default(0)
   /// Denormalized text for search (decision 47): model name, SKUs, Hebrew name, description,
   /// category and attribute labels. Rebuilt whenever the product changes; trigram-indexed.
-  searchText       String   @default("") @map("search_text")
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  searchText       String             @default("") @map("search_text")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
 
   category        Category                @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   rooms           ProductRoom[]
@@ -692,20 +692,23 @@ model Order {
 
 /// One order line: a snapshot of what was bought. The variant link is cleared if the variant is ever deleted.
 model OrderItem {
-  id            Int     @id @default(autoincrement())
-  orderId       String  @map("order_id") @db.Uuid
-  variantId     Int?    @map("variant_id")
-  sku           String
-  modelName     String  @map("model_name")
-  nameHe        String  @map("name_he")
+  id              Int     @id @default(autoincrement())
+  orderId         String  @map("order_id") @db.Uuid
+  variantId       Int?    @map("variant_id")
+  sku             String
+  modelName       String  @map("model_name")
+  nameHe          String  @map("name_he")
   /// Hebrew option labels in axis order.
-  optionLabels  Json    @map("option_labels")
+  optionLabels    Json    @map("option_labels")
   /// Agorot, VAT included: the price actually charged.
-  unitPrice     Int     @map("unit_price")
-  quantity      Int
-  lineTotal     Int     @map("line_total")
+  unitPrice       Int     @map("unit_price")
+  quantity        Int
+  lineTotal       Int     @map("line_total")
   /// The unit price charged was the variant's member price (decision 91).
-  atMemberPrice Boolean @default(false) @map("at_member_price")
+  atMemberPrice   Boolean @default(false) @map("at_member_price")
+  /// The line was sold at a sale price (decisions 118–119) set by this `sale_price` promotion (null when none applied).
+  salePromotionId Int?    @map("sale_promotion_id")
+  atSalePrice     Boolean @default(false) @map("at_sale_price")
 
   order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   variant Variant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
@@ -860,6 +863,9 @@ enum PromotionKind {
   /// A template for personal codes (decision 93–94, spec §5.2): no code of its own; each `PersonalCode` reads its
   /// terms from it when used.
   PERSONAL_TEMPLATE @map("personal_template")
+  /// "מחיר מבצע" (decisions 118–119): a percent off the unit price of the matching variants, shown struck on cards and
+  /// applied before member prices and coupons. Never a discount-engine candidate; no code, limit, minimum or members.
+  SALE_PRICE        @map("sale_price")
 
   @@map("promotion_kind")
 }
@@ -916,6 +922,9 @@ model Promotion {
   /// "חל גם על מחירי מועדון" (decision 92): off → a line bought at its member price is not eligible (nor counted
   /// toward the minimum); on → the promotion is computed on the member price.
   appliesToMemberPrices Boolean         @default(false) @map("applies_to_member_prices")
+  /// "חל גם על מוצרים במחיר מבצע" (decision 122): off → a line sold at a sale price is not eligible (nor counted toward
+  /// the minimum). Meaningless on a `sale_price` row (stored true).
+  appliesToSalePrices   Boolean         @default(true) @map("applies_to_sale_prices")
   createdAt             DateTime        @default(now()) @map("created_at")
   updatedAt             DateTime        @updatedAt @map("updated_at")
 
@@ -1160,13 +1169,13 @@ model Customer {
   sessions         CustomerSession[]
   otpCodes         OtpCode[]
   orders           Order[]
-  carts            Cart[]            @relation("CartCustomer")
-  storeCarts       Cart[]            @relation("CartStoreCustomer")
+  carts            Cart[]             @relation("CartCustomer")
+  storeCarts       Cart[]             @relation("CartStoreCustomer")
   tickets          SupportTicket[]
   marketingContact MarketingContact?
   personalCodes    PersonalCode[]
   favorites        CustomerFavorite[]
-  createdBySeller  AdminUser?        @relation(fields: [createdBySellerId], references: [id], onDelete: Restrict)
+  createdBySeller  AdminUser?         @relation(fields: [createdBySellerId], references: [id], onDelete: Restrict)
 
   @@map("customers")
 }
@@ -1382,20 +1391,20 @@ model CustomerFavorite {
 /// Site details (Phase 8 §4.4): one row (id 1, SQL CHECK, inserted by migration content_pages with today's interim
 /// values). Replaces the storefront's SUPPORT_CONTACT and SHIPPING_INFO.
 model SiteContent {
-  id           Int      @id @default(1)
-  supportPhone String   @map("support_phone")
-  supportEmail String   @map("support_email")
+  id                   Int      @id @default(1)
+  supportPhone         String   @map("support_phone")
+  supportEmail         String   @map("support_email")
   /// Digits only, international form without "+" (for https://wa.me/<number>).
-  whatsapp     String
+  whatsapp             String
   /// Product-page shipping text: inline rich text (`sanitizeContentHtml(…, 'inline')`).
-  shippingHtml String   @map("shipping_html")
+  shippingHtml         String   @map("shipping_html")
   /// Seeded interim values not yet saved by an editor (decision 100).
-  interim      Boolean  @default(true)
+  interim              Boolean  @default(true)
   /// Accessibility coordinator shown on the accessibility statement page (9d-1); all optional.
-  a11yCoordinatorName  String? @map("a11y_coordinator_name")
-  a11yCoordinatorPhone String? @map("a11y_coordinator_phone")
-  a11yCoordinatorEmail String? @map("a11y_coordinator_email")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  a11yCoordinatorName  String?  @map("a11y_coordinator_name")
+  a11yCoordinatorPhone String?  @map("a11y_coordinator_phone")
+  a11yCoordinatorEmail String?  @map("a11y_coordinator_email")
+  updatedAt            DateTime @updatedAt @map("updated_at")
 
   @@map("site_content")
 }
@@ -1610,8 +1619,8 @@ enum ErrorEventKind {
 }
 
 enum ErrorEventSource {
-  API @map("api")
-  SSR @map("ssr")
+  API            @map("api")
+  SSR            @map("ssr")
   STAGING_DEPLOY @map("staging_deploy")
 
   @@map("error_event_source")

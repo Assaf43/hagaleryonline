@@ -163,8 +163,8 @@ export class CheckoutService {
     if (!locality) throw fieldError('address.localityId', MESSAGES['address.localityId']);
     const snapshot = await this.catalog.snapshot();
 
-    // 2. Lines and shipping quote, without locks.
-    const quoted = orderable(await computeCartLines(this.prisma, cart.id, snapshot));
+    // 2. Lines and shipping quote, without locks (only the shipment is used: prices are recomputed under the locks).
+    const quoted = orderable(await computeCartLines(this.prisma, cart.id, snapshot, await this.promotions.saleRules()));
     if (quoted.length === 0) throw emptyCart();
     await this.quote(toShipment(quoted), input);
 
@@ -190,7 +190,11 @@ export class CheckoutService {
         ).map((i) => i.variantId);
         await lockVariants(tx, variantIds);
 
-        const lines = orderable(await computeCartLines(tx, cart.id, snapshot));
+        // The live sale rules (decision 118), read — not locked — from the shared 60 s cache (outside this transaction,
+        // dates checked now): a sale that started or ended since the customer saw the cart changes the total, so the old
+        // `expectedTotal` is refused below (`price_changed`). A promotion save clears the cache.
+        const saleRules = await this.promotions.saleRules();
+        const lines = orderable(await computeCartLines(tx, cart.id, snapshot, saleRules));
         // Every validated line must be under its lock: a line added to the cart after the ids were read is not,
         // so the cart changed under us (fail closed rather than validate it unlocked).
         const locked = new Set(variantIds);
@@ -282,6 +286,8 @@ export class CheckoutService {
                 quantity: l.storedQuantity,
                 lineTotal: priced.lines[i].lineTotal,
                 atMemberPrice: priced.lines[i].atMemberPrice,
+                atSalePrice: priced.lines[i].atSalePrice,
+                salePromotionId: priced.lines[i].salePromotionId,
               })),
             },
           },

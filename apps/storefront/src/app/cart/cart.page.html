@@ -38,13 +38,12 @@
                 }
                 @if (l.available) {
                   <span class="unit">
-                    <span
-                      class="num"
-                      [class.sale]="!l.atMemberPrice && l.compareAtPrice !== null && l.compareAtPrice > l.unitPrice"
-                      >{{ price(l.unitPrice) }}</span
-                    >
-                    @if (l.compareAtPrice !== null && l.compareAtPrice > l.unitPrice) {
-                      <s class="old num"><span class="visually-hidden">במקום </span>{{ price(l.compareAtPrice) }}</s>
+                    <span class="num" [class.sale]="isSale(l)">{{ price(l.unitPrice) }}</span>
+                    @if (struck(l); as old) {
+                      <s class="old num"
+                        ><span class="visually-hidden">{{ struckSr }}</span
+                        >{{ price(old) }}</s
+                      >
                     }
                     @if (l.atMemberPrice) {
                       <span class="member-label">{{ memberLabel }}</span>

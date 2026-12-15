@@ -11,9 +11,12 @@ import type {
   SitemapData,
 } from '@hg/models';
 import { CacheStore } from '../cache/cache-store.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { PromotionsService } from '../promotions/promotions.service.js';
+import type { SaleRule } from '../promotions/sale-price.js';
 import type { CatalogSnapshot, SnapshotCategory, SnapshotProduct } from './catalog-snapshot.js';
 import { CatalogRepository } from './catalog.repository.js';
-import { queryProducts, toCard } from './product-query.js';
+import { queryProducts, salePricer, toCard } from './product-query.js';
 import { relatedProducts } from './related.js';
 import { SearchProvider } from './search/search-provider.js';
 import { normalizeSearchText, tokenizeQuery } from './search/search-text.js';
@@ -29,7 +32,17 @@ export class CatalogService {
     private readonly repository: CatalogRepository,
     private readonly search: SearchProvider,
     private readonly cache: CacheStore,
+    private readonly promotions: PromotionsService,
+    private readonly prisma: PrismaService,
   ) {}
+
+  /**
+   * The live sale rules for one request (decisions 118-119). Read next to the snapshot, never baked into it: a sale
+   * that starts or ends shows without waiting for the 60 s snapshot cache (spec §6.1).
+   */
+  private saleRules(now: Date): Promise<SaleRule[]> {
+    return this.promotions.saleRules(now);
+  }
 
   snapshot(): Promise<CatalogSnapshot> {
     return this.cache.wrap('catalog:snapshot', CATALOG_TTL_MS, () => this.repository.loadSnapshot());
@@ -72,13 +85,15 @@ export class CatalogService {
   }
 
   async products(query: ProductListQuery): Promise<ProductListResponse> {
-    const snapshot = await this.snapshot();
+    const now = new Date();
+    const [snapshot, saleRules] = await Promise.all([this.snapshot(), this.saleRules(now)]);
     const searchScores = query.q ? await this.search.search(query.q) : undefined;
-    return queryProducts(snapshot, query, { searchScores, now: new Date() });
+    return queryProducts(snapshot, query, { searchScores, now, saleRules });
   }
 
   async product(slug: string): Promise<ProductDetail | null> {
-    return this.repository.findProductDetail(slug, await this.snapshot());
+    const [snapshot, saleRules] = await Promise.all([this.snapshot(), this.saleRules(new Date())]);
+    return this.repository.findProductDetail(slug, snapshot, saleRules);
   }
 
   /** "Goes with" and "similar" rows of a product page (PRD-12); null when the product is not shown. */
@@ -88,7 +103,8 @@ export class CatalogService {
     if (!product) return null;
     const { goesWith, similar } = relatedProducts(snapshot, product);
     const now = new Date();
-    const card = (p: SnapshotProduct) => toCard(snapshot, p, p.variants, now, undefined);
+    const price = salePricer(snapshot, await this.saleRules(now));
+    const card = (p: SnapshotProduct) => toCard(snapshot, p, p.variants, now, undefined, price);
     return { goesWith: goesWith.map(card), similar: similar.map(card) };
   }
 
@@ -98,10 +114,11 @@ export class CatalogService {
     const snapshot = await this.snapshot();
     const byId = new Map(snapshot.products.map((p) => [p.id, p]));
     const now = new Date();
+    const price = salePricer(snapshot, await this.saleRules(now));
     return ids
       .map((id) => byId.get(id))
       .filter((p) => p !== undefined)
-      .map((p) => toCard(snapshot, p, p.variants, now, undefined));
+      .map((p) => toCard(snapshot, p, p.variants, now, undefined, price));
   }
 
   /** What sitemap.xml lists (NFR-06): shown products, and categories/rooms that have one (like the menu). */
@@ -129,12 +146,13 @@ export class CatalogService {
     const terms = tokenizeQuery(q);
     if (terms.length === 0) return { products: [], categories: [] };
 
-    const [snapshot, scores] = await Promise.all([this.snapshot(), this.search.search(q)]);
-    const { items } = queryProducts(
-      snapshot,
-      { pageSize: SUGGEST_PRODUCTS },
-      { searchScores: scores, now: new Date() },
-    );
+    const now = new Date();
+    const [snapshot, scores, saleRules] = await Promise.all([
+      this.snapshot(),
+      this.search.search(q),
+      this.saleRules(now),
+    ]);
+    const { items } = queryProducts(snapshot, { pageSize: SUGGEST_PRODUCTS }, { searchScores: scores, now, saleRules });
 
     const withProducts = categoriesWithProducts(snapshot);
     const categories = [...snapshot.categoriesById.values()]

@@ -16,6 +16,8 @@ const card = (id: number): ProductCard => ({
   nameHe: `מוצר ${id}`,
   priceFrom: 100000,
   compareAtFrom: null,
+  struckFrom: null,
+  savingsFrom: null,
   discountPercent: null,
   memberPriceFrom: null,
   memberPriceFromRegular: null,

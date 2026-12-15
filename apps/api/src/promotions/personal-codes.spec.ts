@@ -36,6 +36,7 @@ function template(patch: Partial<PromotionRule> = {}): PromotionRule {
     isWelcome: false,
     membersOnly: false,
     appliesToMemberPrices: false,
+    appliesToSalePrices: true,
     ...patch,
   };
 }
@@ -54,7 +55,7 @@ function state(patch: Partial<PersonalCodeState> = {}, rule: Partial<PromotionRu
 }
 
 const owner: PersonalCodeBuyer = { customerId: OWNER, isMember: true, hasPaidOrder: false };
-const line = { productId: 1, categoryPathIds: [1], lineTotal: 100_000, atMemberPrice: false };
+const line = { productId: 1, categoryPathIds: [1], lineTotal: 100_000, atMemberPrice: false, atSalePrice: false };
 
 describe('generateCode', () => {
   it('is "NST-" + 8 characters of the unambiguous alphabet, already in its normalized form', () => {

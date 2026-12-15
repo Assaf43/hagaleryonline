@@ -106,7 +106,20 @@
 }
 
 .line-price {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-1);
   font-weight: 700;
+}
+
+.sale {
+  color: var(--color-sale);
+}
+
+.old {
+  color: var(--color-text-secondary);
+  font-size: var(--font-small);
+  font-weight: 400;
 }
 
 .foot {

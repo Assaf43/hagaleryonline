@@ -48,6 +48,7 @@ function variant(
     sku,
     price,
     compareAtPrice: null,
+    salePrice: { unitPrice: price, struck: null, savings: null, percent: null, salePromotionId: null },
     memberPrice: null,
     inStock: fulfillment === 'in_stock',
     fulfillment,
@@ -71,6 +72,15 @@ const variants = [v4, v6, v2, v5, v3, v1];
 describe('variant selection', () => {
   it('default prefers in stock, then lowest price', () => {
     expect(resolveSelection(variants, axes, {}).variant.sku).toBe('V1');
+  });
+
+  it('ranks by the displayed (sale) price, not the regular price (decision 118)', () => {
+    const cheap = variant('CHEAP', { color: 'beige' }, 'in_stock', 3000);
+    // Regular 4000, but 30% off: 2800 shown and charged.
+    const sale = variant('SALE', { color: 'green' }, 'in_stock', 4000);
+    sale.salePrice = { unitPrice: 2800, struck: 4000, savings: 1200, percent: 30, salePromotionId: 1 };
+    expect(resolveSelection([cheap, sale], axes, {}).variant.sku).toBe('SALE');
+    expect(resolveSelection([sale, cheap], axes, {}).variant.sku).toBe('SALE');
   });
 
   it('default falls back to API order on a full tie', () => {

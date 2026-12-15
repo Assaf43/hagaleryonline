@@ -5,6 +5,7 @@ import { insertSizeAxis, SIZE_AXIS, sizeAxis } from '../catalog/size-axis.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { PricingLine } from '../promotions/cart-pricing.js';
+import { salePrice, type SalePrice, type SaleRule } from '../promotions/sale-price.js';
 import type { ShipmentItem } from '../shipping/shipping-provider.js';
 import { availableStock } from './available-stock.js';
 import { lineLimit } from './cart-rules.js';
@@ -29,6 +30,11 @@ export interface ComputedLine {
   available: boolean;
   /** The current regular unit price. What a cart pays per unit is decided by `priceCart` (cart-pricing.ts) only. */
   unitPrice: number;
+  /**
+   * The sale helper's result for the variant now (decision 118): `salePrice.unitPrice` is the guest unit price — the
+   * price a card shows a guest, the line's reference for the price-change notice (`unitPriceAtAdd`).
+   */
+  salePrice: SalePrice;
   /** The variant's club member price (decision 91); null when it has none. */
   memberPrice: number | null;
   compareAtPrice: number | null;
@@ -47,11 +53,15 @@ export interface ComputedLine {
   categoryPathIds: number[];
 }
 
-/** Every line of a cart in cart order (added first, then variant id), recomputed with `db` (a transaction or not). */
+/**
+ * Every line of a cart in cart order (added first, then variant id), recomputed with `db` (a transaction or not).
+ * `saleRules` are the live sale rules (`PromotionsService.saleRules`), read once by the caller for the request.
+ */
 export async function computeCartLines(
   db: Prisma.TransactionClient | PrismaService,
   cartId: string,
   snapshot: CatalogSnapshot,
+  saleRules: SaleRule[],
 ): Promise<ComputedLine[]> {
   const items = await db.cartItem.findMany({
     where: { cartId },
@@ -84,6 +94,8 @@ export async function computeCartLines(
     const v = item.variant;
     const { shown, limit } = availability(snapshot, item.variantId, v, stock);
     const available = limit >= 1;
+    const productId = v.product.id;
+    const categoryPathIds = shown ? (snapshot.categoriesById.get(shown.product.categoryId)?.pathIds ?? []) : [];
     return {
       variantId: item.variantId,
       sku: v.sku,
@@ -93,6 +105,7 @@ export async function computeCartLines(
       shown: !!shown,
       available,
       unitPrice: v.price,
+      salePrice: salePrice({ productId, categoryPathIds, price: v.price, compareAtPrice: v.compareAtPrice }, saleRules),
       memberPrice: v.memberPrice,
       compareAtPrice: v.compareAtPrice,
       unitPriceAtAdd: item.unitPriceAtAdd,
@@ -104,8 +117,8 @@ export async function computeCartLines(
       optionLabels: shown ? optionLabels(snapshot, shown.product, shown.variant) : [],
       image: shown ? lineImage(shown.product, shown.variant) : null,
       topCategoryId: shown ? topCategoryId(snapshot, shown.product) : null,
-      productId: v.product.id,
-      categoryPathIds: shown ? (snapshot.categoriesById.get(shown.product.categoryId)?.pathIds ?? []) : [],
+      productId,
+      categoryPathIds,
     };
   });
 }
@@ -118,6 +131,7 @@ export function pricingLine(line: ComputedLine, quantity: number): PricingLine {
     quantity,
     price: line.unitPrice,
     memberPrice: line.memberPrice,
+    salePrice: line.salePrice,
   };
 }
 

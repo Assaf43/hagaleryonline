@@ -66,6 +66,15 @@
                         >{{ memberLabel }} <bdi>{{ price(line.unitPrice) }}</bdi></span
                       >
                     }
+                    @if (line.atSalePrice && line.struckUnitPrice; as struck) {
+                      <span class="muted sale-price"
+                        >{{ saleLabel }} <bdi>{{ price(line.unitPrice) }}</bdi>
+                        <s
+                          ><span class="visually-hidden">{{ struckSr }}</span
+                          ><bdi>{{ price(struck) }}</bdi></s
+                        ></span
+                      >
+                    }
                   </span>
                   <bdi>{{ price(line.lineTotal) }}</bdi>
                 </li>

@@ -28,6 +28,7 @@ const COUPON: AdminPromotion = {
   validityDays: null,
   membersOnly: false,
   appliesToMemberPrices: false,
+  appliesToSalePrices: true,
   active: true,
   createdAt: '2026-11-01T10:00:00.000Z',
   updatedAt: '2026-11-01T10:00:00.000Z',
@@ -116,6 +117,7 @@ describe('promotion form', () => {
       isWelcome: false,
       membersOnly: false,
       appliesToMemberPrices: false,
+      appliesToSalePrices: true,
     });
     expect(promotionInput(valid({ code: ' sale‏10 ' })).input?.code).toBe('SALE10');
     // Whole shekels: "150" and "150.00" are fine.
@@ -176,6 +178,59 @@ describe('promotion form', () => {
     expect(
       promotionInput(valid({ kind: 'automatic', membersOnly: true, appliesToMemberPrices: true })).input,
     ).toMatchObject({ membersOnly: true, appliesToMemberPrices: true });
+  });
+
+  it('the sale-prices switch (decision 122): on by default, read from the promotion, sent for every discount kind', () => {
+    expect(emptyForm().appliesToSalePrices).toBe(true);
+    expect(toForm({ ...COUPON, appliesToSalePrices: false }).appliesToSalePrices).toBe(false);
+    for (const kind of ['coupon', 'automatic', 'personal_template'] as const)
+      expect(promotionInput(valid({ kind, appliesToSalePrices: false })).input?.appliesToSalePrices).toBe(false);
+    expect(promotionInput(valid()).input?.appliesToSalePrices).toBe(true);
+  });
+
+  it('a sale price (decisions 118-119): percent 1-90 on categories or products, none of the order-discount fields', () => {
+    const sale = (patch: Partial<PromotionForm> = {}) =>
+      valid({ kind: 'sale_price', target: 'categories', categoryIds: [3], value: '30', ...patch });
+    const { input, errors } = promotionInput(
+      sale({
+        code: 'IGNORED',
+        discountType: 'fixed',
+        minSubtotal: '500',
+        usageLimit: '5',
+        membersOnly: true,
+        appliesToMemberPrices: true,
+        appliesToSalePrices: false,
+        isWelcome: true,
+        validityDays: '14',
+      }),
+    );
+    expect(errors).toEqual({});
+    expect(input).toMatchObject({
+      kind: 'sale_price',
+      code: null,
+      discountType: 'percent',
+      value: 30,
+      target: 'categories',
+      targetIds: [3],
+      minSubtotal: 0,
+      usageLimit: null,
+      validityDays: null,
+      isWelcome: false,
+      membersOnly: false,
+      appliesToMemberPrices: false,
+      appliesToSalePrices: true,
+    });
+    expect(promotionInput(sale({ value: '90' })).errors).toEqual({});
+    expect(promotionInput(sale({ value: '1' })).errors).toEqual({});
+    for (const bad of ['0', '91', '100', '12.5', ''])
+      expect(promotionInput(sale({ value: bad })).errors.value).toBe('מספר שלם בין 1 ל-90');
+    // Never on the whole order.
+    expect(promotionInput(sale({ target: 'order' })).errors.targetIds).toBe('צריך לבחור לפחות קטגוריה אחת');
+    expect(promotionInput(sale({ target: 'products', products: [] })).errors.targetIds).toBe(
+      'צריך לבחור לפחות מוצר אחד',
+    );
+    // 90 is the ceiling of a sale price only.
+    expect(promotionInput(valid({ value: '95' })).errors).toEqual({});
   });
 
   it('automatic promotions have no code and no usage limit', () => {

@@ -293,6 +293,88 @@ describe('Promotions admin (e2e, ADM-05, spec §6)', () => {
     expect(welcome).toMatchObject({ isWelcome: true, membersOnly: true });
   });
 
+  it('sale_price: refuses what does not fit a sale, creates a valid one audited, and saleRules reads it', async () => {
+    const sale = (over: Partial<AdminPromotionInput> = {}): AdminPromotionInput =>
+      automatic({
+        name: 'ZZ מחיר מבצע',
+        kind: 'sale_price',
+        value: 25,
+        target: 'categories',
+        targetIds: [parentCategory],
+        ...over,
+      });
+    const bad: [Partial<AdminPromotionInput>, string][] = [
+      [{ code: 'ZZSALE' }, 'code'],
+      [{ usageLimit: 5 }, 'usageLimit'],
+      [{ minSubtotal: 10_000 }, 'minSubtotal'],
+      [{ membersOnly: true }, 'membersOnly'],
+      [{ isWelcome: true }, 'isWelcome'],
+      [{ discountType: 'fixed', value: 1_000 }, 'discountType'],
+      [{ target: 'order', targetIds: [] }, 'target'],
+      [{ value: 91 }, 'value'],
+    ];
+    const before = await prisma.promotion.count();
+    for (const [over, field] of bad) {
+      const res = await owner.post('/promotions', sale(over));
+      expect({ status: res.status, body: res.body as unknown }, field).toMatchObject({
+        status: 400,
+        body: { code: 'invalid', field },
+      });
+    }
+    expect(await prisma.promotion.count()).toBe(before);
+
+    const made = await create(sale());
+    expect(made).toMatchObject({ kind: 'sale_price', value: 25, appliesToSalePrices: true, code: null });
+    const entry = (await audit()).find((e) => e.action === 'promotion.create' && e.entityId === String(made.id));
+    expect(entry?.after).toMatchObject({ סוג: 'מחיר מבצע' });
+
+    const promotions = app.get(PromotionsService);
+    const rules = await promotions.saleRules();
+    expect(rules.find((r) => r.id === made.id)).toMatchObject({
+      percent: 25,
+      target: 'categories',
+      targetIds: [parentCategory],
+    });
+    // An edit clears the cache too: the new percent is read at once (the rows are cached for 60 s).
+    await owner.put(`/promotions/${made.id}`, sale({ value: 40 })).expect(200);
+    expect((await promotions.saleRules()).find((r) => r.id === made.id)).toMatchObject({ percent: 40 });
+    // The kind is fixed both ways: a sale price never becomes an order discount, nor an order discount a sale price.
+    const toAutomatic = await owner.put(`/promotions/${made.id}`, automatic({ name: 'ZZ מחיר מבצע' })).expect(400);
+    expect(toAutomatic.body).toMatchObject({ code: 'invalid', field: 'kind' });
+    const plain = await create(automatic({ name: 'ZZ אוטומטי לפני מבצע' }));
+    const toSale = await owner.put(`/promotions/${plain.id}`, sale()).expect(400);
+    expect(toSale.body).toMatchObject({ code: 'invalid', field: 'kind' });
+    expect((await prisma.promotion.findUniqueOrThrow({ where: { id: plain.id } })).kind).toBe('AUTOMATIC');
+    // A save clears the cache: deactivating removes the rule at once.
+    await owner.post(`/promotions/${made.id}/deactivate`).expect(200);
+    expect((await promotions.saleRules()).some((r) => r.id === made.id)).toBe(false);
+    // A sale_price row is never an automatic-promotion candidate.
+    expect((await promotions.automatic(prisma)).some((r) => r.id === made.id)).toBe(false);
+  });
+
+  it('round-trips appliesToSalePrices on coupon, automatic and template: default true, missing keeps it', async () => {
+    const a = await create(coupon({ name: 'ZZ מחיר מבצע 1', code: 'ZZSP1' }));
+    expect(a.appliesToSalePrices).toBe(true);
+    const b = await create(automatic({ name: 'ZZ מחיר מבצע 2', appliesToSalePrices: false }));
+    expect(b.appliesToSalePrices).toBe(false);
+    const c = await create(template({ name: 'ZZ מחיר מבצע 3', appliesToSalePrices: false }));
+    expect(c.appliesToSalePrices).toBe(false);
+    const row = await prisma.promotion.findUniqueOrThrow({ where: { id: b.id } });
+    expect(row.appliesToSalePrices).toBe(false);
+    const made = (await audit()).find((e) => e.action === 'promotion.create' && e.entityId === String(b.id));
+    expect(made?.after).toMatchObject({ 'חל גם על מוצרים במחיר מבצע': 'לא' });
+    const kept = (await owner.put(`/promotions/${b.id}`, automatic({ name: 'ZZ מחיר מבצע 2', value: 12 })).expect(200))
+      .body as AdminPromotion;
+    expect(kept).toMatchObject({ value: 12, appliesToSalePrices: false });
+    const flipped = (
+      await owner
+        .put(`/promotions/${b.id}`, automatic({ name: 'ZZ מחיר מבצע 2', appliesToSalePrices: true }))
+        .expect(200)
+    ).body as AdminPromotion;
+    expect(flipped.appliesToSalePrices).toBe(true);
+    await owner.post('/promotions', { ...coupon({ code: 'ZZSP9' }), appliesToSalePrices: 1 }).expect(400);
+  });
+
   it('deactivates (no delete), audits it, and the coupon stops applying', async () => {
     const created = await create(coupon({ name: 'ZZ להשבתה', code: 'ZZOFF' }));
     const off = (await owner.post(`/promotions/${created.id}/deactivate`).expect(200)).body as AdminPromotion;

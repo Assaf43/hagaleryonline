@@ -14,6 +14,10 @@ export function matchVariant(product: ProductDetail, choice: Record<string, stri
 
 /** A cart line the server priced at the member price (CLB-03): "מחיר מועדון: 4,500 ₪" (the unit price). */
 export const MEMBER_PRICE_LINE_HE = 'מחיר מועדון:';
+/** A cart line at a sale price (decision 118): "מחיר מבצע: 3,640 ₪ במקום 5,200 ₪" (the unit prices). */
+export const SALE_PRICE_LINE_HE = 'מחיר מבצע:';
+/** Screen-reader text before a struck price. */
+export const STRUCK_PRICE_SR_HE = 'במקום ';
 
 const valueOf = (event: Event) => (event.target as HTMLInputElement).value;
 
@@ -69,8 +73,14 @@ const valueOf = (event: Event) => (event.target as HTMLInputElement).value;
           </label>
         }
         @if (variant(); as v) {
-          <p class="muted">
-            מק"ט <bdi dir="ltr">{{ v.sku }}</bdi> · <bdi>{{ price(v.price) }}</bdi>
+          <p class="muted variant-price">
+            מק"ט <bdi dir="ltr">{{ v.sku }}</bdi> · <bdi>{{ price(v.salePrice.unitPrice) }}</bdi>
+            @if (v.salePrice.struck; as struck) {
+              &ngsp;<s
+                ><span class="visually-hidden">{{ struckSr }}</span
+                ><bdi>{{ price(struck) }}</bdi></s
+              >
+            }
             @if (!v.inStock) {
               · לא במלאי
             }
@@ -104,8 +114,17 @@ const valueOf = (event: Event) => (event.target as HTMLInputElement).value;
                   <bdi dir="ltr">{{ line.modelName }}</bdi> {{ line.nameHe }}
                   <span class="muted">{{ line.optionLabels.join(' · ') }}</span>
                   @if (line.atMemberPrice) {
-                    <span class="muted member-price"
+                    &ngsp;<span class="muted member-price"
                       >{{ memberLabel }} <bdi>{{ price(line.unitPrice) }}</bdi></span
+                    >
+                  }
+                  @if (line.atSalePrice && line.struckUnitPrice; as struck) {
+                    &ngsp;<span class="muted sale-price"
+                      >{{ saleLabel }} <bdi>{{ price(line.unitPrice) }}</bdi
+                      >&ngsp;<s
+                        ><span class="visually-hidden">{{ struckSr }}</span
+                        ><bdi>{{ price(struck) }}</bdi></s
+                      ></span
                     >
                   }
                   @if (!line.available) {
@@ -194,6 +213,8 @@ export class ProductPicker {
   });
   protected readonly price = formatPrice;
   protected readonly memberLabel = MEMBER_PRICE_LINE_HE;
+  protected readonly saleLabel = SALE_PRICE_LINE_HE;
+  protected readonly struckSr = STRUCK_PRICE_SR_HE;
   protected readonly valueOf = valueOf;
 
   protected async search(event: Event) {

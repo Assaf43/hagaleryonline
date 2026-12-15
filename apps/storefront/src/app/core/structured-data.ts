@@ -42,9 +42,12 @@ function largestUrl(image: { url: string; srcset?: string }): string {
 
 const shekels = (agorot: number): string => (agorot / 100).toFixed(2);
 
-/** Schema.org Product with Offer / AggregateOffer (NFR-05). Prices are shekels, including VAT. */
+/**
+ * Schema.org Product with Offer / AggregateOffer (NFR-05). Prices are shekels, including VAT: the displayed price
+ * (`salePrice.unitPrice`, decision 119), which is the price the cart charges.
+ */
 export function productJsonLd(p: ProductDetail, url: string, origin: string): object {
-  const prices = p.variants.map((v) => v.price);
+  const prices = p.variants.map((v) => v.salePrice.unitPrice);
   const description = plainText(p.descriptionHe, 500);
   const base = {
     '@context': 'https://schema.org',

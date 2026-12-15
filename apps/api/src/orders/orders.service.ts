@@ -184,7 +184,7 @@ export class OrdersService {
         await lockOrder(tx, found.id);
         const current = await tx.order.findUniqueOrThrow({
           where: { id: found.id },
-          include: { items: { select: { variantId: true, quantity: true } } },
+          include: { items: { select: { variantId: true, quantity: true, salePromotionId: true } } },
         });
         const now = new Date();
         if (!(bySeller ? sellerRetryable(current, now) : retryable(current, now))) throw notRetryable();
@@ -252,11 +252,22 @@ export class OrdersService {
    * (`PromotionsService.personalCodeGone`). In the retry this runs under the promotion lock that checkout takes too
    * (for a personal code: its template's row, which the webhook paying an order with a code of it also takes), so a
    * concurrent checkout of the same coupon or code waits for it.
+   *
+   * A sale price (decision 118, spec §6.1) is re-checked the same way: a line charged at a sale that is no longer live
+   * (turned off, or out of its dates) ends the order's prices too — the customer starts again from the cart, which
+   * shows the new price. Sale rows are read, not locked (a sale has no uses to count).
    */
   private async promotionGone(
     db: Prisma.TransactionClient | PrismaService,
-    order: { id: string; promotionId: number | null; customerId: string | null; personalCodeId: number | null },
+    order: {
+      id: string;
+      promotionId: number | null;
+      customerId: string | null;
+      personalCodeId: number | null;
+      items: { salePromotionId: number | null }[];
+    },
   ): Promise<boolean> {
+    if (await this.saleGone(order.items)) return true;
     if (order.promotionId === null) return false;
     const rule = await this.promotions.byId(db, order.promotionId, { orderId: order.id });
     if (!rule || promotionEnded(rule, new Date())) return true;
@@ -272,6 +283,14 @@ export class OrdersService {
       order.customerId !== null &&
       (await this.promotions.accountUses(db, order.customerId, rule.id, { orderId: order.id })) >= 1
     );
+  }
+
+  /** Some line was charged at a sale price whose sale is no longer live. */
+  private async saleGone(items: { salePromotionId: number | null }[]): Promise<boolean> {
+    const ids = items.flatMap((i) => (i.salePromotionId === null ? [] : [i.salePromotionId]));
+    if (ids.length === 0) return false;
+    const live = new Set((await this.promotions.saleRules()).map((r) => r.id));
+    return ids.some((id) => !live.has(id));
   }
 
   /** A newer order was placed from the same cart (it replaced this one): pay that one, not this. */

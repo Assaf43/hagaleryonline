@@ -7,20 +7,31 @@
   <p class="page-intro" role="status">טוען…</p>
 } @else {
   <form class="panel" novalidate (submit)="save($event)">
-    @if ((saved()?.usedCount ?? 0) > 0) {
+    <!-- A sale price has no code and no uses (decision 118). -->
+    @if (!sale() && (saved()?.usedCount ?? 0) > 0) {
       <p class="used-warning">המבצע כבר נוצל. שינוי הקוד יסיר אותו מסלים פתוחים.</p>
     }
     <fieldset class="choice">
       <legend>סוג</legend>
       @for (k of kinds; track k[0]) {
         <label class="option">
-          <input type="radio" name="kind" [value]="k[0]" [checked]="form().kind === k[0]" (change)="setKind(k[0])" />
+          <input
+            type="radio"
+            name="kind"
+            [value]="k[0]"
+            [checked]="form().kind === k[0]"
+            [disabled]="kindLocked(k[0])"
+            (change)="setKind(k[0])"
+          />
           {{ k[1] }}
         </label>
       }
       <p class="muted">
         @if (coupon()) {
           חל רק כשהלקוח מזין את הקוד בסל.
+        } @else if (sale()) {
+          מוצג לכל הלקוחות בכרטיסי המוצרים, בדף המוצר ובסל, בלי קוד. כשכמה מבצעים חלים על אותו מוצר, הוא מקבל את האחוז
+          הגבוה מביניהם.
         } @else if (template()) {
           אין קוד קבוע. מהתבנית נוצרים קודים אישיים, לכל לקוח קוד משלו לשימוש חד־פעמי: בכרטיס הלקוח או כקוד הצטרפות.
         } @else {
@@ -67,21 +78,23 @@
       }
     </div>
 
-    <fieldset class="choice">
-      <legend>סוג ההנחה</legend>
-      @for (t of types; track t[0]) {
-        <label class="option">
-          <input
-            type="radio"
-            name="discountType"
-            [value]="t[0]"
-            [checked]="form().discountType === t[0]"
-            (change)="setType(t[0])"
-          />
-          {{ t[1] }}
-        </label>
-      }
-    </fieldset>
+    @if (!sale()) {
+      <fieldset class="choice">
+        <legend>סוג ההנחה</legend>
+        @for (t of types; track t[0]) {
+          <label class="option">
+            <input
+              type="radio"
+              name="discountType"
+              [value]="t[0]"
+              [checked]="form().discountType === t[0]"
+              (change)="setType(t[0])"
+            />
+            {{ t[1] }}
+          </label>
+        }
+      </fieldset>
+    }
 
     <div class="fields">
       <mat-form-field subscriptSizing="dynamic">
@@ -100,9 +113,11 @@
           <span matTextSuffix>%</span>
         }
         <mat-hint>{{
-          form().discountType === 'percent'
-            ? 'מספר שלם בין 1 ל-100. ההנחה מעוגלת לשקל שלם.'
-            : 'ההנחה לא תעלה על סכום המוצרים שהמבצע חל עליהם'
+          sale()
+            ? 'מספר שלם בין 1 ל-90. המחיר אחרי ההנחה מעוגל לשקל שלם.'
+            : form().discountType === 'percent'
+              ? 'מספר שלם בין 1 ל-100. ההנחה מעוגלת לשקל שלם.'
+              : 'ההנחה לא תעלה על סכום המוצרים שהמבצע חל עליהם'
         }}</mat-hint>
         <mat-error>{{ errors().value }}</mat-error>
       </mat-form-field>
@@ -116,7 +131,7 @@
       [attr.aria-describedby]="errors().targetIds ? ids.targetIds + '-error' : null"
     >
       <legend>חל על</legend>
-      @for (t of targets; track t[0]) {
+      @for (t of shownTargets(); track t[0]) {
         <label class="option">
           <input
             type="radio"
@@ -160,23 +175,25 @@
       <p class="field-error" [id]="ids.targetIds + '-error'">{{ errors().targetIds }}</p>
     }
 
-    <div class="fields">
-      <mat-form-field subscriptSizing="dynamic">
-        <mat-label>סכום מינימום (₪)</mat-label>
-        <input
-          matInput
-          inputmode="decimal"
-          autocomplete="off"
-          [id]="ids.minSubtotal"
-          [ngModel]="form().minSubtotal"
-          (ngModelChange)="set('minSubtotal', $event)"
-          [ngModelOptions]="{ standalone: true }"
-          [errorStateMatcher]="matcher('minSubtotal')"
-        />
-        <mat-hint>של המוצרים שהמבצע חל עליהם. ריק = ללא מינימום.</mat-hint>
-        <mat-error>{{ errors().minSubtotal }}</mat-error>
-      </mat-form-field>
-    </div>
+    @if (!sale()) {
+      <div class="fields">
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>סכום מינימום (₪)</mat-label>
+          <input
+            matInput
+            inputmode="decimal"
+            autocomplete="off"
+            [id]="ids.minSubtotal"
+            [ngModel]="form().minSubtotal"
+            (ngModelChange)="set('minSubtotal', $event)"
+            [ngModelOptions]="{ standalone: true }"
+            [errorStateMatcher]="matcher('minSubtotal')"
+          />
+          <mat-hint>של המוצרים שהמבצע חל עליהם. ריק = ללא מינימום.</mat-hint>
+          <mat-error>{{ errors().minSubtotal }}</mat-error>
+        </mat-form-field>
+      </div>
+    }
 
     <fieldset class="dates">
       <legend>תאריכים</legend>
@@ -273,7 +290,7 @@
         </mat-form-field>
       </div>
     }
-    @if (saved(); as s) {
+    @if (!sale() && saved(); as s) {
       <p class="muted">
         שימושים עד עכשיו: <span class="num">{{ s.usedCount }}</span>
       </p>
@@ -297,37 +314,53 @@
       </div>
     }
 
-    <div class="switch-row">
-      <span class="option">
-        <input
-          type="checkbox"
-          id="promo-members-only"
-          aria-describedby="promo-members-only-hint"
-          [checked]="form().membersOnly"
-          (change)="setMembersOnly($any($event.target).checked)"
-        />
-        <label for="promo-members-only">חברי מועדון בלבד</label>
-      </span>
-      <p class="muted" id="promo-members-only-hint">
-        רק לקוחות מחוברים שהם חברי מועדון. קופון לחברים בלבד תקף פעם אחת לכל חשבון.
-      </p>
-    </div>
+    @if (!sale()) {
+      <div class="switch-row">
+        <span class="option">
+          <input
+            type="checkbox"
+            id="promo-members-only"
+            aria-describedby="promo-members-only-hint"
+            [checked]="form().membersOnly"
+            (change)="setMembersOnly($any($event.target).checked)"
+          />
+          <label for="promo-members-only">חברי מועדון בלבד</label>
+        </span>
+        <p class="muted" id="promo-members-only-hint">
+          רק לקוחות מחוברים שהם חברי מועדון. קופון לחברים בלבד תקף פעם אחת לכל חשבון.
+        </p>
+      </div>
 
-    <div class="switch-row">
-      <span class="option">
-        <input
-          type="checkbox"
-          id="promo-member-prices"
-          aria-describedby="promo-member-prices-hint"
-          [checked]="form().appliesToMemberPrices"
-          (change)="setAppliesToMemberPrices($any($event.target).checked)"
-        />
-        <label for="promo-member-prices">חל גם על מחירי מועדון</label>
-      </span>
-      <p class="muted" id="promo-member-prices-hint">
-        כשהמתג כבוי, שורות שנמכרות במחיר מועדון לא יקבלו את ההנחה הזו (הלקוח ישלם את הסכום הנמוך מבין השניים).
-      </p>
-    </div>
+      <div class="switch-row">
+        <span class="option">
+          <input
+            type="checkbox"
+            id="promo-member-prices"
+            aria-describedby="promo-member-prices-hint"
+            [checked]="form().appliesToMemberPrices"
+            (change)="setAppliesToMemberPrices($any($event.target).checked)"
+          />
+          <label for="promo-member-prices">חל גם על מחירי מועדון</label>
+        </span>
+        <p class="muted" id="promo-member-prices-hint">
+          כשהמתג כבוי, שורות שנמכרות במחיר מועדון לא יקבלו את ההנחה הזו (הלקוח ישלם את הסכום הנמוך מבין השניים).
+        </p>
+      </div>
+
+      <div class="switch-row">
+        <span class="option">
+          <input
+            type="checkbox"
+            id="promo-sale-prices"
+            aria-describedby="promo-sale-prices-hint"
+            [checked]="form().appliesToSalePrices"
+            (change)="setAppliesToSalePrices($any($event.target).checked)"
+          />
+          <label for="promo-sale-prices">חל גם על מוצרים במחיר מבצע</label>
+        </span>
+        <p class="muted" id="promo-sale-prices-hint">כשהמתג כבוי, שורות שנמכרות במחיר מבצע לא יקבלו את ההנחה הזו.</p>
+      </div>
+    }
 
     <label class="option active">
       <input type="checkbox" [checked]="form().active" (change)="setActive($any($event.target).checked)" />

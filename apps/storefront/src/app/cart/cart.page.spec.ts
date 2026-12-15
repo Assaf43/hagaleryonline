@@ -58,6 +58,36 @@ describe('CartPage', () => {
     expect(el().querySelector('.unit .sale')).toBeNull();
   });
 
+  it('a line at a sale price shows the sale unit price in red and its struck unit price (decision 118)', async () => {
+    const view = cartView([cartLine(1, 2, 350000)]);
+    Object.assign(view.lines[0], { struckUnitPrice: 500000, atSalePrice: true });
+    await setup(view);
+    const unit = el().querySelector('.unit')!;
+    expect(unit.querySelector('.num.sale')?.textContent).toContain('3,500');
+    const old = unit.querySelector('s.old')!;
+    expect(old.classList.contains('num')).toBe(true);
+    expect(old.querySelector('.visually-hidden')?.textContent).toBe('במקום ');
+    expect(old.textContent).toContain('5,000');
+  });
+
+  it('a member line strikes the guest price it beats, read as "במקום" (it may be a sale price)', async () => {
+    const view = cartView([cartLine(1, 1, 300000)]);
+    Object.assign(view.lines[0], { struckUnitPrice: 350000, atMemberPrice: true, memberPrice: 300000 });
+    view.pricing = 'member';
+    await setup(view);
+    const unit = el().querySelector('.unit')!;
+    expect(unit.querySelector('.sale')).toBeNull();
+    expect(unit.querySelector('s.old')?.textContent).toContain('3,500');
+    expect(unit.querySelector('s.old .visually-hidden')?.textContent).toBe('במקום ');
+    expect(unit.textContent).toContain('מחיר מועדון');
+  });
+
+  it('a regular line strikes nothing', async () => {
+    await setup();
+    expect(el().querySelector('.unit s')).toBeNull();
+    expect(el().querySelector('.unit .sale')).toBeNull();
+  });
+
   it('sets a noindex title', async () => {
     await setup();
     expect(metaSet).toHaveBeenCalledWith({
@@ -86,7 +116,8 @@ describe('CartPage', () => {
 
   it('renders lines, delivery estimate and subtotal', async () => {
     const view = cartView([cartLine(1, 2, 150000), cartLine(2, 1, 99000)]);
-    view.lines[1].compareAtPrice = 120000;
+    // The server strikes the compare-at price (struckUnitPrice) when there is no sale.
+    Object.assign(view.lines[1], { compareAtPrice: 120000, struckUnitPrice: 120000 });
     await setup(view);
     expect(el().querySelectorAll('li.line').length).toBe(2);
     expect(text()).toContain('MODEL1');

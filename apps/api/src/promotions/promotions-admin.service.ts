@@ -23,6 +23,7 @@ import { thumbUrl } from '../media/image-urls.js';
 import { StorageProvider } from '../media/storage.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { auditDiff, shekels, type AuditView } from '../shipping/shipping-audit.js';
+import { CacheStore } from '../cache/cache-store.js';
 import { toRule } from './promotions.service.js';
 
 type Meta = { actorId: number; ip?: string };
@@ -36,6 +37,7 @@ const KIND_TO_DB: Record<PromotionKind, DbPromotionKind> = {
   automatic: DbPromotionKind.AUTOMATIC,
   coupon: DbPromotionKind.COUPON,
   personal_template: DbPromotionKind.PERSONAL_TEMPLATE,
+  sale_price: DbPromotionKind.SALE_PRICE,
 };
 const TYPE_TO_DB: Record<DiscountType, DbDiscountType> = {
   percent: DbDiscountType.PERCENT,
@@ -66,8 +68,9 @@ const ISRAEL_TIME = new Intl.DateTimeFormat('en-GB', {
 /**
  * "מבצעים וקופונים" in the admin (spec §6, ADM-05, permission promotions.manage): list, create, edit and
  * deactivate — there is no delete (orders keep a link to their promotion). Every change is audited in the same
- * transaction with a readable before/after. The cart and checkout read promotions from the database on every
- * request (`PromotionsService`, no cache), so a save applies at once.
+ * transaction with a readable before/after. The cart and checkout read coupons and order promotions from the database
+ * on every request (`PromotionsService`); the active `sale_price` rows are cached for 60 s under `promotions:sale`
+ * (`SALE_CACHE_KEY`), which every save clears together with `catalog:`, so a save applies at once.
  */
 @Injectable()
 export class PromotionsAdminService {
@@ -75,7 +78,14 @@ export class PromotionsAdminService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly storage: StorageProvider,
+    private readonly cache: CacheStore,
   ) {}
+
+  /** Prices on cards and the sale rules are cached: every promotion save clears both. */
+  private async invalidate(): Promise<void> {
+    await this.cache.invalidate('promotions:sale');
+    await this.cache.invalidate('catalog:');
+  }
 
   /** Newest first. */
   async list(): Promise<AdminPromotion[]> {
@@ -109,7 +119,7 @@ export class PromotionsAdminService {
   }
 
   async create(input: AdminPromotionInput, meta: Meta): Promise<AdminPromotion> {
-    return this.inTx(input, async (tx) => {
+    const created = await this.inTx(input, async (tx) => {
       if (input.isWelcome) await this.takeWelcome(tx, null, meta);
       await this.check(tx, input, null);
       const row = await tx.promotion.create({
@@ -117,6 +127,7 @@ export class PromotionsAdminService {
           isWelcome: input.isWelcome === true,
           membersOnly: input.membersOnly ?? false,
           appliesToMemberPrices: input.appliesToMemberPrices ?? false,
+          appliesToSalePrices: input.appliesToSalePrices ?? true,
         }),
       });
       const view = (await this.views(tx, [row]))[0];
@@ -126,15 +137,19 @@ export class PromotionsAdminService {
       );
       return view;
     });
+    await this.invalidate();
+    return created;
   }
 
   async update(id: number, input: AdminPromotionInput, meta: Meta): Promise<AdminPromotion> {
-    return this.inTx(input, async (tx) => {
+    const updated = await this.inTx(input, async (tx) => {
       if (input.isWelcome) await this.takeWelcome(tx, id, meta);
       const existing = await this.locked(tx, id);
       // A template stays a template and nothing else becomes one: its issued codes read their terms from it.
       const template = existing.kind === DbPromotionKind.PERSONAL_TEMPLATE;
       if (template !== (input.kind === 'personal_template')) throw invalid('kind');
+      // A sale price stays a sale price and nothing else becomes one: it is not a discount on the order.
+      if ((existing.kind === DbPromotionKind.SALE_PRICE) !== (input.kind === 'sale_price')) throw invalid('kind');
       await this.check(tx, input, id);
       const before = (await this.views(tx, [existing]))[0];
       // A missing isWelcome keeps the current mark (a template only).
@@ -145,6 +160,7 @@ export class PromotionsAdminService {
         isWelcome,
         membersOnly: input.membersOnly ?? existing.membersOnly,
         appliesToMemberPrices: input.appliesToMemberPrices ?? existing.appliesToMemberPrices,
+        appliesToSalePrices: input.appliesToSalePrices ?? existing.appliesToSalePrices,
       });
       if (existing.isWelcome && !isWelcome) data.active = false;
       const row = await tx.promotion.update({ where: { id }, data });
@@ -157,11 +173,13 @@ export class PromotionsAdminService {
         );
       return view;
     });
+    await this.invalidate();
+    return updated;
   }
 
   /** Turns a promotion off (no delete: orders keep a link to it). Already off: unchanged, nothing audited. */
   async deactivate(id: number, meta: Meta): Promise<AdminPromotion> {
-    return this.prisma.$transaction(async (tx) => {
+    const view = await this.prisma.$transaction(async (tx) => {
       const existing = await this.locked(tx, id);
       if (!existing.active) return (await this.views(tx, [existing]))[0];
       const row = await tx.promotion.update({ where: { id }, data: { active: false } });
@@ -178,6 +196,8 @@ export class PromotionsAdminService {
       );
       return (await this.views(tx, [row]))[0];
     });
+    await this.invalidate();
+    return view;
   }
 
   /**
@@ -302,6 +322,7 @@ export class PromotionsAdminService {
         validityDays: r.validityDays,
         membersOnly: r.membersOnly,
         appliesToMemberPrices: r.appliesToMemberPrices,
+        appliesToSalePrices: r.appliesToSalePrices,
         createdAt: r.createdAt.toISOString(),
         updatedAt: r.updatedAt.toISOString(),
       };
@@ -313,9 +334,13 @@ interface PromotionFlags {
   isWelcome: boolean;
   membersOnly: boolean;
   appliesToMemberPrices: boolean;
+  appliesToSalePrices: boolean;
 }
 
-function toData(input: AdminPromotionInput, { isWelcome, membersOnly, appliesToMemberPrices }: PromotionFlags) {
+function toData(
+  input: AdminPromotionInput,
+  { isWelcome, membersOnly, appliesToMemberPrices, appliesToSalePrices }: PromotionFlags,
+) {
   return {
     name: input.name,
     kind: KIND_TO_DB[input.kind],
@@ -333,6 +358,7 @@ function toData(input: AdminPromotionInput, { isWelcome, membersOnly, appliesToM
     isWelcome,
     membersOnly,
     appliesToMemberPrices,
+    appliesToSalePrices,
   };
 }
 
@@ -360,5 +386,6 @@ export function auditView(p: AdminPromotion): AuditView {
     'תוקף קוד אישי': p.validityDays === null ? 'ללא' : `${p.validityDays} ימים`,
     'חברי מועדון בלבד': p.membersOnly ? 'כן' : 'לא',
     'חל גם על מחירי מועדון': p.appliesToMemberPrices ? 'כן' : 'לא',
+    'חל גם על מוצרים במחיר מבצע': p.appliesToSalePrices ? 'כן' : 'לא',
   };
 }

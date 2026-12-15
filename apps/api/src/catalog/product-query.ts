@@ -9,6 +9,7 @@ import type {
   ProductSort,
   Swatch,
 } from '@hg/models';
+import { salePrice, type SalePrice, type SaleRule } from '../promotions/sale-price.js';
 import type { CatalogSnapshot, SnapshotProduct, SnapshotVariant } from './catalog-snapshot.js';
 
 export const DEFAULT_PAGE_SIZE = 24;
@@ -27,6 +28,39 @@ export interface ProductQueryContext {
   /** Search hits (product id → relevance) when the query has `q`; undefined = no text search. */
   searchScores?: Map<number, number>;
   now: Date;
+  /**
+   * The live sale rules (`PromotionsService.saleRules`), read once per request by the caller. Never part of the snapshot:
+   * a sale that starts or ends shows without waiting for the snapshot cache (spec §6.1).
+   */
+  saleRules: readonly SaleRule[];
+}
+
+/** A variant's displayed price under the request's sale rules (decisions 118-119). */
+export type Pricer = (p: SnapshotProduct, v: SnapshotVariant) => SalePrice;
+
+/**
+ * The displayed price of each variant, with the same inputs the cart prices a line with (`cart/cart-lines.ts`: price,
+ * compare-at, product id and the category path), so card = product page = cart line (spec §6.1). Memoized per variant
+ * for one request.
+ */
+export function salePricer(snapshot: CatalogSnapshot, rules: readonly SaleRule[]): Pricer {
+  const memo = new Map<SnapshotVariant, SalePrice>();
+  return (p, v) => {
+    let result = memo.get(v);
+    if (!result) {
+      result = salePrice(
+        {
+          productId: p.id,
+          categoryPathIds: snapshot.categoriesById.get(p.categoryId)?.pathIds ?? [],
+          price: v.price,
+          compareAtPrice: v.compareAtPrice,
+        },
+        rules,
+      );
+      memo.set(v, result);
+    }
+    return result;
+  };
 }
 
 /**
@@ -42,10 +76,11 @@ export function queryProducts(
   context: ProductQueryContext,
 ): ProductListResponse {
   const base = baseProducts(snapshot, query, context);
-  const filters = buildFilters(snapshot, query);
+  const price = salePricer(snapshot, context.saleRules);
+  const filters = buildFilters(snapshot, query, price);
 
   const matches = base.filter((p) => matchingVariants(p, filters).length > 0);
-  const sorted = sortProducts(matches, query, filters, context);
+  const sorted = sortProducts(matches, query, filters, context, price);
 
   const pageSize = Math.min(Math.max(query.pageSize ?? DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE);
   const page = Math.max(query.page ?? 1, 1);
@@ -53,7 +88,7 @@ export function queryProducts(
 
   return {
     items: pageItems.map((p) =>
-      toCard(snapshot, p, matchingVariants(p, filters), context.now, filters.selected.get('color')),
+      toCard(snapshot, p, matchingVariants(p, filters), context.now, filters.selected.get('color'), price),
     ),
     total: matches.length,
     page,
@@ -61,7 +96,7 @@ export function queryProducts(
     facets: buildFacets(snapshot, base, filters),
     fulfillment: buildFulfillmentFacet(base, filters),
     ranges: {
-      price: rangeOf(base, filters, PRICE, (v) => v.price),
+      price: rangeOf(base, filters, PRICE, (v, p) => price(p, v).unitPrice),
       width: rangeOf(base, filters, WIDTH, (v) => v.widthCm),
       depth: rangeOf(base, filters, DEPTH, (v) => v.depthCm),
     },
@@ -89,14 +124,17 @@ interface Filters {
   /** Product-level attribute filters: code → accepted value codes. */
   productAttrs: Map<string, Set<string>>;
   /** Variant-level checks, keyed so a facet can leave its own one out. */
-  variantChecks: Map<FilterKey, (v: SnapshotVariant) => boolean>;
+  variantChecks: Map<FilterKey, VariantCheck>;
   /** Selected values per attribute code and for delivery, to flag them in the facets. */
   selected: Map<FilterKey, Set<string>>;
 }
 
-function buildFilters(snapshot: CatalogSnapshot, query: ProductListQuery): Filters {
+type VariantCheck = (v: SnapshotVariant, p: SnapshotProduct) => boolean;
+type VariantPick = (v: SnapshotVariant, p: SnapshotProduct) => number;
+
+function buildFilters(snapshot: CatalogSnapshot, query: ProductListQuery, price: Pricer): Filters {
   const productAttrs = new Map<string, Set<string>>();
-  const variantChecks = new Map<FilterKey, (v: SnapshotVariant) => boolean>();
+  const variantChecks = new Map<FilterKey, VariantCheck>();
   const selected = new Map<FilterKey, Set<string>>();
 
   for (const [code, values] of Object.entries(query.attributes ?? {})) {
@@ -108,7 +146,8 @@ function buildFilters(snapshot: CatalogSnapshot, query: ProductListQuery): Filte
     else variantChecks.set(code, (v) => accepted.has(v.options.get(code) ?? ''));
   }
 
-  addRange(variantChecks, PRICE, query.minPrice, query.maxPrice, (v) => v.price);
+  // The price the customer sees (decision 119, Review Focus 5).
+  addRange(variantChecks, PRICE, query.minPrice, query.maxPrice, (v, p) => price(p, v).unitPrice);
   addRange(variantChecks, WIDTH, query.minWidth, query.maxWidth, (v) => v.widthCm);
   addRange(variantChecks, DEPTH, query.minDepth, query.maxDepth, (v) => v.depthCm);
 
@@ -126,10 +165,10 @@ function addRange(
   key: FilterKey,
   min: number | undefined,
   max: number | undefined,
-  pick: (v: SnapshotVariant) => number,
+  pick: VariantPick,
 ) {
   if (min === undefined && max === undefined) return;
-  checks.set(key, (v) => (min === undefined || pick(v) >= min) && (max === undefined || pick(v) <= max));
+  checks.set(key, (v, p) => (min === undefined || pick(v, p) >= min) && (max === undefined || pick(v, p) <= max));
 }
 
 /** Variants of `p` that pass every filter except `skip`; empty when a product-level filter fails. */
@@ -141,7 +180,7 @@ function matchingVariants(p: SnapshotProduct, filters: Filters, skip?: FilterKey
   }
   return p.variants.filter((v) => {
     for (const [key, check] of filters.variantChecks) {
-      if (key !== skip && !check(v)) return false;
+      if (key !== skip && !check(v, p)) return false;
     }
     return true;
   });
@@ -215,17 +254,12 @@ function buildFulfillmentFacet(base: SnapshotProduct[], filters: Filters): Produ
   }));
 }
 
-function rangeOf(
-  base: SnapshotProduct[],
-  filters: Filters,
-  key: FilterKey,
-  pick: (v: SnapshotVariant) => number,
-): NumericRange | null {
+function rangeOf(base: SnapshotProduct[], filters: Filters, key: FilterKey, pick: VariantPick): NumericRange | null {
   let min = Infinity;
   let max = -Infinity;
   for (const p of base) {
     for (const v of matchingVariants(p, filters, key)) {
-      const value = pick(v);
+      const value = pick(v, p);
       if (value < min) min = value;
       if (value > max) max = value;
     }
@@ -241,17 +275,26 @@ const NO_FILTERS: Filters = { productAttrs: new Map(), variantChecks: new Map(),
  * Products in a listing order without filters or search (home rows, landing grids, category tiles): the same order
  * `/api/products?sort=…` gives for them.
  */
-export function sortUnfiltered(products: SnapshotProduct[], sort: ProductSort, now: Date): SnapshotProduct[] {
-  return sortProducts(products, { sort }, NO_FILTERS, { now });
+export function sortUnfiltered(
+  products: SnapshotProduct[],
+  sort: ProductSort,
+  now: Date,
+  price: Pricer,
+): SnapshotProduct[] {
+  return sortProducts(products, { sort }, NO_FILTERS, { now }, price);
 }
 
 function sortProducts(
   products: SnapshotProduct[],
   query: ProductListQuery,
   filters: Filters,
-  context: ProductQueryContext,
+  context: Pick<ProductQueryContext, 'searchScores' | 'now'>,
+  price: Pricer,
 ): SnapshotProduct[] {
-  const minPrice = new Map(products.map((p) => [p.id, Math.min(...matchingVariants(p, filters).map((v) => v.price))]));
+  // By the price the customer sees (decision 119, Review Focus 5).
+  const minPrice = new Map(
+    products.map((p) => [p.id, Math.min(...matchingVariants(p, filters).map((v) => price(p, v).unitPrice))]),
+  );
   const byRecommended = (a: SnapshotProduct, b: SnapshotProduct) =>
     a.sortOrder - b.sortOrder || b.createdAt.getTime() - a.createdAt.getTime() || a.id - b.id;
 
@@ -270,30 +313,34 @@ function sortProducts(
 
 // ---------- cards ----------
 
-/** Listing card of `p`; price and delivery come from the `matching` variants (all of them outside a filtered list). */
+/**
+ * Listing card of `p`; price and delivery come from the `matching` variants (all of them outside a filtered list). The
+ * price is the displayed (sale) price from `price` (decisions 118-119); member fields per decision 123.
+ */
 export function toCard(
   snapshot: CatalogSnapshot,
   p: SnapshotProduct,
   matching: SnapshotVariant[],
   now: Date,
   selectedColors: ReadonlySet<string> | undefined,
+  price: Pricer,
 ): ProductCard {
-  const cheapest = matching.reduce((best, v) => (v.price < best.price ? v : best));
+  const shown = matching.map((v) => ({ v, sale: price(p, v) }));
+  const cheapest = shown.reduce((best, x) => (x.sale.unitPrice < best.sale.unitPrice ? x : best)).sale;
   const sellable = matching.filter((v) => v.fulfillment !== 'out_of_stock');
   const fastest = (sellable.length ? sellable : matching).reduce((best, v) =>
     v.leadTimeDays < best.leadTimeDays ? v : best,
   );
-  const discount =
-    cheapest.compareAtPrice && cheapest.compareAtPrice > cheapest.price
-      ? Math.round((1 - cheapest.price / cheapest.compareAtPrice) * 100)
-      : null;
 
-  const hasMember = matching.some((v) => v.memberPrice !== null);
-  // The variant a member pays least for (lowest regular price on a tie): its price is what the member card strikes.
-  const memberBest = matching.reduce((best, v) => {
-    const pay = v.memberPrice ?? v.price;
-    const bestPay = best.memberPrice ?? best.price;
-    return pay < bestPay || (pay === bestPay && v.price < best.price) ? v : best;
+  // A member pays the member price only below the sale unit price (decision 123), like the cart line.
+  const memberPay = (x: (typeof shown)[number]) =>
+    x.v.memberPrice !== null && x.v.memberPrice < x.sale.unitPrice ? x.v.memberPrice : x.sale.unitPrice;
+  const hasMember = shown.some((x) => memberPay(x) < x.sale.unitPrice);
+  // The variant a member pays least for (lowest displayed price on a tie): its price is what the member card strikes.
+  const memberBest = shown.reduce((best, x) => {
+    const pay = memberPay(x);
+    const bestPay = memberPay(best);
+    return pay < bestPay || (pay === bestPay && x.sale.unitPrice < best.sale.unitPrice) ? x : best;
   });
 
   return {
@@ -301,12 +348,14 @@ export function toCard(
     slug: p.slug,
     modelName: p.modelName,
     nameHe: p.nameHe,
-    priceFrom: cheapest.price,
-    compareAtFrom: discount ? cheapest.compareAtPrice : null,
-    discountPercent: discount,
-    memberPriceFrom: hasMember ? (memberBest.memberPrice ?? memberBest.price) : null,
-    memberPriceFromRegular: hasMember ? memberBest.price : null,
-    hasPriceRange: new Set(p.variants.map((v) => v.price)).size > 1,
+    priceFrom: cheapest.unitPrice,
+    struckFrom: cheapest.struck,
+    savingsFrom: cheapest.savings,
+    discountPercent: cheapest.percent,
+    compareAtFrom: cheapest.struck,
+    memberPriceFrom: hasMember ? memberPay(memberBest) : null,
+    memberPriceFromRegular: hasMember ? memberBest.sale.unitPrice : null,
+    hasPriceRange: new Set(p.variants.map((v) => price(p, v).unitPrice)).size > 1,
     swatches: swatchesOf(snapshot, p),
     image: cardImage(p, selectedColors),
     fulfillment: fastest.fulfillment,

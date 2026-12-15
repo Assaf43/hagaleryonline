@@ -16,6 +16,8 @@ const card: Card = {
   nameHe: 'ספה',
   priceFrom: 100_000,
   compareAtFrom: null,
+  struckFrom: null,
+  savingsFrom: null,
   discountPercent: null,
   memberPriceFrom: 90_000,
   memberPriceFromRegular: 100_000,
@@ -26,6 +28,33 @@ const card: Card = {
   leadTimeDays: 14,
   isNew: false,
 };
+
+/** A variant as the API sends it: `salePrice` is the regular price (compare-at struck) unless `sale` is given. */
+function variantOf(
+  price: number,
+  compareAtPrice: number | null,
+  memberPrice: number | null,
+  sale?: { unitPrice: number; percent: number },
+): VariantDetail {
+  const struck = sale
+    ? (compareAtPrice ?? price)
+    : compareAtPrice !== null && compareAtPrice > price
+      ? compareAtPrice
+      : null;
+  const unitPrice = sale?.unitPrice ?? price;
+  return {
+    price,
+    compareAtPrice,
+    memberPrice,
+    salePrice: {
+      unitPrice,
+      struck,
+      savings: struck === null ? null : struck - unitPrice,
+      percent: struck === null ? null : (sale?.percent ?? Math.round(((struck - unitPrice) * 100) / struck)),
+      salePromotionId: sale ? 7 : null,
+    },
+  } as VariantDetail;
+}
 
 function setup() {
   TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
@@ -62,7 +91,7 @@ describe('member price on the product card', () => {
     const { f, text } = render(store);
     const el = f.nativeElement as HTMLElement;
     expect(el.querySelector('.price')?.textContent).toContain('900');
-    expect(el.querySelector('s')?.textContent).toContain('מחיר רגיל');
+    expect(el.querySelector('s')?.textContent).toContain('במקום');
     expect(el.querySelector('s')?.textContent).toContain('1,000');
     expect(text()).toContain('מחיר מועדון');
     expect(text()).not.toContain('חברי מועדון:');
@@ -74,6 +103,8 @@ describe('member price on the product card', () => {
       ...card,
       priceFrom: 80_000,
       compareAtFrom: 100_000,
+      struckFrom: 100_000,
+      savingsFrom: 20_000,
       discountPercent: 20,
       memberPriceFrom: 70_000,
       memberPriceFromRegular: 80_000,
@@ -104,6 +135,66 @@ describe('member price on the product card', () => {
     expect(el.textContent).not.toContain('450');
   });
 
+  it('a sale card: sale price in red, the regular price struck with "במקום", "חוסכים" and the percent tag', () => {
+    const sale: Card = {
+      ...card,
+      priceFrom: 350_000,
+      struckFrom: 500_000,
+      compareAtFrom: 500_000,
+      savingsFrom: 150_000,
+      discountPercent: 30,
+      memberPriceFrom: null,
+      memberPriceFromRegular: null,
+    };
+    // Server render (viewer unknown) and a guest see the same guest prices.
+    for (const viewer of ['unknown', 'guest'] as const) {
+      TestBed.resetTestingModule();
+      const store = setup();
+      if (viewer === 'guest') store.restore(null);
+      const el = render(store, sale).f.nativeElement as HTMLElement;
+      const main = el.querySelector('.price')!;
+      expect(main.classList.contains('sale')).toBe(true);
+      expect(main.querySelector('.num')?.textContent).toContain('3,500');
+      const old = el.querySelector('s.old-price')!;
+      expect(old.classList.contains('num')).toBe(true);
+      expect(old.querySelector('.visually-hidden')?.textContent).toBe('במקום ');
+      expect(old.textContent).toContain('5,000');
+      const savings = el.querySelector('.savings')!;
+      expect(savings.textContent?.replace(/\s+/g, ' ').trim()).toBe('חוסכים 1,500 ₪');
+      expect(savings.querySelector('bdi.num')?.textContent).toBe('1,500 ₪');
+      expect(el.querySelector('.corner')?.textContent).toContain('-30%');
+    }
+  });
+
+  it('a member whose member price beats the sale price: member price main, the sale price struck (decision 123)', () => {
+    const sale: Card = {
+      ...card,
+      priceFrom: 350_000,
+      struckFrom: 500_000,
+      compareAtFrom: 500_000,
+      savingsFrom: 150_000,
+      discountPercent: 30,
+      memberPriceFrom: 300_000,
+      memberPriceFromRegular: 350_000,
+    };
+    const store = setup();
+    store.restore(customerMe());
+    const el = render(store, sale).f.nativeElement as HTMLElement;
+    expect(el.querySelector('.price .num')?.textContent).toContain('3,000');
+    expect(el.querySelector('.price')?.classList.contains('sale')).toBe(false);
+    expect(el.querySelector('s')?.textContent).toContain('3,500');
+    // The struck price is the sale price, never called "regular".
+    expect(el.querySelector('s .visually-hidden')?.textContent).toBe('במקום ');
+    expect(el.textContent).not.toContain('5,000');
+    // The "-30%" tag is measured regular → sale, so it would contradict the struck sale price.
+    expect(el.querySelector('.corner')?.textContent).not.toContain('%');
+  });
+
+  it('no savings line without a struck price', () => {
+    const el = render(setup()).f.nativeElement as HTMLElement;
+    expect(el.querySelector('.savings')).toBeNull();
+  });
+
   it('a guest line says "החל מ-" when the card shows a price range', () => {
     const store = setup();
     store.restore(null);
@@ -113,7 +204,7 @@ describe('member price on the product card', () => {
 });
 
 describe('member price on the product page', () => {
-  const variant = { price: 100_000, compareAtPrice: null, memberPrice: 90_000 } as VariantDetail;
+  const variant = variantOf(100_000, null, 90_000);
 
   function render(v: VariantDetail = variant) {
     const f = TestBed.createComponent(PriceBlock);
@@ -129,16 +220,71 @@ describe('member price on the product page', () => {
     const el = render();
     expect(el.querySelector('.price-now')?.textContent).toContain('900');
     expect(el.querySelector('s')?.textContent).toContain('1,000');
+    expect(el.querySelector('s .visually-hidden')?.textContent).toBe('במקום ');
     expect(el.textContent).toContain('מחיר מועדון');
   });
 
   it('a guest keeps the red sale price when the variant also has a member price (decision 63)', () => {
     const store = setup();
     store.restore(null);
-    const el = render({ price: 80_000, compareAtPrice: 100_000, memberPrice: 70_000 } as VariantDetail);
+    const el = render(variantOf(80_000, 100_000, 70_000));
     expect(el.querySelector('.price-now')?.classList.contains('sale')).toBe(true);
     expect(el.querySelector('.price-now')?.textContent).toContain('800');
     expect(el.querySelector('s')?.textContent).toContain('במקום');
+  });
+
+  it('a sale: sale price in red, the regular price struck with "במקום", "חוסכים" and the percent badge', () => {
+    for (const viewer of ['unknown', 'guest'] as const) {
+      TestBed.resetTestingModule();
+      const store = setup();
+      if (viewer === 'guest') store.restore(null);
+      const el = render(variantOf(500_000, null, null, { unitPrice: 350_000, percent: 30 }));
+      const now = el.querySelector('.price-now')!;
+      expect(now.classList.contains('sale')).toBe(true);
+      expect(now.textContent).toContain('3,500');
+      const old = el.querySelector('s.old')!;
+      expect(old.classList.contains('num')).toBe(true);
+      expect(old.querySelector('.visually-hidden')?.textContent).toBe('במקום ');
+      expect(old.textContent).toContain('5,000');
+      const savings = el.querySelector('.savings')!;
+      expect(savings.textContent?.replace(/\s+/g, ' ').trim()).toBe('חוסכים 1,500 ₪');
+      expect(savings.querySelector('bdi.num')?.textContent).toBe('1,500 ₪');
+      expect(el.querySelector('.badge-sale')?.textContent).toContain('-30%');
+    }
+  });
+
+  it('a member price above the sale price: a member sees the sale price, no member label (decision 123)', () => {
+    const store = setup();
+    store.restore(customerMe());
+    const el = render(variantOf(500_000, null, 400_000, { unitPrice: 350_000, percent: 30 }));
+    expect(el.querySelector('.price-now')?.textContent).toContain('3,500');
+    expect(el.querySelector('.price-now')?.classList.contains('sale')).toBe(true);
+    expect(el.textContent).not.toContain('מחיר מועדון');
+    expect(el.textContent).not.toContain('4,000');
+  });
+
+  it('a member price below the sale price: the member pays it, the sale price struck', () => {
+    const store = setup();
+    store.restore(customerMe());
+    const el = render(variantOf(500_000, null, 300_000, { unitPrice: 350_000, percent: 30 }));
+    expect(el.querySelector('.price-now')?.textContent).toContain('3,000');
+    expect(el.querySelector('s')?.textContent).toContain('3,500');
+    expect(el.querySelector('s .visually-hidden')?.textContent).toBe('במקום ');
+    expect(el.textContent).toContain('מחיר מועדון');
+    // The "-30%" badge is measured regular → sale and would contradict the struck sale price.
+    expect(el.querySelector('.badge-sale')).toBeNull();
+  });
+
+  it('no join box when the member price is not below the sale price', () => {
+    const store = setup();
+    store.restore(null);
+    const f = TestBed.createComponent(JoinBox);
+    f.componentRef.setInput('variant', variantOf(500_000, null, 400_000, { unitPrice: 350_000, percent: 30 }));
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).querySelector('a')).toBeNull();
+    f.componentRef.setInput('variant', variantOf(500_000, null, 300_000, { unitPrice: 350_000, percent: 30 }));
+    f.detectChanges();
+    expect((f.nativeElement as HTMLElement).textContent).toContain('3,000');
   });
 
   it('a guest gets a box with a join link carrying the product url', () => {
@@ -172,12 +318,12 @@ describe('price block live region', () => {
   it('stays silent on the first price and speaks a new one', async () => {
     setup().restore(null);
     const f = TestBed.createComponent(PriceBlock);
-    f.componentRef.setInput('variant', { price: 459_000, compareAtPrice: null, memberPrice: null } as VariantDetail);
+    f.componentRef.setInput('variant', variantOf(459_000, null, null));
     f.detectChanges();
     await f.whenStable();
     const live = () => (f.nativeElement as HTMLElement).querySelector('[aria-live="polite"]')!;
     expect(live().textContent?.trim()).toBe('');
-    f.componentRef.setInput('variant', { price: 499_000, compareAtPrice: null, memberPrice: null } as VariantDetail);
+    f.componentRef.setInput('variant', variantOf(499_000, null, null));
     f.detectChanges();
     await f.whenStable();
     f.detectChanges();

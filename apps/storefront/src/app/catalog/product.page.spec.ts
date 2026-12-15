@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
@@ -8,9 +9,22 @@ import { CartStore } from '../core/cart.store';
 import { cartLine, cartView } from '../core/cart.testing';
 import { PageMeta } from '../core/page-meta';
 import { ProductPage } from './product.page';
+import { StickyBuyBar } from './sticky-buy-bar';
 import { adjustmentNotice } from './variant-selection';
 
 let nextVariantId = 1;
+
+/** The API's `salePrice` when no sale applies: the regular price, a higher compare-at price struck. */
+function noSale(price: number, compareAtPrice: number | null): VariantDetail['salePrice'] {
+  const struck = compareAtPrice !== null && compareAtPrice > price ? compareAtPrice : null;
+  return {
+    unitPrice: price,
+    struck,
+    savings: struck === null ? null : struck - price,
+    percent: struck === null ? null : Math.round(((struck - price) * 100) / struck),
+    salePromotionId: null,
+  };
+}
 
 function variant(
   sku: string,
@@ -24,6 +38,7 @@ function variant(
     sku,
     price,
     compareAtPrice,
+    salePrice: noSale(price, compareAtPrice),
     memberPrice: null,
     inStock: fulfillment === 'in_stock',
     fulfillment,
@@ -82,6 +97,8 @@ const card = (id: number): ProductCard => ({
   nameHe: `מוצר ${id}`,
   priceFrom: 100000,
   compareAtFrom: null,
+  struckFrom: null,
+  savingsFrom: null,
   discountPercent: null,
   memberPriceFrom: null,
   memberPriceFromRegular: null,
@@ -121,6 +138,7 @@ function alba(): ProductDetail {
             sku: `ALBA-${s.width}-${c}-${f}-${d}`,
             price: s.price[fabric as keyof typeof fabrics],
             compareAtPrice: null,
+            salePrice: noSale(s.price[fabric as keyof typeof fabrics], null),
             memberPrice: null,
             inStock: true,
             fulfillment: 'in_stock',
@@ -284,6 +302,17 @@ describe('ProductPage', () => {
     expect(el(h).querySelector('s')?.textContent).toContain('1,000 ₪');
     expect(el(h).querySelector('.badge-sale')?.textContent).toContain('20');
     expect(el(h).querySelector('.price-now')?.textContent).toContain('800 ₪');
+  });
+
+  it('a sale price (decision 118): the page and the sticky bar show the sale price, the regular price struck', async () => {
+    const v = variant('S', {}, 500000);
+    v.salePrice = { unitPrice: 350000, struck: 500000, savings: 150000, percent: 30, salePromotionId: 3 };
+    const h = await open('/product/alba', product([v], false));
+    expect(el(h).querySelector('.price-now')?.textContent).toContain('3,500 ₪');
+    expect(el(h).querySelector('hg-price-block s')?.textContent).toContain('5,000 ₪');
+    expect(el(h).querySelector('.badge-sale')?.textContent).toContain('30');
+    const sticky = h.fixture.debugElement.query(By.directive(StickyBuyBar)).componentInstance as StickyBuyBar;
+    expect(sticky.price()).toBe(350000);
   });
 
   it('shows the delivery line of an in-stock variant', async () => {
