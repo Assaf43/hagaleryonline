@@ -290,6 +290,8 @@ export interface ImportIssue {
   code: ImportIssueCode;
   value?: string;
   catalogCode?: CatalogErrorCode;
+  /** With `catalogCode: 'incomplete'`: what the product still needs before it can be shown. */
+  reasons?: ActivationProblem[];
 }
 
 export interface ImportSummary {

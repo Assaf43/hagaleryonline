@@ -257,6 +257,43 @@ describe('Catalog Excel (e2e)', () => {
     expect(await bestOf()).toBe(false);
   });
 
+  it('refuses a row that would keep a product shown without a clean photo, with the reason (decision 116)', async () => {
+    const alba = await prisma.product.findUniqueOrThrow({ where: { modelName: 'ALBA' } });
+    const cutouts = await prisma.image.findMany({
+      where: { productId: alba.id, kind: 'CUTOUT' },
+      select: { id: true },
+    });
+    expect(alba.active).toBe(true);
+    expect(cutouts.length).toBeGreaterThan(0);
+    const stockBefore = (await prisma.variant.findUniqueOrThrow({ where: { sku: ALBA_SKU } })).stock;
+    // A legacy state the admin no longer allows: every photo of a shown product is a room photo.
+    await prisma.image.updateMany({ where: { id: { in: cutouts.map((c) => c.id) } }, data: { kind: 'LIFESTYLE' } });
+    try {
+      let firstRow = 0;
+      const file = await edit(exported, (s) => {
+        const model = new Map<string, number>();
+        s.ws.getRow(1).eachCell((cell, col) => model.set(cell.text.replace(' *', ''), col));
+        for (let n = 2; n <= s.ws.rowCount && !firstRow; n++)
+          if (s.ws.getRow(n).getCell(model.get('שם דגם')!).value === 'ALBA') firstRow = n;
+        s.set(s.rowOf(ALBA_SKU), 'מלאי', stockBefore + 3);
+      });
+      const issue = {
+        row: firstRow,
+        column: null,
+        code: 'rejected',
+        catalogCode: 'incomplete',
+        reasons: ['no_clean_photo'],
+      };
+      expect((await upload(editor, file, 'check')).errors).toEqual([issue]);
+      const imported = await upload(editor, file, 'import');
+      expect(imported.applied).toBe(false);
+      expect(imported.errors).toEqual([issue]);
+      expect((await prisma.variant.findUniqueOrThrow({ where: { sku: ALBA_SKU } })).stock).toBe(stockBefore);
+    } finally {
+      await prisma.image.updateMany({ where: { id: { in: cutouts.map((c) => c.id) } }, data: { kind: 'CUTOUT' } });
+    }
+  });
+
   it('refuses a file that is not a workbook', async () => {
     const report = await upload(editor, Buffer.from('not excel'), 'check');
     expect(report.errors).toEqual([{ row: null, column: null, code: 'bad_file' }]);

@@ -249,7 +249,9 @@ function shippingMessage(body: { code?: ShippingAdminErrorCode; localityNameHe?:
 }
 
 /** Why a row of an Excel import was refused by the product checks (short, for the issues table). */
-export function catalogIssueText(code: CatalogErrorCode): string {
+export function catalogIssueText(code: CatalogErrorCode, reasons: ActivationProblem[] = []): string {
+  if (code === 'incomplete' && reasons.length)
+    return `חסר מידע כדי להציג את המוצר: ${reasons.map((r) => ACTIVATION[r]).join(', ')}`;
   const text: Record<CatalogErrorCode, string> = {
     invalid: 'הערך לא תקין (למשל מחיר לפני הנחה שלא גבוה מהמחיר)',
     member_price_not_lower: 'מחיר המועדון חייב להיות נמוך מהמחיר',

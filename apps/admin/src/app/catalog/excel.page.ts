@@ -291,7 +291,7 @@ export class ExcelPage {
   }
 
   issueText(issue: ImportIssue): string {
-    if (issue.code === 'rejected' && issue.catalogCode) return catalogIssueText(issue.catalogCode);
+    if (issue.code === 'rejected' && issue.catalogCode) return catalogIssueText(issue.catalogCode, issue.reasons);
     return ISSUES[issue.code];
   }
 

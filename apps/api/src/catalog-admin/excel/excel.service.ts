@@ -636,7 +636,12 @@ function rejected(
   rowOfVariant: (number | null)[],
   header: Map<string, string>,
 ): ImportIssue {
-  const body = e.getResponse() as { code: ImportIssue['catalogCode']; field?: string; value?: string };
+  const body = e.getResponse() as {
+    code: ImportIssue['catalogCode'];
+    field?: string;
+    value?: string;
+    reasons?: ImportIssue['reasons'];
+  };
   const field = body.field ?? '';
   const variant = /^variants\.(\d+)\.(\w+)$/.exec(field);
   const skuRow = body.value ? rows.find((r) => r.cells.get('sku') === body.value)?.row : undefined;
@@ -647,6 +652,7 @@ function rejected(
     code: 'rejected',
     catalogCode: body.code,
     value: body.value,
+    ...(body.reasons ? { reasons: body.reasons } : {}),
   };
 }
 
