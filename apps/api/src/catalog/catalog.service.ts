@@ -41,7 +41,7 @@ export class CatalogService {
    * that starts or ends shows without waiting for the 60 s snapshot cache (spec §6.1).
    */
   private saleRules(now: Date): Promise<SaleRule[]> {
-    return this.promotions.saleRules(this.prisma, now);
+    return this.promotions.saleRules(now);
   }
 
   snapshot(): Promise<CatalogSnapshot> {

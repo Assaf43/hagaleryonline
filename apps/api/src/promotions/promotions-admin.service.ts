@@ -68,8 +68,9 @@ const ISRAEL_TIME = new Intl.DateTimeFormat('en-GB', {
 /**
  * "מבצעים וקופונים" in the admin (spec §6, ADM-05, permission promotions.manage): list, create, edit and
  * deactivate — there is no delete (orders keep a link to their promotion). Every change is audited in the same
- * transaction with a readable before/after. The cart and checkout read promotions from the database on every
- * request (`PromotionsService`, no cache), so a save applies at once.
+ * transaction with a readable before/after. The cart and checkout read coupons and order promotions from the database
+ * on every request (`PromotionsService`); the active `sale_price` rows are cached for 60 s under `promotions:sale`
+ * (`SALE_CACHE_KEY`), which every save clears together with `catalog:`, so a save applies at once.
  */
 @Injectable()
 export class PromotionsAdminService {

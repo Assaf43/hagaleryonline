@@ -195,10 +195,13 @@ export class PromotionsService {
    * The sale rules in force at `now` (decisions 118-119): active `sale_price` rows inside their dates. The raw active
    * rows are cached under `promotions:sale` for 60 s (every promotion save clears it); the date window is applied per
    * call, so a sale that starts or ends is seen without waiting for the cache.
+   *
+   * Always read on `this.prisma`, never on a caller's transaction: `CacheStore.wrap` hands one in-flight load to every
+   * concurrent caller, so a load on one request's transaction client would be shared with (and could fail for) others.
    */
-  async saleRules(db: Db, now = new Date()): Promise<SaleRule[]> {
+  async saleRules(now = new Date()): Promise<SaleRule[]> {
     const rows = await this.cache.wrap(SALE_CACHE_KEY, SALE_CACHE_MS, async () => {
-      const found = await db.promotion.findMany({
+      const found = await this.prisma.promotion.findMany({
         where: { kind: DbPromotionKind.SALE_PRICE, active: true },
         orderBy: { id: 'asc' },
       });

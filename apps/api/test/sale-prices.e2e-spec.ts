@@ -8,6 +8,8 @@ import type {
   CheckoutRequest,
   CheckoutResponse,
   OrderView,
+  ProductDetail,
+  ProductListResponse,
   ShippingQuote,
   StoreCartView,
   StoreOrderCreated,
@@ -60,6 +62,7 @@ describe('Sale prices in the cart, checkout and store sale (e2e, decisions 118, 
       add: async (variantId: number, quantity: number) =>
         (await agent.post('/api/cart/items').set('Origin', ORIGIN).send({ variantId, quantity }).expect(200))
           .body as CartView,
+      apply: (code: string) => agent.post('/api/cart/coupon').set('Origin', ORIGIN).send({ code }),
       signIn: (email: string) =>
         agent.post('/api/account/sign-in').set('Origin', ORIGIN).send({ email, password: PASSWORD }).expect(200),
       /** The total the storefront shows: subtotal − discount + the curbside quote. */
@@ -258,6 +261,82 @@ describe('Sale prices in the cart, checkout and store sale (e2e, decisions 118, 
     expect(order.items).toMatchObject([
       { unitPrice: 400_000, atMemberPrice: false, atSalePrice: true, salePromotionId: promo.id },
     ]);
+  });
+
+  // Spec §6.1 invariant: for one variant on a live sale, the card, the product page and the cart line show one unit
+  // price — for a guest, and for a member whose member price (4,500 ₪) is below the sale price (5%: 4,750 ₪).
+  it('card, product page and cart line agree on the unit price for a guest and a member (spec §6.1 invariant)', async () => {
+    await sale({ value: 5 });
+    const card = async () =>
+      ((await http().get('/api/products?category=zz-sale').expect(200)).body as ProductListResponse).items.find(
+        (c) => c.slug === 'zz-sale-sofa',
+      )!;
+    const detail = (await http().get('/api/products/zz-sale-sofa').expect(200)).body as ProductDetail;
+    const variant = detail.variants.find((v) => v.id === sofa)!;
+    const shown = await card();
+
+    // Guest: the card's price, the product page's sale price and the cart line's unit price are the same.
+    expect(shown).toMatchObject({ priceFrom: 475_000, struckFrom: 500_000, discountPercent: 5 });
+    expect(variant.salePrice.unitPrice).toBe(shown.priceFrom);
+    const guest = browser();
+    await guest.add(sofa, 1);
+    const guestLine = (await guest.cart()).lines[0];
+    expect(guestLine).toMatchObject({ unitPrice: shown.priceFrom, atSalePrice: true, atMemberPrice: false });
+
+    // Member (decision 123): the member price is below the sale price, so the card's member price is the line's price.
+    expect(shown.memberPriceFrom).toBe(450_000);
+    expect(variant.memberPrice).toBe(450_000);
+    const customer = await account();
+    const member = browser();
+    await member.signIn(customer.email!);
+    await member.add(sofa, 1);
+    const memberView = await member.cart();
+    expect(memberView.pricing).toBe('member');
+    expect(memberView.lines[0]).toMatchObject({
+      unitPrice: shown.memberPriceFrom,
+      atMemberPrice: true,
+      atSalePrice: false,
+      struckUnitPrice: shown.priceFrom,
+    });
+
+    // The member's order is at the member price: not a sale line, no sale promotion on the item.
+    const res = await member.checkout(await member.expectedTotal());
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const order = await orderOfTx(txOf((res.body as CheckoutResponse).redirectUrl));
+    expect(order.items).toMatchObject([
+      { unitPrice: 450_000, atMemberPrice: true, atSalePrice: false, salePromotionId: null },
+    ]);
+  });
+
+  it('coupon entry by a member also checks the member-priced lines (decision 123)', async () => {
+    // 5%: sale price 4,750 ₪, member price 4,500 ₪ below it.
+    await sale({ value: 5 });
+    await prisma.promotion.create({
+      data: {
+        name: 'ZZ קופון לא על מבצע',
+        kind: PromotionKind.COUPON,
+        code: 'ZZNOSALE',
+        discountType: DiscountType.PERCENT,
+        value: 10,
+        target: PromotionTarget.ORDER,
+        appliesToSalePrices: false,
+        appliesToMemberPrices: true,
+      },
+    });
+    // A guest has only a sale line: nothing the coupon applies to.
+    const guest = browser();
+    await guest.add(sofa, 1);
+    expect((await guest.apply('ZZNOSALE').expect(400)).body).toMatchObject({ code: 'invalid_coupon' });
+
+    // A member's sofa is at its member price (not a sale line), where the coupon applies: accepted and applied.
+    const customer = await account();
+    const member = browser();
+    await member.signIn(customer.email!);
+    await member.add(sofa, 1);
+    const view = (await member.apply('zznosale').expect(200)).body as CartView;
+    expect(view.couponCode).toBe('ZZNOSALE');
+    expect(view.pricing).toBe('member');
+    expect(view.discount?.amount).toBe(45_000);
   });
 
   it('the store sale is priced at the sale price and its order items say so', async () => {

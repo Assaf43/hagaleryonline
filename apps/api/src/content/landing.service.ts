@@ -129,7 +129,7 @@ export class LandingService {
         const [snapshot, promotions, saleRules] = await Promise.all([
           this.catalog.snapshot(),
           this.promotions.automatic(this.prisma),
-          this.promotions.saleRules(this.prisma, now),
+          this.promotions.saleRules(now),
         ]);
         return { state: 'preview', page: this.pageView(row, snapshot, promotions, saleRules, now) };
       }
@@ -141,10 +141,7 @@ export class LandingService {
     if (state === 'ended')
       throw new LandingGone({ state: 'ended', titleHe: row.titleHe, endedLinkUrl: row.endedLinkUrl });
     // Sale rules are read per request, never from the cached rows or snapshot (spec §6.1).
-    const [snapshot, saleRules] = await Promise.all([
-      this.catalog.snapshot(),
-      this.promotions.saleRules(this.prisma, now),
-    ]);
+    const [snapshot, saleRules] = await Promise.all([this.catalog.snapshot(), this.promotions.saleRules(now)]);
     return { state: 'live', page: this.pageView(row, snapshot, promotions, saleRules, now) };
   }
 

@@ -137,7 +137,7 @@ export class HomeService {
     const [rows, snapshot, saleRules] = await Promise.all([
       this.rows(),
       this.catalog.snapshot(),
-      this.promotions.saleRules(this.prisma, now),
+      this.promotions.saleRules(now),
     ]);
     const visible = rows.sections.filter((s) => s.visible);
     const needsMenu = visible.some((s) => s.config.kind === 'hero' || s.config.kind === 'rooms');

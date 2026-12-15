@@ -106,6 +106,19 @@ export function regularDiscountLines(lines: PricingLine[]): DiscountLine[] {
   return lines.map((l) => discountLine(l, priced(l, false)));
 }
 
+/**
+ * Every line as a member's run prices it (`priceCart` run (a)): the member price where it is below the guest unit price,
+ * the guest unit price elsewhere. Coupon entry for a member checks these too (a coupon may fit only there).
+ */
+export function memberDiscountLines(lines: PricingLine[]): DiscountLine[] {
+  return lines.map((l) => discountLine(l, priced(l, memberPriceLower(l))));
+}
+
+/** A member's run differs from the guest run: some line has a member price below its guest unit price. */
+export function hasMemberPricedLine(lines: PricingLine[]): boolean {
+  return lines.some(memberPriceLower);
+}
+
 /** A line left out of the totals (unavailable), shown at its guest unit price (its sale price when a sale applies). */
 export function unpricedLine(line: PricingLine): PricedLine {
   return priced(line, false);

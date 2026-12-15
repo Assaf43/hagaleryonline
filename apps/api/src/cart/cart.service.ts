@@ -3,7 +3,15 @@ import type { CartErrorCode, CartLine, CartNotice, CartView, CouponProblem, Fulf
 import { FULFILLMENT } from '../catalog/catalog.repository.js';
 import { CatalogService } from '../catalog/catalog.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { memberSavings, priceCart, regularDiscountLines, unpricedLine } from '../promotions/cart-pricing.js';
+import {
+  hasMemberPricedLine,
+  memberDiscountLines,
+  memberSavings,
+  priceCart,
+  regularDiscountLines,
+  unpricedLine,
+  type PricingLine,
+} from '../promotions/cart-pricing.js';
 import { couponError, couponProblemMessageHe, eligibility, type DiscountLine } from '../promotions/discount-engine.js';
 import { salePrice, type SaleRule } from '../promotions/sale-price.js';
 import { normalizeCouponCode, PromotionsService } from '../promotions/promotions.service.js';
@@ -222,15 +230,16 @@ export class CartService implements OnModuleInit, OnModuleDestroy {
   async applyCoupon(owner: CartOwner, rawCode: string): Promise<CartResult> {
     const code = normalizeCouponCode(rawCode);
     const cart = await this.resolve(owner);
-    // Checked at regular prices: the most lenient of the two pricings (decision 92) — a coupon that fits only at
-    // regular prices is still a valid entry, and the view then says whether member pricing beat it.
-    const lines: DiscountLine[] = cart
-      ? regularDiscountLines(
-          (await computeCartLines(this.prisma, cart.id, await this.catalog.snapshot(), await this.saleRules()))
-            .filter((l) => l.available)
-            .map((l) => pricingLine(l, l.quantity)),
-        )
+    // Checked at guest prices (decision 92) — a coupon that fits only there is still a valid entry, and the view then
+    // says whether member pricing beat it — and, for a member, also at the member run's prices (decision 123): a coupon
+    // that skips sale lines but applies to member prices fits a sale line at its lower member price. Valid in either
+    // run → accepted; invalid in both → the guest run's reason.
+    const pricing: PricingLine[] = cart
+      ? (await computeCartLines(this.prisma, cart.id, await this.catalog.snapshot(), await this.saleRules()))
+          .filter((l) => l.available)
+          .map((l) => pricingLine(l, l.quantity))
       : [];
+    const lines: DiscountLine[] = regularDiscountLines(pricing);
     // No cart yet: a signed-in customer is still a member (a personal code is then "not applicable", never "sign in").
     const buyer = cart
       ? await this.buyer(cart.id, owner)
@@ -244,10 +253,19 @@ export class CartService implements OnModuleInit, OnModuleDestroy {
       customer,
       isMember: buyer.isMember,
     });
+    const now = new Date();
+    const context = { isMember: buyer.isMember };
     const message = problem
       ? couponProblemMessageHe(problem, null)
-      : couponError(found, found ? eligibility(found, lines) : 0, new Date(), { isMember: buyer.isMember });
-    if (message) throw new CouponRefused(message);
+      : couponError(found, found ? eligibility(found, lines) : 0, now, context);
+    const memberFits =
+      message !== null &&
+      problem === null &&
+      found !== null &&
+      buyer.isMember &&
+      hasMemberPricedLine(pricing) &&
+      couponError(found, eligibility(found, memberDiscountLines(pricing)), now, context) === null;
+    if (message && !memberFits) throw new CouponRefused(message);
     // A valid coupon has eligible lines, so there is a cart.
     await this.prisma.cart.update({ where: { id: cart!.id }, data: { couponCode: code } });
     return { view: await this.buildView(cart!.id, [], owner), token: cookieOf(owner) };
@@ -444,7 +462,7 @@ export class CartService implements OnModuleInit, OnModuleDestroy {
 
   /** The live sale rules (decision 118), read once per request. */
   private saleRules(): Promise<SaleRule[]> {
-    return this.promotions.saleRules(this.prisma);
+    return this.promotions.saleRules();
   }
 
   /**

@@ -267,7 +267,7 @@ export class OrdersService {
       items: { salePromotionId: number | null }[];
     },
   ): Promise<boolean> {
-    if (await this.saleGone(db, order.items)) return true;
+    if (await this.saleGone(order.items)) return true;
     if (order.promotionId === null) return false;
     const rule = await this.promotions.byId(db, order.promotionId, { orderId: order.id });
     if (!rule || promotionEnded(rule, new Date())) return true;
@@ -286,13 +286,10 @@ export class OrdersService {
   }
 
   /** Some line was charged at a sale price whose sale is no longer live. */
-  private async saleGone(
-    db: Prisma.TransactionClient | PrismaService,
-    items: { salePromotionId: number | null }[],
-  ): Promise<boolean> {
+  private async saleGone(items: { salePromotionId: number | null }[]): Promise<boolean> {
     const ids = items.flatMap((i) => (i.salePromotionId === null ? [] : [i.salePromotionId]));
     if (ids.length === 0) return false;
-    const live = new Set((await this.promotions.saleRules(db)).map((r) => r.id));
+    const live = new Set((await this.promotions.saleRules()).map((r) => r.id));
     return ids.some((id) => !live.has(id));
   }
 

@@ -138,8 +138,10 @@ export class CatalogRepository {
     };
   }
 
-  /** Full product page (PRD-01..PRD-08), or null when the product is missing or inactive. */
-  /** `saleRules`: the live sale rules of the request; each variant gets its `salePrice` like a cart line (spec §6.1). */
+  /**
+   * Full product page (PRD-01..PRD-08), or null when the product is missing or inactive. `saleRules`: the live sale
+   * rules of the request; each variant gets its `salePrice` like a cart line (spec §6.1).
+   */
   async findProductDetail(
     slug: string,
     snapshot: CatalogSnapshot,

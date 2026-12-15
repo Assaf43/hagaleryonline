@@ -329,15 +329,25 @@ describe('Promotions admin (e2e, ADM-05, spec §6)', () => {
     expect(entry?.after).toMatchObject({ סוג: 'מחיר מבצע' });
 
     const promotions = app.get(PromotionsService);
-    const rules = await promotions.saleRules(prisma);
+    const rules = await promotions.saleRules();
     expect(rules.find((r) => r.id === made.id)).toMatchObject({
       percent: 25,
       target: 'categories',
       targetIds: [parentCategory],
     });
+    // An edit clears the cache too: the new percent is read at once (the rows are cached for 60 s).
+    await owner.put(`/promotions/${made.id}`, sale({ value: 40 })).expect(200);
+    expect((await promotions.saleRules()).find((r) => r.id === made.id)).toMatchObject({ percent: 40 });
+    // The kind is fixed both ways: a sale price never becomes an order discount, nor an order discount a sale price.
+    const toAutomatic = await owner.put(`/promotions/${made.id}`, automatic({ name: 'ZZ מחיר מבצע' })).expect(400);
+    expect(toAutomatic.body).toMatchObject({ code: 'invalid', field: 'kind' });
+    const plain = await create(automatic({ name: 'ZZ אוטומטי לפני מבצע' }));
+    const toSale = await owner.put(`/promotions/${plain.id}`, sale()).expect(400);
+    expect(toSale.body).toMatchObject({ code: 'invalid', field: 'kind' });
+    expect((await prisma.promotion.findUniqueOrThrow({ where: { id: plain.id } })).kind).toBe('AUTOMATIC');
     // A save clears the cache: deactivating removes the rule at once.
     await owner.post(`/promotions/${made.id}/deactivate`).expect(200);
-    expect((await promotions.saleRules(prisma)).some((r) => r.id === made.id)).toBe(false);
+    expect((await promotions.saleRules()).some((r) => r.id === made.id)).toBe(false);
     // A sale_price row is never an automatic-promotion candidate.
     expect((await promotions.automatic(prisma)).some((r) => r.id === made.id)).toBe(false);
   });

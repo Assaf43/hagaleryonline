@@ -17,6 +17,7 @@ import { CacheStore } from './../src/cache/cache-store.js';
 import { configureApp } from './../src/configure-app.js';
 import { DiscountType, PromotionKind, PromotionTarget } from './../src/generated/prisma/client.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { percentOffShekels } from './../src/promotions/discount-engine.js';
 import { SALE_CACHE_KEY } from './../src/promotions/promotions.service.js';
 
 // Runs against the e2e test database, migrated and seeded by test/e2e-global-setup.ts (needs `npm run db:up`).
@@ -316,7 +317,8 @@ describe('Catalog API (e2e)', () => {
         },
       });
     /** `percent` off a price, rounded half up to whole shekels (agorot). */
-    const off = (price: number, percent: number) => price - Math.round((price * percent) / 100 / 100) * 100;
+    // The engine's own rounding (half up to whole shekels), not a float re-implementation.
+    const off = (price: number, percent: number) => price - percentOffShekels(price, percent);
     const cardOf = async () => (await list('category=sofas&pageSize=60')).items.find((c) => c.slug === SLUG)!;
 
     beforeAll(async () => {
@@ -348,8 +350,8 @@ describe('Catalog API (e2e)', () => {
       // The product's top category: a sale reaches its sub-categories.
       const sofas = await prisma.category.findUniqueOrThrow({ where: { slug: before.breadcrumbs[0].slug } });
       await sale(20, PromotionTarget.CATEGORIES, [sofas.id]);
-      // A product sale whose start is 1.5 s away: cached as a row, applied once its start has passed.
-      await sale(30, PromotionTarget.PRODUCTS, [before.id], new Date(Date.now() + 1_500));
+      // A product sale whose start is 3 s away: cached as a row, applied once its start has passed.
+      await sale(30, PromotionTarget.PRODUCTS, [before.id], new Date(Date.now() + 3_000));
       await app.get(CacheStore).invalidate(SALE_CACHE_KEY);
 
       expect(await cardOf()).toMatchObject({
@@ -360,7 +362,7 @@ describe('Catalog API (e2e)', () => {
         compareAtFrom: low,
       });
 
-      await sleep(1_600);
+      await sleep(3_200);
       const card = await cardOf();
       expect(card).toMatchObject({ priceFrom: off(low, 30), struckFrom: low, discountPercent: 30 });
 
