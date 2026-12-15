@@ -76,7 +76,7 @@ const valueOf = (event: Event) => (event.target as HTMLInputElement).value;
           <p class="muted variant-price">
             מק"ט <bdi dir="ltr">{{ v.sku }}</bdi> · <bdi>{{ price(v.salePrice.unitPrice) }}</bdi>
             @if (v.salePrice.struck; as struck) {
-              <s
+              &ngsp;<s
                 ><span class="visually-hidden">{{ struckSr }}</span
                 ><bdi>{{ price(struck) }}</bdi></s
               >
@@ -114,14 +114,14 @@ const valueOf = (event: Event) => (event.target as HTMLInputElement).value;
                   <bdi dir="ltr">{{ line.modelName }}</bdi> {{ line.nameHe }}
                   <span class="muted">{{ line.optionLabels.join(' · ') }}</span>
                   @if (line.atMemberPrice) {
-                    <span class="muted member-price"
+                    &ngsp;<span class="muted member-price"
                       >{{ memberLabel }} <bdi>{{ price(line.unitPrice) }}</bdi></span
                     >
                   }
                   @if (line.atSalePrice && line.struckUnitPrice; as struck) {
-                    <span class="muted sale-price"
-                      >{{ saleLabel }} <bdi>{{ price(line.unitPrice) }}</bdi>
-                      <s
+                    &ngsp;<span class="muted sale-price"
+                      >{{ saleLabel }} <bdi>{{ price(line.unitPrice) }}</bdi
+                      >&ngsp;<s
                         ><span class="visually-hidden">{{ struckSr }}</span
                         ><bdi>{{ price(struck) }}</bdi></s
                       ></span
