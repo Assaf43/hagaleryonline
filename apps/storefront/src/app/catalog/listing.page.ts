@@ -4,17 +4,19 @@ import {
   DOCUMENT,
   DestroyRef,
   ElementRef,
+  Injector,
   PendingTasks,
+  afterNextRender,
   computed,
   inject,
   signal,
   viewChild,
 } from '@angular/core';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { combineLatest } from 'rxjs';
 import { LucideChevronLeft, LucideSlidersHorizontal, LucideX } from '@lucide/angular';
-import { BRAND } from '@hg/models';
 import type { ImageRef, ProductCard as Card, ProductListResponse, ProductSort } from '@hg/models';
 import { PageMeta } from '../core/page-meta';
 import { SITE_ORIGIN } from '../core/server-tokens';
@@ -22,6 +24,9 @@ import { breadcrumbJsonLd, crumbItems } from '../core/structured-data';
 import { productCount } from '../core/format';
 import { MenuData } from '../layout/menu-data';
 import { CatalogApi } from '../core/catalog.api';
+import { type Heading, type ListingKind, listingHeading } from './listing-heading';
+
+export type { ListingKind } from './listing-heading';
 import { FiltersPanel } from './filters-panel';
 import {
   PAGE_SIZE,
@@ -38,16 +43,6 @@ import {
 import { ProductCard } from './product-card';
 import { ResponsiveImage } from './responsive-image';
 
-export type ListingKind = 'category' | 'room' | 'search';
-
-interface Heading {
-  title: string;
-  description: string;
-  crumbs: { label: string; link: string[] | null }[];
-  /** Sub-categories or a room's furniture types, as chips. */
-  links: { label: string; slug: string; link: string[]; current: boolean }[];
-}
-
 /**
  * Category, room and search-results pages (CAT-01, CAT-03..CAT-10, NAV-03): product grid,
  * filters, active-filter chips, sort and "load more". The whole state lives in the URL (CAT-08),
@@ -56,6 +51,7 @@ interface Heading {
 @Component({
   selector: 'hg-listing-page',
   imports: [
+    CdkTrapFocus,
     RouterLink,
     FiltersPanel,
     ProductCard,
@@ -77,7 +73,7 @@ export class ListingPage {
   private readonly origin = inject(SITE_ORIGIN);
   private readonly tasks = inject(PendingTasks);
   private readonly document = inject(DOCUMENT);
-  private readonly filtersBox = viewChild<ElementRef<HTMLElement>>('filtersBox');
+  private readonly filtersBox = viewChild<ElementRef<HTMLDialogElement>>('filtersBox');
   private readonly filterButton = viewChild<ElementRef<HTMLButtonElement>>('filterButton');
 
   protected readonly kind = this.route.snapshot.data['kind'] as ListingKind;
@@ -87,6 +83,10 @@ export class ListingPage {
   protected readonly heading = signal<Heading | null>(null);
   protected readonly query = signal('');
   protected readonly loading = signal(false);
+  /** The polite live region's text: the result count, or what "load more" added (audit F-04). */
+  protected readonly announcement = signal('');
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly error = signal(false);
   protected readonly notFound = signal(false);
   protected readonly filtersOpen = signal(false);
@@ -156,9 +156,18 @@ export class ListingPage {
       if (request !== this.request) return;
       this.listKey = key;
       const items = results.flatMap((r) => r.items);
+      const before = append ? this.items().length : 0;
       this.items.set(append ? [...this.items(), ...items] : items);
       this.response.set(results[results.length - 1]);
       this.setMeta(heading);
+      const total = this.total();
+      this.announcement.set(
+        append && items.length
+          ? `נטענו עוד ${productCount(items.length)} (${this.items().length} מתוך ${total})`
+          : `נמצאו ${productCount(total)}`,
+      );
+      // "Load more": the focus goes to the first new card, not back to the top of the page (audit F-03).
+      if (append && items.length) this.focusAfterRender(() => this.cardLink(before));
     } catch {
       if (request === this.request) {
         this.error.set(true);
@@ -186,57 +195,7 @@ export class ListingPage {
   }
 
   private buildHeading(): Heading | null {
-    const home = { label: 'דף הבית', link: ['/'] };
-    if (this.kind === 'search') {
-      const q = this.query();
-      return {
-        title: q ? `תוצאות חיפוש: ${q}` : 'חיפוש',
-        description: `תוצאות חיפוש ב-${BRAND.name}${q ? ` עבור "${q}"` : ''}.`,
-        crumbs: [home, { label: 'חיפוש', link: null }],
-        links: [],
-      };
-    }
-    if (this.kind === 'room') {
-      const room = this.menu.rooms().find((r) => r.slug === this.scope.room);
-      if (!room) return null;
-      return {
-        title: room.nameHe,
-        description: `רהיטים ל${room.nameHe}: ${room.categories.map((c) => c.nameHe).join(', ')}. מידות מלאות לכל דגם ומשלוח עד הבית.`,
-        crumbs: [home, { label: room.nameHe, link: null }],
-        links: room.categories.map((c) => ({
-          label: c.nameHe,
-          slug: c.slug,
-          link: ['/category', c.slug],
-          current: false,
-        })),
-      };
-    }
-    const path = this.menu.pathTo(this.scope.category ?? '');
-    if (!path.length) return null;
-    const node = path[path.length - 1];
-    const parent = path.length > 1 ? path[path.length - 2] : null;
-    // Sub-types of this category, or its siblings when it is a sub-type.
-    const group = node.children.length ? node : parent;
-    const links = group
-      ? [
-          { label: `כל ה${group.nameHe}`, slug: group.slug, link: ['/category', group.slug], current: group === node },
-          ...group.children.map((c) => ({
-            label: c.nameHe,
-            slug: c.slug,
-            link: ['/category', c.slug],
-            current: c === node,
-          })),
-        ]
-      : [];
-    return {
-      title: node.nameHe,
-      description: `${node.nameHe} ב-${BRAND.name}: מידות מלאות לכל דגם, סינון לפי רוחב ועומק, ומשלוח עד הבית.`,
-      crumbs: [
-        home,
-        ...path.map((c, i) => ({ label: c.nameHe, link: i < path.length - 1 ? ['/category', c.slug] : null })),
-      ],
-      links,
-    };
+    return listingHeading(this.kind, this.scope, this.query(), this.menu);
   }
 
   private setMeta(heading: Heading) {
@@ -260,8 +219,33 @@ export class ListingPage {
 
   // ---------- Changes ----------
 
-  protected apply(state: ListingState) {
-    void this.router.navigate([], { relativeTo: this.route, queryParams: this.withQuery(toUrlParams(state)) });
+  protected apply(state: ListingState): Promise<boolean> {
+    return this.router.navigate([], { relativeTo: this.route, queryParams: this.withQuery(toUrlParams(state)) });
+  }
+
+  /** A chip removes its filter; the focus stays on the chips (the one now in its place), or "סינון" (audit F-03). */
+  protected removeChip(state: ListingState, index: number) {
+    void this.apply(state).then(() =>
+      this.focusAfterRender(() => {
+        const chips = this.host.nativeElement.querySelectorAll<HTMLElement>('.active-filters .chip');
+        return chips[Math.min(index, chips.length - 1)] ?? this.filterButton()?.nativeElement ?? null;
+      }),
+    );
+  }
+
+  /** "ניקוי הכל" outside the filters panel: the chips go, so the focus goes to "סינון". */
+  protected clearAllFromPage() {
+    void this.apply(clearFilters(this.state())).then(() =>
+      this.focusAfterRender(() => this.filterButton()?.nativeElement ?? null),
+    );
+  }
+
+  private focusAfterRender(target: () => HTMLElement | null) {
+    afterNextRender(() => target()?.focus(), { injector: this.injector });
+  }
+
+  private cardLink(index: number): HTMLElement | null {
+    return this.host.nativeElement.querySelector<HTMLElement>(`ul.product-grid > li:nth-child(${index + 1}) a`);
   }
 
   protected sortChanged(sort: string) {
@@ -291,15 +275,37 @@ export class ListingPage {
     return this.kind === 'search' ? { q: this.query(), ...params } : params;
   }
 
-  // ---------- Filters drawer (phones and tablets) ----------
+  // ---------- Filters panel: a native modal <dialog> on every screen size (audit F-02) ----------
 
   protected openFilters() {
+    const dialog = this.filtersBox()?.nativeElement;
+    if (!dialog || dialog.open) return;
     this.filtersOpen.set(true);
     this.document.body.classList.add('no-scroll');
-    setTimeout(() => this.filtersBox()?.nativeElement.querySelector<HTMLElement>('.drawer-close')?.focus());
+    // showModal makes the rest of the page inert, so Tab / Shift+Tab stay in the panel.
+    dialog.showModal();
+    this.focusAfterRender(() => dialog.querySelector<HTMLElement>('.drawer-close'));
   }
 
   protected closeFilters() {
+    const dialog = this.filtersBox()?.nativeElement;
+    if (dialog?.open) dialog.close();
+    else this.filtersClosed();
+  }
+
+  /** Escape: our own handling, so it behaves the same where <dialog> has no native cancel. */
+  protected filtersEscape(event: Event) {
+    event.preventDefault();
+    this.closeFilters();
+  }
+
+  /** A click outside the panel lands on the <dialog> box itself (its ::backdrop). */
+  protected filtersBackdropClick(event: MouseEvent) {
+    if (event.target === this.filtersBox()?.nativeElement) this.closeFilters();
+  }
+
+  /** The dialog closed (our close, or the browser's own): state, scroll and the focus back on "סינון". */
+  protected filtersClosed() {
     if (!this.filtersOpen()) return;
     this.filtersOpen.set(false);
     this.document.body.classList.remove('no-scroll');

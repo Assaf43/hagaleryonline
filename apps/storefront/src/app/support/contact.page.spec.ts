@@ -66,7 +66,10 @@ describe('ContactPage (/contact, SRV-05)', () => {
     expect(q<HTMLAnchorElement>('a[href^="tel:"]').getAttribute('href')).toBe('tel:03-1112222');
     const wa = q<HTMLAnchorElement>('a[href^="https://wa.me/"]');
     expect(wa.getAttribute('href')).toBe('https://wa.me/972501112222');
-    expect(wa.textContent?.trim()).toBe('שליחת הודעה בוואטסאפ');
+    // Audit A-10: it opens a new window, and says so (like the terms link at checkout).
+    expect(wa.getAttribute('target')).toBe('_blank');
+    expect(wa.textContent?.replace(/\s+/g, ' ').trim()).toBe('שליחת הודעה בוואטסאפ (נפתח בחלון חדש)');
+    expect(wa.querySelector('.visually-hidden')?.textContent?.trim()).toBe('(נפתח בחלון חדש)');
   });
 
   it('labels every field and the optional order number', async () => {

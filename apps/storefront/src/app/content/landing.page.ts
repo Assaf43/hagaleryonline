@@ -100,6 +100,7 @@ export function sortLandingItems(items: Card[], newestOrder: number[], sort: Lan
         </header>
         <hg-rich-text [html]="p.introHtml" />
         @if (p.items.length) {
+          <h2 id="landing-products-title" class="visually-hidden">מוצרים</h2>
           <div class="bar">
             <p class="count">
               <bdi>{{ count(p.items.length) }}</bdi>
@@ -113,7 +114,7 @@ export function sortLandingItems(items: Card[], newestOrder: number[], sort: Lan
               </select>
             </label>
           </div>
-          <ul class="product-grid">
+          <ul class="product-grid" aria-labelledby="landing-products-title">
             @for (c of sorted(); track c.slug) {
               <li><hg-product-card [product]="c" /></li>
             }
@@ -192,7 +193,7 @@ export function sortLandingItems(items: Card[], newestOrder: number[], sort: Lan
       select {
         block-size: 44px;
         border-radius: var(--radius-md);
-        border: var(--border-width) solid var(--color-border-strong);
+        border: var(--border-width) solid var(--color-border-input);
         background: var(--color-surface);
         color: var(--color-text);
         font: inherit;

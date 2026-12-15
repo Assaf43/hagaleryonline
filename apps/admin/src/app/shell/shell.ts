@@ -1,13 +1,23 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  type ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatToolbarModule } from '@angular/material/toolbar';
-import { map } from 'rxjs';
+import { filter, map } from 'rxjs';
 import {
   LucideActivity,
   LucideBadgePercent,
@@ -97,6 +107,13 @@ import { ChangePasswordDialog } from './change-password.dialog';
 })
 export class Shell {
   protected readonly brand = BRAND.name;
+  private readonly main = viewChild.required<ElementRef<HTMLElement>>('main');
+
+  /** The skip link moves the focus in code: a bare "#main" would resolve against <base href> and leave the screen. */
+  protected skipToMain(event: Event) {
+    event.preventDefault();
+    this.main().nativeElement.focus();
+  }
   protected readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
@@ -117,6 +134,31 @@ export class Shell {
     inject(DestroyRef).onDestroy(() => idle.stop());
     // The sent-messages page exists only while both providers are mocks: ask once whether the endpoint answers.
     if (this.can('orders.manage')) void this.sentMessages.probe();
+    // A move to another screen focuses its h1, so a screen reader announces it (admin pass 9d-2, as storefront A-04);
+    // query-only changes (filters, pages of a list) keep the focus where it is.
+    let path = '';
+    const injector = inject(Injector);
+    this.router.events
+      .pipe(
+        filter((e) => e instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe((e) => {
+        const next = e.urlAfterRedirects.split(/[?#]/)[0];
+        if (path && next !== path) {
+          afterNextRender(
+            () => {
+              // A screen whose h1 comes with its data gets <main> (the skip-link target) instead.
+              const main = this.main().nativeElement;
+              const target = main.querySelector<HTMLElement>('h1') ?? main;
+              if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+              target.focus();
+            },
+            { injector },
+          );
+        }
+        path = next;
+      });
   }
 
   protected can(permission: Permission): boolean {

@@ -85,6 +85,35 @@ describe('design tokens', () => {
     }
   });
 
+  // Audit F-06 / F-07 (WCAG 1.4.11, 1.4.3): a text field's resting border is what identifies it, and the placeholder
+  // is the search field's only visible label; both are checked against every surface a field sits on.
+  it('input border reaches 3:1 and the placeholder 4.5:1 on every surface, in both themes', async () => {
+    const t = await resolveAll();
+    for (const theme of ['light', 'dark'] as const) {
+      const border = t[theme]['--color-border-input'];
+      const placeholder = t[theme]['--color-placeholder'];
+      expect(border, theme).toMatch(/^#[0-9a-f]{6}$/);
+      expect(placeholder, theme).toMatch(/^#[0-9a-f]{6}$/);
+      for (const surface of ['--color-bg', '--color-surface', '--color-surface-alt']) {
+        expect(contrast(border, t[theme][surface]), `${theme} border on ${surface}`).toBeGreaterThanOrEqual(3);
+        expect(contrast(placeholder, t[theme][surface]), `${theme} placeholder on ${surface}`).toBeGreaterThanOrEqual(
+          4.5,
+        );
+      }
+    }
+  });
+
+  // Audit F-09 (WCAG 2.4.7, 1.4.11): the active combobox option is marked with the focus ring colour.
+  it('focus ring reaches 3:1 on every surface, in both themes', async () => {
+    const t = await resolveAll();
+    for (const theme of ['light', 'dark'] as const)
+      for (const surface of ['--color-bg', '--color-surface', '--color-surface-alt'])
+        expect(
+          contrast(t[theme]['--color-focus-ring'], t[theme][surface]),
+          `${theme} ${surface}`,
+        ).toBeGreaterThanOrEqual(3);
+  });
+
   it('semantic file has no raw colors', () => {
     const text = readFileSync(new URL('../_tokens.scss', import.meta.url), 'utf8');
     expect(text).not.toMatch(/#[0-9a-f]{3,8}\b/i);

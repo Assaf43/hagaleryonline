@@ -81,6 +81,12 @@ describe('admin customers list ("לקוחות")', () => {
     expect(rows[1].querySelector('.email')).toBeNull();
   });
 
+  // Admin pass (9d-2): a screen reader hears how many customers a search found.
+  it('says the result count in a status line', async () => {
+    const { el } = await open();
+    expect(el.querySelector('[role="status"]')?.textContent?.trim()).toBe('נמצאו 2 לקוחות.');
+  });
+
   it('searches by name, phone, e-mail or order number and keeps the text in the URL', async () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const { fixture, el } = await open();

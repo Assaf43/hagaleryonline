@@ -290,6 +290,14 @@ else
   changed "nesto-pull.timer enabled"
 fi
 
+# 7. What this run applied, so nesto-pull and `nesto-staging status` can tell when deploy/home changed something only
+# this script applies (same value as nesto_setup_hash in nesto-lib.sh; scripts/home-kit.spec.mjs checks they agree).
+setup_hash="$(for f in setup-wsl.sh nesto-pull.service nesto-pull.timer; do
+  printf '%s %s\n' "$f" "$(sha256sum <"$here/$f" | cut -d ' ' -f 1)"
+done | sha256sum | cut -d ' ' -f 1)"
+printf '%s\n' "$setup_hash" | put_file "$n/state/setup-applied" 0600 || true
+rm -f "$n/state/setup-needed"
+
 echo "setup-wsl: $changes changes"
 if ((restart_wsl)); then
   echo "setup-wsl: /etc/wsl.conf changed: in Windows run 'wsl --terminate nesto', then start the distro again."

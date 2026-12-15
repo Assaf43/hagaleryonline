@@ -50,7 +50,7 @@ const DEBOUNCE_MS = 200;
     />
     <div class="visually-hidden" role="status" aria-live="polite">
       @if (open()) {
-        {{ results().length ? results().length + ' יישובים' : 'לא נמצא יישוב בשם הזה' }}
+        {{ countText() }}
       }
     </div>
     @if (open()) {
@@ -118,6 +118,12 @@ const DEBOUNCE_MS = 200;
       background: var(--color-surface-alt);
     }
 
+    /* The option Enter will pick (aria-activedescendant): the focus ring, inside the row (audit F-09). */
+    li.active {
+      outline: var(--focus-ring-width) solid var(--color-focus-ring);
+      outline-offset: calc(-1 * var(--focus-ring-width));
+    }
+
     .empty {
       margin: 0;
       padding: var(--space-4);
@@ -143,6 +149,12 @@ export class LocalityField {
 
   protected readonly text = signal('');
   protected readonly results = signal<LocalityOption[]>([]);
+  /** The polite count (audit A-08: one is "יישוב אחד", never "1 יישובים"). */
+  protected readonly countText = computed(() => {
+    const n = this.results().length;
+    if (!n) return 'לא נמצא יישוב בשם הזה';
+    return n === 1 ? 'נמצא יישוב אחד' : `נמצאו ${n} יישובים`;
+  });
   protected readonly open = signal(false);
   protected readonly activeIndex = signal(-1);
 

@@ -10,6 +10,10 @@ STAGING_AUTH_FILE=~/.nesto-staging-auth node e2e/perf/lighthouse.mjs \
 
 - Lighthouse runs through `npx --yes lighthouse@13.8.0` (npm cache only, not a dependency). Chrome: `CHROME_PATH`, else
   the Playwright Chromium.
+- Windows: the Playwright Chromium fails to launch under Lighthouse (`spawn UNKNOWN`); set `CHROME_PATH` to the system
+  Chrome. A one-off "Failed to fetch browser webSocket URL" is Chrome starting slowly: run again.
+- Local before / after (9d-2): against the local stack, `--base http://localhost:4400` with a dummy auth file
+  (`user = "local:local-not-a-secret"`; nothing is sent to staging). Results: `dev/reports/9d/local-9d2/`.
 - The Basic header is passed in a temp file, deleted at the end, and removed from every saved result. The run exits 1
   (and deletes the files it wrote) if the header or the password is found in them (`leak-check.mjs`, tested by
   `scripts/perf-leak-check.spec.mjs`).

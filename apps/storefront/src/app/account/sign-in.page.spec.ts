@@ -132,6 +132,8 @@ describe('SignInPage', () => {
       expect(email.getAttribute('aria-invalid')).toBe('true');
       expect(q(`#${email.getAttribute('aria-describedby')}`).textContent).toContain('דוא״ל');
       expect(q('#si-password').getAttribute('aria-describedby')).toBeTruthy();
+      // Audit F-05 (WCAG 3.3.1, 4.1.3): the first invalid field takes the focus, so its error is read out.
+      expect(document.activeElement).toBe(email);
     });
   });
 
@@ -171,6 +173,7 @@ describe('SignInPage', () => {
       await settle();
       http.expectNone('/api/account/otp/request');
       expect(q('#si-target').getAttribute('aria-invalid')).toBe('true');
+      expect(document.activeElement).toBe(q('#si-target'));
     });
 
     it('a wrong code shows an error, clears the boxes and keeps the step', async () => {

@@ -1,5 +1,4 @@
 import { InjectionToken, TransferState, inject, makeStateKey } from '@angular/core';
-import type { HttpInterceptorFn } from '@angular/common/http';
 
 /**
  * Where the server render reaches the API (e.g. http://localhost:3000). Provided only on the
@@ -25,10 +24,3 @@ export const provideSeoIndexingFromState = () => ({
   provide: SEO_INDEXING,
   useFactory: () => inject(TransferState).get(SEO_INDEXING_STATE, false),
 });
-
-/** On the server, sends `/api` and `/media` requests straight to the API process. */
-export const apiOriginInterceptor: HttpInterceptorFn = (req, next) => {
-  const origin = inject(API_ORIGIN, { optional: true });
-  if (!origin || !/^\/(api|media)\//.test(req.url)) return next(req);
-  return next(req.clone({ url: `${origin}${req.url}` }));
-};

@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DOCUMENT,
   Injector,
   PLATFORM_ID,
   afterNextRender,
@@ -10,6 +11,7 @@ import {
   viewChildren,
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { focusFirstInvalid } from '../core/focus-invalid';
 import { Router, RouterLink } from '@angular/router';
 import { CONSENT_TEXT_HE, type CustomerMe, type OtpChannel, type SignUpBody } from '@hg/models';
 import { PageMeta } from '../core/page-meta';
@@ -56,6 +58,7 @@ export class SignUpPage {
   private readonly router = inject(Router);
   private readonly draftStore = inject(SignUpDraft);
   private readonly injector = inject(Injector);
+  private readonly document = inject(DOCUMENT);
   private readonly otps = viewChildren(OtpField);
 
   protected readonly ready = signal(false);
@@ -156,7 +159,7 @@ export class SignUpPage {
     event.preventDefault();
     if (this.busy()) return;
     this.formError.set('');
-    if (!this.validate()) return;
+    if (!this.validate()) return focusFirstInvalid(event.target, this.injector);
     const d = this.details();
     this.busy.set(true);
     try {
@@ -272,6 +275,7 @@ export class SignUpPage {
     if (field && failure.status !== 429) {
       this.errors.set({ [field]: accountErrorMessage(failure) });
       this.step.set('details');
+      focusFirstInvalid(() => this.document.querySelector('form.details-form'), this.injector);
       if (failure.code === 'not_verified') this.token = undefined;
     } else {
       this.formError.set(accountErrorMessage(failure));

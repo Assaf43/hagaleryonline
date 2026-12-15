@@ -128,5 +128,11 @@
     "name": "secret names in another case",
     "input": "{\"Password\":\"sentCasePass\",\"TOKEN\":\"sentCaseTok\"}",
     "mustNotContain": ["sentCasePass", "sentCaseTok"]
+  },
+  {
+    "name": "12-char git sha that looks like a mobile number (kept, not a phone)",
+    "input": "pull: helpers updated from 0512345678ab; release 9725a1b2c3d4 ok",
+    "mustNotContain": ["[phone]"],
+    "mustContain": ["0512345678ab", "9725a1b2c3d4"]
   }
 ]

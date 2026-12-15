@@ -35,6 +35,7 @@ describe('storefront copy of scrub', () => {
         spy.mockRestore();
       }
       for (const bad of s.mustNotContain) expect(lines.join(''), s.name).not.toContain(bad);
+      for (const good of s.mustContain ?? []) expect(lines.join(''), s.name).toContain(good);
     }
   });
 });

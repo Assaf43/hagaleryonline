@@ -127,7 +127,7 @@ async function main() {
           lhr.requestedUrl = `${base}${path}`;
           write(`${name}-${n}.json`, JSON.stringify(lhr));
           lhrs.push(lhr);
-          const foreign = foreignOrigins(lhr, base);
+          const foreign = foreignOrigins(lhr, base, BLOCKED_URL_PATTERNS);
           if (foreign.length)
             throw new Error(
               `${name} run ${n} requested other origins (${foreign.join(', ')}): the staging header may have reached them; add them to BLOCKED_URL_PATTERNS`,

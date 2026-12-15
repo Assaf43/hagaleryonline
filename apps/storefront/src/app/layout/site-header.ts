@@ -3,6 +3,7 @@ import { BRAND } from '@hg/models';
 import {
   ChangeDetectionStrategy,
   Component,
+  DOCUMENT,
   DestroyRef,
   ElementRef,
   afterNextRender,
@@ -63,7 +64,10 @@ export class SiteHeader {
   protected readonly menu = inject(MenuData);
   protected readonly content = inject(SiteContentStore);
   private readonly router = inject(Router);
+  private readonly document = inject(DOCUMENT);
   private readonly drawer = viewChild.required<ElementRef<HTMLDialogElement>>('drawer');
+  private readonly roomsTrigger = viewChild<ElementRef<HTMLButtonElement>>('roomsTrigger');
+  private readonly headerEl = viewChild<ElementRef<HTMLElement>>('headerEl');
 
   protected readonly megaOpen = signal(false);
   /** Room shown in the mega-menu's types panel. */
@@ -74,12 +78,10 @@ export class SiteHeader {
   /** Favorites live on the device: the server and the hydration pass show none, then the browser's count. */
   private readonly hydrated = signal(false);
   protected readonly favoritesCount = computed(() => (this.hydrated() ? this.favorites.count() : 0));
-  protected readonly favoritesLabel = computed(() => `המועדפים שלי (${this.favoritesCount()})`);
 
   /** The cart belongs to a cookie: the server render never reads it, the browser loads it after hydration. */
   private readonly cart = inject(CartStore);
   protected readonly cartCount = computed(() => (this.hydrated() ? this.cart.count() : 0));
-  protected readonly cartLabel = computed(() => `סל הקניות (${this.cartCount()})`);
 
   /** The session is an httpOnly cookie: the server render and the hydration pass show the signed-out icon. */
   private readonly customer = inject(CustomerStore);
@@ -88,10 +90,12 @@ export class SiteHeader {
   protected readonly accountLink = computed(() => (this.signedIn() ? '/account/orders' : '/account'));
 
   constructor() {
+    const destroyRef = inject(DestroyRef);
     afterNextRender(() => {
       this.hydrated.set(true);
       void this.cart.load();
       void this.customer.load();
+      this.publishHeight(destroyRef);
     });
     this.router.events
       .pipe(
@@ -104,10 +108,36 @@ export class SiteHeader {
       });
   }
 
+  /**
+   * The sticky header's height as --header-block-size on <html>, kept current while it changes (announcement bar,
+   * breakpoints, zoom). The storefront styles turn it into scroll padding so a focused element is never under the
+   * header (audit F-01, WCAG 2.4.11). CSSOM writes are allowed by the CSP (no inline style attribute).
+   */
+  private publishHeight(destroyRef: DestroyRef) {
+    const header = this.headerEl()?.nativeElement;
+    if (!header || typeof ResizeObserver === 'undefined') return;
+    const root = this.document.documentElement;
+    const write = () =>
+      root.style.setProperty('--header-block-size', `${Math.ceil(header.getBoundingClientRect().height)}px`);
+    write();
+    const observer = new ResizeObserver(write);
+    observer.observe(header);
+    destroyRef.onDestroy(() => {
+      observer.disconnect();
+      root.style.removeProperty('--header-block-size');
+    });
+  }
+
   /** A mouse already opened the menu on hover, so a click keeps it open; keyboard and touch toggle. */
   protected roomsClick(event: MouseEvent) {
     const hoverCapable = matchMedia('(hover: hover)').matches;
     this.megaOpen.set(event.detail > 0 && hoverCapable ? true : !this.megaOpen());
+  }
+
+  /** Escape inside the open menu: it closes and the focus goes back to "לפי חדרים", not to <body> (audit F-03). */
+  protected closeMegaToTrigger() {
+    this.megaOpen.set(false);
+    this.roomsTrigger()?.nativeElement.focus();
   }
 
   /** Keyboard users tabbing out of the mega-menu close it. */
@@ -120,8 +150,12 @@ export class SiteHeader {
     this.cart.miniCartOpen.set(true);
   }
 
+  /** Whether the phone drawer is open, for the menu button's aria-expanded (audit A-05). */
+  protected readonly drawerOpen = signal(false);
+
   protected openDrawer() {
     this.drawer().nativeElement.showModal();
+    this.drawerOpen.set(true);
   }
 
   protected closeDrawer() {

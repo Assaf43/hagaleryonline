@@ -5,6 +5,7 @@
   --control-height: 48px; // 44px from 1024px (see _tokens.scss)
   --control-height-compact: 40px;
   --control-height-sm: 32px;
+  --target-min: 24px; // WCAG 2.5.8 minimum for small text links (breadcrumbs, footer)
   --icon-button-size: 44px;
 
   --icon-size-xs: 14px;

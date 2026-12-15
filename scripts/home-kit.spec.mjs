@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -365,6 +365,23 @@ describe.skipIf(!hasBash)('home staging kit', { timeout: 300_000 }, () => {
     expect(box.lines(box.files.dockerLog)).toEqual([]);
   });
 
+  // 9d-1 minor: apply recreates a container, so it must not run while nesto-pull or another helper deploys.
+  it('nesto-staging apply waits for the deploy lock and gives up without touching docker', async () => {
+    initFull();
+    box.setState('current', 'e'.repeat(40));
+    writeFileSync(box.files.dockerLog, '');
+    const holder = spawn('bash', ['-c', 'exec 9>"$NESTO_ROOT/state/.pull.lock"; flock 9; echo held; sleep 6'], {
+      env: box.env,
+    });
+    const ended = new Promise((resolve) => holder.on('close', resolve));
+    await new Promise((resolve) => holder.stdout.on('data', (d) => String(d).includes('held') && resolve()));
+    const r = box.run('nesto-staging', ['apply', 'caddy'], { NESTO_LOCK_WAIT: '1' });
+    expect(r.code, r.out).toBe(1);
+    expect(r.out).toContain('still holds the lock');
+    expect(box.lines(box.files.dockerLog).filter((l) => / up /.test(l))).toEqual([]);
+    await ended;
+  });
+
   describe('nesto-restore', () => {
     const identity = `# created: 2026-12-01\nAGE-SECRET-KEY-1SENTINELIDENTITY${'Q'.repeat(40)}\n`;
     const shm = () => `${box.dir}/shm`;
@@ -494,6 +511,11 @@ esac
       expect(logrotate).toMatch(/^\s+rotate \d+$/m);
       expect(readFileSync(`${box.dir}/installed`, 'utf8')).toMatch(/^logrotate$/m);
       expect(readFileSync(`${box.dir}/enabled`, 'utf8')).toContain('nesto-pull.timer');
+      // 9d-2 Task 11: what this run applied, the same value the puller computes (nesto_setup_hash).
+      const applied = readFileSync(`${sys}/opt/nesto/state/setup-applied`, 'utf8').trim();
+      const hash = box.run('nesto-pull', ['setup-hash'], { NESTO_SETUP_DIR: `${root}/deploy/home` }).stdout.trim();
+      expect(applied).toMatch(/^[0-9a-f]{64}$/);
+      expect(applied).toBe(hash);
 
       const second = box.run('setup-wsl.sh', [], env);
       expect(second.code, second.out).toBe(0);

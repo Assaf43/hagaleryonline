@@ -14,6 +14,7 @@ import {
 import { formatPrice } from '../catalog/catalog-format';
 import { errorMessage } from '../core/errors';
 import { OrdersApi } from '../core/orders.api';
+import { resultsStatus } from '../shared/results-status';
 
 /** "הכול" and then every order status, in the order of the labels table. */
 const FILTERS: { status: OrderStatus | null; label: string }[] = [
@@ -79,6 +80,14 @@ export class OrdersPage {
     return Number.isInteger(n) && n >= 1 && n <= 999_999 ? n : 1;
   });
   protected readonly data = signal<AdminOrderPage | null>(null);
+  /** Read out after every search, filter or page change (admin pass 9d-2). */
+  protected readonly resultsStatus = computed(() =>
+    resultsStatus(this.data()?.total, {
+      none: 'אין הזמנות להצגה.',
+      one: 'נמצאה הזמנה אחת.',
+      many: (n) => `נמצאו ${n} הזמנות.`,
+    }),
+  );
   protected readonly loading = signal(false);
   protected readonly error = signal('');
 

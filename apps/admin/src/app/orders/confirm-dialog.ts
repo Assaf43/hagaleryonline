@@ -12,6 +12,8 @@ export interface ConfirmDialogData {
   imports: [MatButtonModule, MatDialogModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <!-- The question names the dialog for a screen reader; the visible copy stays readable in browse mode. -->
+    <h2 mat-dialog-title class="cdk-visually-hidden">{{ data.message }}</h2>
     <mat-dialog-content>
       <p class="confirm-message">{{ data.message }}</p>
     </mat-dialog-content>

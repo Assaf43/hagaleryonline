@@ -50,31 +50,31 @@
     }
 
     <div class="layout">
-      @if (filtersOpen()) {
-        <div class="filters-backdrop" (click)="closeFilters()" aria-hidden="true"></div>
-      }
-      <aside
+      <dialog
         #filtersBox
         id="filters"
         class="filters"
-        [class.open]="filtersOpen()"
-        [attr.role]="filtersOpen() ? 'dialog' : null"
-        [attr.aria-modal]="filtersOpen() ? 'true' : null"
         aria-labelledby="filters-title"
-        (keydown.escape)="closeFilters()"
+        (keydown.escape)="filtersEscape($event)"
+        (click)="filtersBackdropClick($event)"
+        (close)="filtersClosed()"
       >
-        <div class="filters-head">
-          <h2 id="filters-title">סינון</h2>
-          <button type="button" class="icon-btn drawer-close" aria-label="סגירת הסינון" (click)="closeFilters()">
-            <svg lucideX></svg>
-          </button>
+        <div class="filters-panel" cdkTrapFocus>
+          <div class="filters-head">
+            <h2 id="filters-title">סינון</h2>
+            <button type="button" class="icon-btn drawer-close" aria-label="סגירת הסינון" (click)="closeFilters()">
+              <svg lucideX></svg>
+            </button>
+          </div>
+          <!-- The page behind the modal panel is inert, so its own live region is silent while the panel is open. -->
+          <p class="visually-hidden" aria-live="polite">{{ loading() ? 'טוען…' : announcement() }}</p>
+          <hg-filters-panel class="filters-body" [state]="state()" [response]="response()" (changed)="apply($event)" />
+          <div class="filters-foot">
+            <button type="button" class="btn btn-secondary" (click)="clearAll()" [disabled]="!filters()">ניקוי</button>
+            <button type="button" class="btn btn-primary" (click)="closeFilters()">הצגת {{ count(total()) }}</button>
+          </div>
         </div>
-        <hg-filters-panel class="filters-body" [state]="state()" [response]="response()" (changed)="apply($event)" />
-        <div class="filters-foot">
-          <button type="button" class="btn btn-secondary" (click)="clearAll()" [disabled]="!filters()">ניקוי</button>
-          <button type="button" class="btn btn-primary" (click)="closeFilters()">הצגת {{ count(total()) }}</button>
-        </div>
-      </aside>
+      </dialog>
 
       <section class="results" aria-labelledby="results-count">
         <div class="toolbar">
@@ -90,7 +90,7 @@
             סינון{{ filters() ? ' (' + filters() + ')' : '' }}
           </button>
           <p id="results-count" class="visually-hidden" aria-live="polite">
-            {{ loading() ? 'טוען…' : 'נמצאו ' + count(total()) }}
+            {{ loading() ? 'טוען…' : announcement() }}
           </p>
           <label class="sort">
             <span class="muted">מיון</span>
@@ -104,18 +104,18 @@
 
         @if (chips().length) {
           <div class="active-filters">
-            @for (c of chips(); track c.key) {
+            @for (c of chips(); track c.key; let i = $index) {
               <button
                 type="button"
                 class="chip"
-                (click)="apply(c.without)"
+                (click)="removeChip(c.without, i)"
                 [attr.aria-label]="'הסרת הסינון ' + c.label"
               >
                 {{ c.label }}
                 <svg lucideX aria-hidden="true"></svg>
               </button>
             }
-            <button type="button" class="clear" (click)="clearAll()">ניקוי הכל</button>
+            <button type="button" class="clear" (click)="clearAllFromPage()">ניקוי הכל</button>
           </div>
         }
 
@@ -129,13 +129,15 @@
             <h2>לא נמצאו מוצרים</h2>
             @if (filters()) {
               <p class="muted">נסו להסיר חלק מהסינונים.</p>
-              <button type="button" class="btn btn-secondary" (click)="clearAll()">ניקוי כל הסינונים</button>
+              <button type="button" class="btn btn-secondary" (click)="clearAllFromPage()">ניקוי כל הסינונים</button>
             } @else if (kind === 'search') {
               <p class="muted">נסו מילה אחרת, שם דגם או מק״ט.</p>
             }
           </div>
         } @else {
-          <ul class="product-grid" [attr.aria-busy]="loading()">
+          <!-- The card titles are h3: this keeps the heading levels in order under the page h1 (audit A-06). -->
+          <h2 id="products-title" class="visually-hidden">מוצרים</h2>
+          <ul class="product-grid" aria-labelledby="products-title" [attr.aria-busy]="loading()">
             @for (p of items(); track p.slug; let i = $index) {
               <li><hg-product-card [product]="p" [priority]="i < 4" /></li>
             }

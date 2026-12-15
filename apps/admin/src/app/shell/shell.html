@@ -1,6 +1,14 @@
+<a class="skip-link" href="#main" (click)="skipToMain($event)">דילוג לתוכן</a>
 <mat-toolbar class="toolbar">
   @if (isPhone()) {
-    <button matIconButton type="button" aria-label="תפריט" (click)="drawer.toggle()">
+    <button
+      matIconButton
+      type="button"
+      aria-label="תפריט"
+      [attr.aria-expanded]="drawer.opened"
+      aria-controls="admin-nav"
+      (click)="drawer.toggle()"
+    >
       <svg lucideMenu></svg>
     </button>
   }
@@ -29,7 +37,14 @@
 </mat-toolbar>
 
 <mat-sidenav-container class="container-area">
-  <mat-sidenav #drawer [mode]="isPhone() ? 'over' : 'side'" [opened]="!isPhone()" position="start" class="nav">
+  <mat-sidenav
+    #drawer
+    id="admin-nav"
+    [mode]="isPhone() ? 'over' : 'side'"
+    [opened]="!isPhone()"
+    position="start"
+    class="nav"
+  >
     <nav aria-label="ניווט ראשי">
       <a
         class="nav-link"
@@ -231,7 +246,9 @@
       }
     </nav>
   </mat-sidenav>
-  <mat-sidenav-content class="content">
-    <router-outlet />
+  <mat-sidenav-content>
+    <main #main id="main" class="content" tabindex="-1">
+      <router-outlet />
+    </main>
   </mat-sidenav-content>
 </mat-sidenav-container>

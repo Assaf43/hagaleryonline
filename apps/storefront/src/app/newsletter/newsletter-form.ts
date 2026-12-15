@@ -1,6 +1,16 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Injector,
+  afterNextRender,
+  inject,
+  signal,
+  viewChild,
+  type ElementRef,
+} from '@angular/core';
 import { CONSENT_TEXT_HE } from '@hg/models';
 import { isEmail } from '../account/account-forms';
+import { focusFirstInvalid } from '../core/focus-invalid';
 import { NewsletterApi, newsletterFailure } from './newsletter.api';
 import { NEWSLETTER_COPY as COPY } from './newsletter.copy';
 
@@ -17,7 +27,7 @@ let nextId = 0;
   template: `
     <section class="newsletter" [attr.aria-labelledby]="uid + '-title'">
       <h2 [id]="uid + '-title'">{{ copy.formTitle }}</h2>
-      <p class="done" role="status">{{ done() }}</p>
+      <p #doneMessage class="done" role="status" [attr.tabindex]="done() ? -1 : null">{{ done() }}</p>
       @if (!done()) {
         <form novalidate (submit)="submit($event)">
           <div class="field">
@@ -159,6 +169,8 @@ export class NewsletterForm {
   protected readonly formError = signal('');
   protected readonly busy = signal(false);
   protected readonly done = signal('');
+  private readonly doneMessage = viewChild.required<ElementRef<HTMLElement>>('doneMessage');
+  private readonly injector = inject(Injector);
 
   protected value(event: Event): string {
     return (event.target as HTMLInputElement).value;
@@ -175,11 +187,14 @@ export class NewsletterForm {
     this.emailError.set(isEmail(email) ? '' : COPY.emailInvalid);
     this.consentError.set(this.consent() ? '' : COPY.consentMissing);
     this.formError.set('');
-    if (this.emailError() || this.consentError()) return;
+    const form = event.target;
+    if (this.emailError() || this.consentError()) return focusFirstInvalid(form, this.injector);
     this.busy.set(true);
     try {
       await this.api.subscribe({ email, consent: true, website: this.website() });
       this.done.set(COPY.sent);
+      // The form is gone: the focus goes to the message instead of falling to <body> (audit F-03).
+      afterNextRender(() => this.doneMessage().nativeElement.focus(), { injector: this.injector });
     } catch (error) {
       const failure = newsletterFailure(error);
       if (failure.status === 429) this.formError.set(COPY.tooMany);
@@ -187,6 +202,7 @@ export class NewsletterForm {
       else if (failure.code === 'invalid_input' && failure.field === 'consent')
         this.consentError.set(COPY.consentMissing);
       else this.formError.set(COPY.failed);
+      focusFirstInvalid(form, this.injector);
     } finally {
       this.busy.set(false);
     }

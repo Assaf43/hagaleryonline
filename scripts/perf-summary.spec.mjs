@@ -86,9 +86,20 @@ describe('foreignOrigins', () => {
     );
     expect(foreignOrigins(run, base)).toEqual(['https://static.cloudflareinsights.com', 'http://staging.example.com']);
   });
-  it('is empty when everything is on the base origin, and ignores requests that never got a response (blocked)', () => {
+  it('is empty when everything is on the base origin', () => {
     expect(foreignOrigins(lhr(item('https://staging.example.com/')), base)).toEqual([]);
-    expect(foreignOrigins(lhr(item('https://static.cloudflareinsights.com/b.js', -1)), base)).toEqual([]);
     expect(foreignOrigins({ audits: {} }, base)).toEqual([]);
+  });
+  // 9d-1 minor: a failed request (-1) may still have carried the header (reset after sending); only a request that
+  // matches a block pattern is known never to have left the browser.
+  it('counts failed (-1) requests unless they match a block pattern', () => {
+    const blocked = ['*cloudflareinsights.com*'];
+    expect(foreignOrigins(lhr(item('https://static.cloudflareinsights.com/b.js', -1)), base, blocked)).toEqual([]);
+    expect(foreignOrigins(lhr(item('https://cdn.example.net/x.js', -1)), base, blocked)).toEqual([
+      'https://cdn.example.net',
+    ]);
+    expect(foreignOrigins(lhr(item('https://static.cloudflareinsights.com/b.js', -1)), base)).toEqual([
+      'https://static.cloudflareinsights.com',
+    ]);
   });
 });

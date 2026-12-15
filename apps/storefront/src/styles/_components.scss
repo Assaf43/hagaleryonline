@@ -140,6 +140,11 @@
 
   a {
     text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: var(--target-min);
+    min-inline-size: var(--target-min);
   }
 
   a:hover {
@@ -203,11 +208,18 @@
   block-size: 44px;
   padding-inline: var(--space-3);
   border-radius: var(--radius-sm);
-  border: var(--border-width) solid var(--color-border-strong);
+  border: var(--border-width) solid var(--color-border-input);
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
   inline-size: 100%;
+}
+
+// Audit F-07 (WCAG 1.4.3): the browser's default placeholder grey is 3.78:1 on the dark field; the search box has no
+// other visible label. --color-placeholder is >= 4.5:1 on every surface in both themes (tokens spec).
+::placeholder {
+  color: var(--color-placeholder);
+  opacity: 1;
 }
 
 .input[aria-invalid='true'] {
@@ -240,4 +252,14 @@
 // keeps that much room, so the footer and the end of the page are never hidden under it.
 body.has-sticky-buy-bar {
   padding-block-end: calc(var(--sticky-bar-height) + env(safe-area-inset-bottom));
+}
+
+// Focus and in-page jumps scroll clear of the sticky header (its height is written by layout/site-header.ts) and,
+// while it is shown, of the sticky buy bar (audit F-01, WCAG 2.4.11 Focus Not Obscured).
+html {
+  scroll-padding-block-start: calc(var(--header-block-size, 0px) + var(--space-2));
+}
+
+html:has(body.has-sticky-buy-bar) {
+  scroll-padding-block-end: calc(var(--sticky-bar-height) + env(safe-area-inset-bottom) + var(--space-2));
 }

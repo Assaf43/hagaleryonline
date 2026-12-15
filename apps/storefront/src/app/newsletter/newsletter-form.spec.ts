@@ -45,10 +45,13 @@ describe('NewsletterForm', () => {
     submit().click();
     await settle();
     expect(el().textContent).toContain('יש להזין כתובת דוא״ל תקינה');
+    // Audit F-05: the first invalid field takes the focus, so its error is read out.
+    expect(document.activeElement).toBe(email());
     type('a@example.com');
     submit().click();
     await settle();
     expect(el().textContent).toContain('יש לסמן את ההסכמה כדי להירשם');
+    expect(document.activeElement).toBe(consent());
     http.expectNone('/api/newsletter');
   });
 
@@ -65,6 +68,9 @@ describe('NewsletterForm', () => {
       'שלחנו קישור אישור למייל. ההרשמה תושלם אחרי האישור.',
     );
     expect(el().querySelector('form')).toBeNull();
+    // Audit F-03: the form is gone, so the focus moves to the message instead of falling to <body>.
+    expect(document.activeElement).toBe(el().querySelector('.done'));
+    expect(el().querySelector('.done')?.getAttribute('tabindex')).toBe('-1');
   });
 
   it('shows the same success text for every 202 (no sign of an existing address)', async () => {

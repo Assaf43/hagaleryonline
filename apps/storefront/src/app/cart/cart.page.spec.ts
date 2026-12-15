@@ -110,6 +110,19 @@ describe('CartPage', () => {
     expect(el().querySelector('.subtotal')?.textContent).toContain('4,500 ₪');
   });
 
+  it('speaks the new subtotal after a quantity change, not the first one (A-03)', async () => {
+    await setup();
+    const live = () => el().querySelector('.subtotal-live[aria-live="polite"]')!;
+    expect(live().textContent?.trim()).toBe('');
+    el().querySelector<HTMLButtonElement>('button[aria-label="הגדלת הכמות"]')!.click();
+    http.expectOne({ method: 'PATCH', url: '/api/cart/items/1' }).flush(cartView([cartLine(1, 3, 150000)]));
+    await settle();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(live().textContent?.trim()).toBe('סכום ביניים: 4,500 ₪');
+  });
+
   it('does not step past the line limit', async () => {
     const view = cartView([cartLine(1, 2)]);
     view.lines[0].maxQuantity = 2;
@@ -117,6 +130,24 @@ describe('CartPage', () => {
     const spy = vi.spyOn(store, 'setQuantity');
     el().querySelector<HTMLButtonElement>('button[aria-label="הגדלת הכמות"]')!.click();
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('after "הסרה" the focus goes to the line that took its place, or to the title once empty', async () => {
+    await setup(cartView([cartLine(1, 1), cartLine(2, 1)]));
+    document.body.append(el());
+    el().querySelector<HTMLButtonElement>('button.remove')!.click();
+    http.expectOne({ method: 'DELETE', url: '/api/cart/items/1' }).flush(cartView([cartLine(2, 1)]));
+    await settle();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(el().querySelector('ul.lines a.model'));
+    el().querySelector<HTMLButtonElement>('button.remove')!.click();
+    http.expectOne({ method: 'DELETE', url: '/api/cart/items/2' }).flush(cartView([]));
+    await settle();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(el().querySelector('h1'));
+    el().remove();
   });
 
   it('removes a line with "הסרה"', async () => {
@@ -156,10 +187,13 @@ describe('CartPage', () => {
     expect(line.querySelector('.unavailable-label')?.textContent?.trim()).toBe('אזל מהמלאי');
   });
 
-  it('gives each "הסרה" button the model name as its accessible name', async () => {
+  it('names each "הסרה" button by its visible word plus the model name (WCAG 2.5.3)', async () => {
     await setup(cartView([cartLine(1, 1), cartLine(2, 1)]));
-    const labels = Array.from(el().querySelectorAll('button.remove')).map((b) => b.getAttribute('aria-label'));
-    expect(labels).toEqual(['הסרת MODEL1', 'הסרת MODEL2']);
+    const buttons = Array.from(el().querySelectorAll('button.remove'));
+    expect(buttons.every((b) => !b.hasAttribute('aria-label'))).toBe(true);
+    const names = buttons.map((b) => (b.textContent ?? '').replace(/\s+/g, ' ').trim());
+    expect(names).toEqual(['הסרה של MODEL1', 'הסרה של MODEL2']);
+    expect(buttons[0].querySelector('.visually-hidden [lang="en"]')?.textContent).toBe('MODEL1');
   });
 
   it('the polite notices region is there before the cart arrives', async () => {

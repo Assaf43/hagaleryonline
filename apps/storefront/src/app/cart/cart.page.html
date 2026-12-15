@@ -1,5 +1,5 @@
 <section class="container page">
-  <h1>סל הקניות</h1>
+  <h1 tabindex="-1">סל הקניות</h1>
 
   <!-- Outside the branches below, so the live region exists before the notices arrive. -->
   <ul class="notices" aria-live="polite">
@@ -64,13 +64,10 @@
                       (changed)="setQuantity(l.variantId, $event)"
                     />
                   }
-                  <button
-                    type="button"
-                    class="link-btn remove"
-                    [attr.aria-label]="'הסרת ' + l.modelName"
-                    (click)="remove(l.variantId)"
-                  >
-                    הסרה
+                  <button type="button" class="link-btn remove" (click)="remove(l.variantId)">
+                    הסרה<span class="visually-hidden">
+                      של <span lang="en" dir="ltr">{{ l.modelName }}</span></span
+                    >
                   </button>
                 </div>
               </div>
@@ -90,6 +87,7 @@
               <span>משלוח החל מ־</span><span class="num">{{ price(view.shippingFrom) }}</span>
             </p>
           }
+          <p class="visually-hidden subtotal-live" aria-live="polite">{{ subtotalChange() }}</p>
           <p class="row subtotal">
             <span>סכום ביניים</span><span class="num">{{ price(view.subtotal) }}</span>
           </p>

@@ -2,9 +2,16 @@
   <p class="announce">משלוח עד הבית · מידות מלאות לכל דגם</p>
 }
 
-<header class="header">
+<header #headerEl class="header">
   <div class="container header-row">
-    <button type="button" class="icon-btn only-mobile" aria-label="תפריט" (click)="openDrawer()">
+    <button
+      type="button"
+      class="icon-btn only-mobile"
+      aria-label="תפריט"
+      aria-haspopup="dialog"
+      [attr.aria-expanded]="drawerOpen()"
+      (click)="openDrawer()"
+    >
       <svg lucideMenu></svg>
     </button>
     <a routerLink="/" class="logo">{{ brand }}</a>
@@ -16,16 +23,21 @@
       <a [routerLink]="accountLink()" class="icon-btn account" [attr.aria-label]="accountLabel()">
         <svg lucideUser aria-hidden="true"></svg>
       </a>
-      <a routerLink="/favorites" class="icon-btn favorites" [attr.aria-label]="favoritesLabel()">
+      <!-- Named by their own text (not aria-label), so the name always holds the visible count (WCAG 2.5.3). -->
+      <a routerLink="/favorites" class="icon-btn favorites">
         <svg lucideHeart aria-hidden="true"></svg>
+        <span class="visually-hidden">המועדפים שלי</span>
         @if (favoritesCount() > 0) {
-          <span class="count num" aria-hidden="true">{{ favoritesCount() }}</span>
+          <span class="visually-hidden">, פריטים: </span><span class="count num">{{ favoritesCount() }}</span>
         }
       </a>
-      <button type="button" class="icon-btn cart" [attr.aria-label]="cartLabel()" (click)="openCart()">
+      <button type="button" class="icon-btn cart" (click)="openCart()">
         <svg lucideShoppingBag aria-hidden="true"></svg>
+        <span class="visually-hidden">סל הקניות</span>
         @if (cartCount() > 0) {
-          <span class="count num" aria-hidden="true">{{ cartCount() }}</span>
+          <span class="visually-hidden">, פריטים: </span><span class="count num">{{ cartCount() }}</span>
+        } @else {
+          <span class="visually-hidden">, ריק</span>
         }
       </button>
     </div>
@@ -49,13 +61,14 @@
             class="nav-link nav-rooms"
             [attr.aria-expanded]="megaOpen()"
             aria-controls="mega"
+            #roomsTrigger
             (click)="roomsClick($event)"
             (keydown.escape)="megaOpen.set(false)"
           >
             לפי חדרים
             <svg lucideChevronDown aria-hidden="true"></svg>
           </button>
-          <div id="mega" class="mega" [class.open]="megaOpen()" (keydown.escape)="megaOpen.set(false)">
+          <div id="mega" class="mega" [class.open]="megaOpen()" (keydown.escape)="closeMegaToTrigger()">
             <div class="container mega-inner">
               <ul class="mega-rooms">
                 @for (r of menu.rooms(); track r.slug; let i = $index) {
@@ -95,7 +108,7 @@
   </nav>
 </header>
 
-<dialog #drawer class="drawer" aria-label="תפריט" (click)="drawerClick($event)">
+<dialog #drawer class="drawer" aria-label="תפריט" (click)="drawerClick($event)" (close)="drawerOpen.set(false)">
   <div class="drawer-panel">
     <div class="drawer-head">
       <span class="logo">{{ brand }}</span>

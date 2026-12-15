@@ -15,6 +15,7 @@ import {
 import { DiscountAmount } from '../core/discount-amount';
 import { isPlatformBrowser } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
+import { changedText } from '../core/change-announcer';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { Subject, catchError, debounceTime, map, of, startWith, switchMap } from 'rxjs';
@@ -170,6 +171,11 @@ export class CheckoutPage {
     const view = this.cart.view();
     return view ? view.subtotal - this.discount() + (this.chosen()?.total ?? 0) : 0;
   });
+  /** A-03: a shipping method, coupon or address that changes the total is spoken. */
+  protected readonly totalChange = changedText(
+    () => (this.cart.view() ? `סה״כ לתשלום: ${formatPrice(this.total())}` : ''),
+    inject(Injector),
+  );
   protected readonly estimate = computed(() => {
     const e = this.cart.view()?.deliveryEstimate;
     return e ? deliveryEstimateText(e.leadTimeDays) : '';

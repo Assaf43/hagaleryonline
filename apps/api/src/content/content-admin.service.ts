@@ -330,12 +330,12 @@ function siteView(row: SiteContent): AdminSiteContent {
 function siteAudit(row: SiteContent): AuditView {
   return {
     טלפון: row.supportPhone,
-    'דוא"ל': row.supportEmail,
+    'דוא״ל': row.supportEmail,
     וואטסאפ: row.whatsapp,
     'טקסט משלוח': row.shippingHtml,
     'רכז/ת נגישות - שם': row.a11yCoordinatorName ?? '',
     'רכז/ת נגישות - טלפון': row.a11yCoordinatorPhone ?? '',
-    'רכז/ת נגישות - דוא"ל': row.a11yCoordinatorEmail ?? '',
+    'רכז/ת נגישות - דוא״ל': row.a11yCoordinatorEmail ?? '',
   };
 }
 

@@ -105,3 +105,187 @@ describe('ListingPage load failure', () => {
     expect(ld()).toBe(1);
   });
 });
+
+// Audit F-03 (WCAG 2.4.3) and F-04 (WCAG 4.1.3): in-page changes keep the focus somewhere useful and say what changed.
+describe('ListingPage focus and announcements', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'category/:slug', component: ListingPage, data: { kind: 'category' } }]),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  async function request(url: string) {
+    for (let i = 0; i < 100; i++) {
+      const found = http.match((r) => r.url === url);
+      if (found.length) return found[0];
+      await new Promise((r) => setTimeout(r));
+    }
+    throw new Error(`no request to ${url}`);
+  }
+
+  async function open(harness: RouterTestingHarness, url: string, page: ProductListResponse) {
+    const nav = harness.navigateByUrl(url);
+    (await request('/api/rooms')).flush([]);
+    (await request('/api/categories')).flush([sofas]);
+    (await request('/api/products')).flush(page);
+    await nav;
+    await harness.fixture.whenStable();
+    return harness.routeNativeElement as HTMLElement;
+  }
+  const live = (el: HTMLElement) => el.querySelector('#results-count')!.textContent!.trim();
+
+  it('"load more" announces what was added and moves the focus to the first new card', async () => {
+    const harness = await RouterTestingHarness.create();
+    const el = await open(harness, '/category/sofas', list(1, PAGE_SIZE, PAGE_SIZE + 3));
+    expect(live(el)).toBe(`נמצאו ${PAGE_SIZE + 3} מוצרים`);
+    el.querySelector<HTMLElement>('.more a.btn-secondary')!.click();
+    (await request('/api/products')).flush(list(PAGE_SIZE + 1, 3, PAGE_SIZE + 3));
+    await harness.fixture.whenStable();
+    await new Promise((r) => setTimeout(r));
+    expect(live(el)).toBe(`נטענו עוד 3 מוצרים (${PAGE_SIZE + 3} מתוך ${PAGE_SIZE + 3})`);
+    // Audit A-06: the card titles (h3) sit under an h2, not straight under the h1.
+    const h2 = el.querySelector('#products-title');
+    expect(h2?.tagName).toBe('H2');
+    expect(h2?.classList.contains('visually-hidden')).toBe(true);
+    expect(el.querySelector('ul.product-grid')?.getAttribute('aria-labelledby')).toBe('products-title');
+    const cards = el.querySelectorAll('ul.product-grid > li');
+    expect(cards.length).toBe(PAGE_SIZE + 3);
+    expect(cards[PAGE_SIZE].contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.tagName).toBe('A');
+  });
+
+  it('removing a filter chip keeps the focus on the chips, then on "סינון" when the last one goes', async () => {
+    const harness = await RouterTestingHarness.create();
+    const facets = [
+      {
+        code: 'fabric',
+        labelHe: 'סוג בד',
+        values: [
+          { code: 'woven', labelHe: 'אריג', count: 2 },
+          { code: 'velvet', labelHe: 'קטיפה', count: 1 },
+        ],
+      },
+    ];
+    const page = { ...list(1, 2, 2), facets } as unknown as ProductListResponse;
+    const el = await open(harness, '/category/sofas?fabric=woven,velvet', page);
+    const chips = () => Array.from(el.querySelectorAll<HTMLButtonElement>('.active-filters .chip'));
+    expect(chips().length).toBe(2);
+    chips()[0].focus();
+    chips()[0].click();
+    (await request('/api/products')).flush(page);
+    await harness.fixture.whenStable();
+    await new Promise((r) => setTimeout(r));
+    expect(chips().length).toBe(1);
+    expect(document.activeElement).toBe(chips()[0]);
+    chips()[0].click();
+    (await request('/api/products')).flush(page);
+    await harness.fixture.whenStable();
+    await new Promise((r) => setTimeout(r));
+    expect(chips().length).toBe(0);
+    expect(document.activeElement).toBe(el.querySelector('button.btn-filter'));
+  });
+});
+
+// Audit F-02 (WCAG 2.4.3, 4.1.2): the panel said aria-modal but Tab / Shift+Tab reached the page behind it. A native
+// modal <dialog> (showModal) makes the page inert; the real-browser trap is checked by e2e/a11y keyboard.spec.ts.
+describe('ListingPage filters panel', () => {
+  let http: HttpTestingController;
+  const proto = HTMLDialogElement.prototype as Partial<HTMLDialogElement>;
+  const native = { showModal: proto.showModal, close: proto.close };
+  let modal = 0;
+
+  beforeEach(() => {
+    modal = 0;
+    proto.showModal = function (this: HTMLDialogElement) {
+      modal++;
+      this.setAttribute('open', '');
+    };
+    proto.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+      this.dispatchEvent(new Event('close'));
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'category/:slug', component: ListingPage, data: { kind: 'category' } }]),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    proto.showModal = native.showModal;
+    proto.close = native.close;
+    document.body.classList.remove('no-scroll');
+  });
+
+  async function openPage() {
+    const h = await RouterTestingHarness.create();
+    const nav = h.navigateByUrl('/category/sofas');
+    const take = async (url: string) => {
+      for (let i = 0; i < 100; i++) {
+        const found = http.match((r) => r.url === url);
+        if (found.length) return found[0];
+        await new Promise((r) => setTimeout(r));
+      }
+      throw new Error(`no request to ${url}`);
+    };
+    (await take('/api/rooms')).flush([]);
+    (await take('/api/categories')).flush([sofas]);
+    (await take('/api/products')).flush(list(1, 2, 2));
+    await nav;
+    await h.fixture.whenStable();
+    return { h, el: h.routeNativeElement as HTMLElement };
+  }
+  it('opens as a native modal dialog and gives the focus back to "סינון" on close', async () => {
+    const { h, el } = await openPage();
+    const panel = el.querySelector('#filters')!;
+    expect(panel.tagName).toBe('DIALOG');
+    expect(panel.hasAttribute('aria-modal')).toBe(false);
+    expect(el.querySelector('.filters-backdrop')).toBeNull();
+    const button = el.querySelector<HTMLButtonElement>('button.btn-filter')!;
+    button.focus();
+    button.click();
+    h.fixture.detectChanges();
+    await h.fixture.whenStable();
+    expect(modal).toBe(1);
+    expect(panel.hasAttribute('open')).toBe(true);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(document.body.classList.contains('no-scroll')).toBe(true);
+    // The page behind a modal dialog is inert, so its live region is silent: the panel has its own.
+    const live = panel.querySelector('[aria-live="polite"]');
+    expect(live?.textContent?.trim()).toBe('נמצאו 2 מוצרים');
+    el.querySelector<HTMLButtonElement>('#filters .drawer-close')!.click();
+    h.fixture.detectChanges();
+    expect(panel.hasAttribute('open')).toBe(false);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(document.body.classList.contains('no-scroll')).toBe(false);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('Escape and a click on the backdrop close it', async () => {
+    const { h, el } = await openPage();
+    const panel = el.querySelector<HTMLElement>('#filters')!;
+    const button = el.querySelector<HTMLButtonElement>('button.btn-filter')!;
+    button.click();
+    h.fixture.detectChanges();
+    panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    h.fixture.detectChanges();
+    expect(panel.hasAttribute('open')).toBe(false);
+    button.click();
+    h.fixture.detectChanges();
+    expect(panel.hasAttribute('open')).toBe(true);
+    // The dialog box itself is the backdrop area; its content sits in .filters-panel.
+    panel.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    h.fixture.detectChanges();
+    expect(panel.hasAttribute('open')).toBe(false);
+  });
+});

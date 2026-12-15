@@ -15,6 +15,11 @@ NESTO_CA_DIR="$NESTO_ROOT/env/caddy-ca"
 NESTO_STATE="$NESTO_ROOT/state"
 NESTO_LOG_DIR="$NESTO_ROOT/log"
 NESTO_LOG="$NESTO_LOG_DIR/pull.log"
+# The installed helpers (setup-wsl.sh copies them here; nesto-pull updates them after a deploy, nesto_self_update).
+NESTO_BIN="$NESTO_ROOT/bin"
+NESTO_HELPERS=(nesto-lib.sh nesto-pull nesto-staging nesto-env nesto-restore nesto-keepalive)
+# What only setup-wsl.sh may apply (systemd units, system settings): never self-applied, see nesto_setup_hash.
+NESTO_SETUP_FILES=(setup-wsl.sh nesto-pull.service nesto-pull.timer)
 # Read by nesto-pull and nesto-staging, which source this file (shellcheck checks this file on its own).
 # shellcheck disable=SC2034
 NESTO_REGISTRY="ghcr.io"
@@ -277,10 +282,78 @@ nesto_deploy_sha() {
 # scrub's 24-character token rule). Returns non-zero when the post did not land (api down, 10 s abort, not 204).
 NESTO_REPORT_JS='fetch("http://127.0.0.1:3000/api/internal/error-events",{method:"POST",headers:{"content-type":"application/json","x-internal-token":process.env.INTERNAL_API_TOKEN||""},body:JSON.stringify({kind:"error",source:"staging_deploy",message:process.argv[1]}),signal:AbortSignal.timeout(10000)}).then(r=>process.exit(r.status===204?0:1),()=>process.exit(1))'
 nesto_report_deploy_failure() {
-  local sha="$1" step="$2" tag
+  nesto_report_message "staging deploy failed: ${1:0:12} at $2"
+}
+
+# nesto_report_message <message>: the same post with any message (names and 12-character shas only, never a value).
+nesto_report_message() {
+  local tag
   tag="$(nesto_state_get current)"
   [[ -n "$tag" ]] || return 1
-  nesto_dc "$tag" exec -T api node -e "$NESTO_REPORT_JS" "staging deploy failed: ${sha:0:12} at $step" </dev/null >/dev/null 2>&1
+  nesto_dc "$tag" exec -T api node -e "$NESTO_REPORT_JS" "$1" </dev/null >/dev/null 2>&1
+}
+
+# nesto_setup_hash <dir>: one sha256 over the NESTO_SETUP_FILES in <dir>. setup-wsl.sh writes the same value (its own
+# copy of this loop, it does not source this file) to state/setup-applied; scripts/home-kit.spec.mjs checks they agree.
+nesto_setup_hash() {
+  local f
+  for f in "${NESTO_SETUP_FILES[@]}"; do
+    [[ -f "$1/$f" ]] || return 1
+    printf '%s %s\n' "$f" "$(sha256sum <"$1/$f" | cut -d ' ' -f 1)"
+  done | sha256sum | cut -d ' ' -f 1
+}
+
+# nesto_setup_pending: true when the checkout's setup files differ from what setup-wsl.sh last applied.
+nesto_setup_pending() {
+  local now
+  now="$(nesto_setup_hash "$NESTO_APP/deploy/home" 2>/dev/null)" || return 1
+  [[ "$now" != "$(nesto_state_get setup-applied)" ]]
+}
+
+# nesto_self_update <sha> (owner's choice, 9d-2): after a successful deploy, install the helpers of the checked-out
+# <sha> into NESTO_BIN when they differ. All or nothing: every changed file must pass `bash -n` and the new nesto-pull
+# must pass its self-test (with the new library next to it), else nothing is installed, the old helpers keep running
+# and one event goes to the system screen. Each old copy is kept as <name>.prev; each new one is moved into place (a
+# new inode, so the running puller keeps reading its own file). setup-wsl.sh files are only reported.
+nesto_self_update() {
+  local sha="$1" src="$NESTO_APP/deploy/home" f bad='' mode changed=()
+  for f in "${NESTO_HELPERS[@]}"; do
+    [[ -f "$src/$f" ]] || continue
+    cmp -s "$src/$f" "$NESTO_BIN/$f" || changed+=("$f")
+  done
+  if ((${#changed[@]})); then
+    for f in "${changed[@]}"; do
+      if ! bash -n "$src/$f" 2>/dev/null; then
+        bad="$f"
+        break
+      fi
+    done
+    if [[ -z "$bad" ]] && ! bash "$src/nesto-pull" self-test >/dev/null 2>&1; then bad=nesto-pull; fi
+    if [[ -z "$bad" ]]; then
+      for f in "${changed[@]}"; do
+        if [[ "$f" == *.sh ]]; then mode=0644; else mode=0755; fi
+        install -m "$mode" "$src/$f" "$NESTO_BIN/.$f.new" || bad="$f"
+      done
+    fi
+    if [[ -n "$bad" ]]; then
+      for f in "${changed[@]}"; do rm -f "$NESTO_BIN/.$f.new"; done
+      nesto_log "pull: helpers NOT updated from ${sha:0:12}: $bad failed its check; the old helpers keep running"
+      nesto_report_message "staging helpers not updated: ${sha:0:12}" ||
+        nesto_log "pull: could not report the helper failure to the system screen"
+    else
+      for f in "${changed[@]}"; do
+        if [[ -f "$NESTO_BIN/$f" ]]; then cp -p "$NESTO_BIN/$f" "$NESTO_BIN/$f.prev"; fi
+        mv -f "$NESTO_BIN/.$f.new" "$NESTO_BIN/$f"
+      done
+      nesto_state_put helpers-from "$sha"
+      nesto_log "pull: helpers updated from ${sha:0:12}: ${changed[*]}"
+    fi
+  fi
+  if nesto_setup_pending; then
+    nesto_state_put setup-needed "$sha"
+    nesto_log "pull: warning: setup-wsl.sh files changed in ${sha:0:12}; run bash /opt/nesto/app/deploy/home/setup-wsl.sh"
+  fi
+  return 0
 }
 
 # Remove image sets other than current, previous and the last NESTO_KEEP_RECENT deployed (state/history), then the

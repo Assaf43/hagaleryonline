@@ -4,14 +4,15 @@ import { provideClientHydration, withEventReplay } from '@angular/platform-brows
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { provideLucideConfig } from '@lucide/angular';
 import { routes } from './app.routes';
-import { apiOriginInterceptor, provideSeoIndexingFromState } from './core/server-tokens';
+import { prefetchInterceptor } from './core/prefetch-cache';
+import { provideSeoIndexingFromState } from './core/server-tokens';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes, withComponentInputBinding()),
     provideClientHydration(withEventReplay()),
-    provideHttpClient(withFetch(), withInterceptors([apiOriginInterceptor])),
+    provideHttpClient(withFetch(), withInterceptors([prefetchInterceptor])),
     provideLucideConfig({ strokeWidth: 1.5 }),
     provideSeoIndexingFromState(),
   ],

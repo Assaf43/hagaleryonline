@@ -1,24 +1,43 @@
 import { Routes } from '@angular/router';
 import { accountGuard } from './account/account.guard';
+import {
+  faqPrefetch,
+  homePrefetch,
+  infoPrefetch,
+  landingPrefetch,
+  listingPrefetch,
+  productPrefetch,
+} from './core/route-prefetch';
 
 export const routes: Routes = [
-  { path: '', loadComponent: () => import('./home/home.page').then((m) => m.HomePage) },
+  {
+    path: '',
+    loadComponent: () => import('./home/home.page').then((m) => m.HomePage),
+    resolve: { ready: homePrefetch },
+  },
   {
     path: 'category/:slug',
     loadComponent: () => import('./catalog/listing.page').then((m) => m.ListingPage),
     data: { kind: 'category' },
+    resolve: { ready: listingPrefetch },
   },
   {
     path: 'room/:slug',
     loadComponent: () => import('./catalog/listing.page').then((m) => m.ListingPage),
     data: { kind: 'room' },
+    resolve: { ready: listingPrefetch },
   },
   {
     path: 'search',
     loadComponent: () => import('./catalog/listing.page').then((m) => m.ListingPage),
     data: { kind: 'search' },
+    resolve: { ready: listingPrefetch },
   },
-  { path: 'product/:slug', loadComponent: () => import('./catalog/product.page').then((m) => m.ProductPage) },
+  {
+    path: 'product/:slug',
+    loadComponent: () => import('./catalog/product.page').then((m) => m.ProductPage),
+    resolve: { ready: productPrefetch },
+  },
   { path: 'cart', loadComponent: () => import('./cart/cart.page').then((m) => m.CartPage) },
   { path: 'checkout', loadComponent: () => import('./checkout/checkout.page').then((m) => m.CheckoutPage) },
   { path: 'order/:number', loadComponent: () => import('./order/order.page').then((m) => m.OrderPage) },
@@ -79,9 +98,21 @@ export const routes: Routes = [
     path: 'newsletter/unsubscribe',
     loadComponent: () => import('./newsletter/unsubscribe.page').then((m) => m.NewsletterUnsubscribePage),
   },
-  { path: 'info/:slug', loadComponent: () => import('./content/info.page').then((m) => m.InfoPage) },
-  { path: 'collection/:slug', loadComponent: () => import('./content/landing.page').then((m) => m.LandingPage) },
-  { path: 'faq', loadComponent: () => import('./content/faq.page').then((m) => m.FaqPage) },
+  {
+    path: 'info/:slug',
+    loadComponent: () => import('./content/info.page').then((m) => m.InfoPage),
+    resolve: { ready: infoPrefetch },
+  },
+  {
+    path: 'collection/:slug',
+    loadComponent: () => import('./content/landing.page').then((m) => m.LandingPage),
+    resolve: { ready: landingPrefetch },
+  },
+  {
+    path: 'faq',
+    loadComponent: () => import('./content/faq.page').then((m) => m.FaqPage),
+    resolve: { ready: faqPrefetch },
+  },
   { path: 'favorites', loadComponent: () => import('./favorites/favorites.page').then((m) => m.FavoritesPage) },
   { path: 'sizing-guide', loadComponent: () => import('./guide/sizing-guide.page').then((m) => m.SizingGuidePage) },
   { path: '**', loadComponent: () => import('./not-found.page').then((m) => m.NotFoundPage) },

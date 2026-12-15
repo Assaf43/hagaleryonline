@@ -166,3 +166,21 @@ describe('member price on the product page', () => {
     expect((f.nativeElement as HTMLElement).querySelector('a')).toBeNull();
   });
 });
+
+// A-03: a price change after the page loaded (another size or colour) is spoken in a polite live region.
+describe('price block live region', () => {
+  it('stays silent on the first price and speaks a new one', async () => {
+    setup().restore(null);
+    const f = TestBed.createComponent(PriceBlock);
+    f.componentRef.setInput('variant', { price: 459_000, compareAtPrice: null, memberPrice: null } as VariantDetail);
+    f.detectChanges();
+    await f.whenStable();
+    const live = () => (f.nativeElement as HTMLElement).querySelector('[aria-live="polite"]')!;
+    expect(live().textContent?.trim()).toBe('');
+    f.componentRef.setInput('variant', { price: 499_000, compareAtPrice: null, memberPrice: null } as VariantDetail);
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+    expect(live().textContent?.trim()).toBe('מחיר: 4,990 ₪');
+  });
+});

@@ -78,9 +78,11 @@ const MAX_SWATCHES = 4;
           </p>
         }
         @if (p.swatches.length > 1) {
-          <p class="swatches" [attr.aria-label]="colorsLabel()">
+          <!-- The colours are said in text (an aria-label on a <p> is not read: audit F-08); the dots are decoration. -->
+          <p class="swatches">
+            <span class="visually-hidden">{{ colorsLabel() }}</span>
             @for (s of shownSwatches(); track s.code) {
-              <span class="swatch" [style.background]="s.hex" [attr.title]="s.labelHe"></span>
+              <span class="swatch" aria-hidden="true" [style.background]="s.hex" [attr.title]="s.labelHe"></span>
             }
             @if (moreSwatches()) {
               <span class="swatch more" aria-hidden="true">+{{ moreSwatches() }}</span>

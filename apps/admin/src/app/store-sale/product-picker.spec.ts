@@ -149,3 +149,42 @@ describe('store sale product picker', () => {
     await settle(fixture);
   });
 });
+
+// Admin pass (9d-2): a search with results said nothing to a screen reader (WCAG 4.1.3).
+describe('store sale product search status', () => {
+  it('announces how many products were found in one status line that is always there', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(ProductPicker);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const status = () => el.querySelectorAll('[role="status"]');
+    expect(status().length).toBe(1);
+    expect(status()[0].textContent?.trim()).toBe('');
+    const run = async (q: string, count: number) => {
+      const input = el.querySelector<HTMLInputElement>('input[name="q"]')!;
+      input.value = q;
+      input.dispatchEvent(new Event('input'));
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      http
+        .expectOne((r) => r.url === '/api/search/suggest')
+        .flush({
+          products: Array.from({ length: count }, (_, i) => ({
+            slug: `p${i}`,
+            modelName: `P${i}`,
+            nameHe: 'ספה',
+            priceFrom: 100_000,
+            image: null,
+          })),
+          categories: [],
+        });
+      await settle(fixture);
+      expect(status().length).toBe(1);
+      return status()[0].textContent?.trim();
+    };
+    expect(await run('a', 3)).toBe('נמצאו 3 מוצרים.');
+    expect(await run('b', 1)).toBe('נמצא מוצר אחד.');
+    expect(await run('c', 0)).toBe('לא נמצאו מוצרים.');
+    http.verify();
+  });
+});

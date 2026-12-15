@@ -66,8 +66,9 @@ describe('CouponField', () => {
     const chip = el().querySelector('.coupon-chip')!;
     expect(chip.querySelector('bdi[dir="ltr"]')?.textContent).toBe('SAVE10');
     const remove = chip.querySelector<HTMLButtonElement>('button')!;
-    expect(remove.textContent?.trim()).toBe('הסרה');
-    expect(remove.getAttribute('aria-label')).toBe('הסרת הקופון SAVE10');
+    expect(remove.hasAttribute('aria-label')).toBe(false);
+    expect(remove.textContent?.replace(/\s+/g, ' ').trim()).toBe('הסרה של הקופון SAVE10');
+    expect(remove.querySelector('.visually-hidden')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('של הקופון SAVE10');
     expect(el().querySelector('[aria-live="polite"]')?.textContent).toContain('הקופון הוחל');
     expect(el().querySelector('form')).toBeNull();
     // Focus moves to the chip's "הסרה" (the form with the focused field is gone).

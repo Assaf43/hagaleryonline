@@ -4,15 +4,10 @@
     <span
       >קופון <bdi dir="ltr">{{ c }}</bdi></span
     >
-    <button
-      #removeButton
-      type="button"
-      class="link-btn"
-      [disabled]="busy()"
-      [attr.aria-label]="'הסרת הקופון ' + c"
-      (click)="remove()"
-    >
-      הסרה
+    <button #removeButton type="button" class="link-btn" [disabled]="busy()" (click)="remove()">
+      הסרה<span class="visually-hidden">
+        של הקופון <bdi dir="ltr">{{ c }}</bdi></span
+      >
     </button>
   </p>
 } @else {
