@@ -31,6 +31,12 @@
   --red-300: #ff7a7a;
   --red-600: #c4161c;
   --red-950: #3d1a1a;
+
+  // Sale colour (BRAND v2.2): a deep wine of our own, AA on white, warm-50 and its soft tint; light tint for dark.
+  --wine-50: #f8e9eb;
+  --wine-300: #f08a98;
+  --wine-700: #9b2335;
+  --wine-950: #3a1c22;
   --green-50: #e6f2e7;
   --green-300: #8cc383;
   --green-700: #2e6b34;
@@ -63,6 +69,7 @@
   --text-28: 28px;
   --text-34: 34px;
   --text-36: 36px;
+  --text-40: 40px;
   --text-48: 48px;
 
   // Spacing
@@ -86,5 +93,6 @@
   --ms-120: 120ms;
   --ms-200: 200ms;
   --ms-320: 320ms;
+  --ms-350: 350ms;
   --curve-standard: cubic-bezier(0.2, 0, 0, 1);
 }
