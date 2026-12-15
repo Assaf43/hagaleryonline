@@ -13,15 +13,23 @@ export interface CartLine {
   optionLabels: string[];
   image: ImageRef | null;
   /**
-   * The unit price this cart is charged (agorot): the member price when `atMemberPrice`, else the current regular
-   * price. An unavailable line shows its regular price.
+   * The unit price this cart is charged (agorot): the member price when `atMemberPrice`, else the guest unit price —
+   * the sale price while a sale applies (decision 118), otherwise the current regular price. An unavailable line shows
+   * its guest unit price. It equals what the product card / page shows for the variant and viewer (spec §6.1).
    */
   unitPrice: number;
+  /**
+   * The price shown struck through next to `unitPrice`: at the member price, the guest unit price it beats; otherwise
+   * the compare-at price or, under a sale, the regular price; null when nothing is struck.
+   */
+  struckUnitPrice: number | null;
   compareAtPrice: number | null;
   /** The variant's club member price (decision 91), public information; null when it has none. */
   memberPrice: number | null;
   /** `unitPrice` is the member price: the cart is a member's and member pricing won (decision 92). */
   atMemberPrice: boolean;
+  /** `unitPrice` is a sale price (decision 118); never together with `atMemberPrice`. */
+  atSalePrice: boolean;
   quantity: number;
   lineTotal: number;
   /** Most units this line may hold right now (stock for in-stock variants, 10 otherwise). */
