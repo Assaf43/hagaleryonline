@@ -75,6 +75,7 @@ describe('ProductCard photos and tags (design round D1b, decisions 115, 119)', (
     expect(imgs[1]!.getAttribute('loading')).toBe('lazy');
     expect(imgs[1]!.closest('[aria-hidden="true"]')).not.toBeNull();
     expect(imgs[0]!.classList.contains('cover')).toBe(true);
+    expect(el.querySelector('hg-responsive-image.photo')!.classList.contains('fit-cover')).toBe(true);
   });
 
   it('has one photo when there is no room photo', () => {

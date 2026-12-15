@@ -8,6 +8,7 @@ import type { ImageRef } from '@hg/models';
 @Component({
   selector: 'hg-responsive-image',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.fit-cover]': "fit() === 'cover'" },
   template: `
     @let img = image();
     <picture>
@@ -43,6 +44,12 @@ import type { ImageRef } from '@hg/models';
 
     img.cover {
       object-fit: cover;
+    }
+
+    // A cover photo fills its host's height too (the host is sized by the card's square frame).
+    :host(.fit-cover),
+    :host(.fit-cover) picture {
+      block-size: 100%;
     }
   `,
 })
