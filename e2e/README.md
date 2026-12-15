@@ -2,13 +2,20 @@
 
 Playwright (Chromium only) + `@axe-core/playwright` over 20 storefront pages and 11 admin screens, in six projects:
 `mobile` (375), `tablet` (768), `desktop` (1280), each also `-dark` (the `hg-theme=dark` cookie). axe runs with the
-tags `wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa` (IS 5568 / WCAG AA). Automated checks only: keyboard order, focus,
-announcements, reflow and the rest are the written manual pass (spec 9d).
+tags `wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa` (IS 5568 / WCAG AA). Since 9d-2 two more specs hold the fixes of
+the manual pass (`dev/reports/9d/pass-storefront.md`, `pass-admin.md`): keyboard behaviour and page structure. What
+only a person can judge (NVDA by ear, the look at 200 % zoom) stays in the written pass.
 
 ```
 e2e/
   playwright.config.ts   projects, BASE_URL / ADMIN_URL, STAGING_AUTH_FILE
-  a11y/                  storefront.spec.ts, admin.spec.ts — one test per page
+  a11y/                  storefront.spec.ts, admin.spec.ts — one axe test per page
+                         keyboard.spec.ts — skip link, focus not hidden under the sticky header (F-01), filters panel
+                           trap (F-02), chip removal (F-03), mega-menu Escape (desktop), sign-in errors (F-05),
+                           cart removal focus, returns empty submit
+                         structure.spec.ts — per store page (desktop project): lang / dir, one h1, no heading
+                           skips, one banner / main / contentinfo, no sideways scroll at 640 and 320 px; small
+                           links ≥ 24 × 24 (mobile and desktop)
   support/               pages.ts (the pages), page-ids.mjs, axe.ts, allowlist.mjs, auth-file.mjs, global-setup.ts
   stack/                 start-stack.mjs / stop-stack.mjs: the local stack from the production builds
   a11y-allowlist.json    accepted violations, each with a reason and the task that removes it
