@@ -17,8 +17,8 @@ describe('ConfirmDialog', () => {
     expect(document.getElementById(labelId!)?.textContent?.trim()).toBe('להעביר את ההזמנה?');
     // jsdom has no layout, so Material's focus trap cannot focus here; the browser pass saw the focus on "ביטול"
     expect(container.querySelector('[cdkFocusInitial]')?.textContent?.trim()).toBe('ביטול');
-    // the visible copy stays as it was and is not read twice
-    expect(container.querySelector('p.confirm-message')?.getAttribute('aria-hidden')).toBe('true');
+    // the visible copy stays as it was, and stays readable in a screen reader's browse mode (review 9d-2)
+    expect(container.querySelector('p.confirm-message')?.hasAttribute('aria-hidden')).toBe(false);
     ref.close();
   });
 });

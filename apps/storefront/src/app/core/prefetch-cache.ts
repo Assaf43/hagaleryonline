@@ -3,6 +3,15 @@ import { Injectable, inject } from '@angular/core';
 import { type Observable, of, tap, throwError } from 'rxjs';
 
 const TTL_MS = 15_000;
+/** A resolver never holds the old page longer than this: after it the page loads and shows its own loading state. */
+export const PREFETCH_WAIT_MS = 4_000;
+
+/**
+ * Only the public catalog and content answers (the same for every visitor) are kept. A visitor's own GETs made while a
+ * resolver runs (cart, account, favorites, suggestions) always go to the network (review 9d-2).
+ */
+const PUBLIC_GET = /^\/api\/(products|rooms|categories|content)(\/|$|\?)/;
+const cacheable = (url: string, hasPreview: boolean) => PUBLIC_GET.test(url) && !hasPreview;
 
 interface Entry {
   at: number;
@@ -23,11 +32,13 @@ export class PrefetchCache {
 
   async record<T>(work: () => Promise<T>): Promise<void> {
     this.recording++;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      await work();
+      await Promise.race([work(), new Promise<void>((resolve) => (timer = setTimeout(resolve, PREFETCH_WAIT_MS)))]);
     } catch {
       // A resolver never fails the navigation: the page makes the request itself and shows its own error state.
     } finally {
+      clearTimeout(timer);
       this.recording--;
     }
   }
@@ -51,8 +62,11 @@ export class PrefetchCache {
 export const prefetchInterceptor: HttpInterceptorFn = (req, next): Observable<HttpEvent<unknown>> => {
   if (req.method !== 'GET') return next(req);
   const cache = inject(PrefetchCache);
+  if (!cacheable(req.url, req.params.has('preview'))) return next(req);
   const key = req.urlWithParams;
   const hit = cache.take(key);
+  // A resolver answered from a leftover entry (a repeated navigation) keeps it for the page that follows.
+  if (hit && cache.isRecording) cache.store(key, hit);
   if (hit?.response) return of(hit.response.clone());
   if (hit?.error) return throwError(() => hit.error);
   if (!cache.isRecording) return next(req);

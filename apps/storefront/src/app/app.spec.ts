@@ -159,8 +159,10 @@ describe('App focus after navigation', () => {
   it('focuses the new page h1 on a path change only', async () => {
     @Component({ template: '<h1>first</h1><button id="b">x</button>' })
     class First {}
-    @Component({ template: '<h1>second</h1>' })
+    @Component({ template: '<h1>second</h1><button id="c">y</button>' })
     class Second {}
+    @Component({ template: '<p>loading</p>' })
+    class Third {}
     TestBed.configureTestingModule({
       imports: [App],
       providers: [
@@ -169,6 +171,7 @@ describe('App focus after navigation', () => {
         provideRouter([
           { path: '', component: First },
           { path: 'second', component: Second },
+          { path: 'third', component: Third },
         ]),
       ],
     });
@@ -198,6 +201,13 @@ describe('App focus after navigation', () => {
     expect(h1.textContent).toBe('second');
     expect(document.activeElement).toBe(h1);
     expect(h1.getAttribute('tabindex')).toBe('-1');
+    // review 9d-2: a fragment on the same page (a banner link to "#products") is not a page change
+    el.querySelector<HTMLButtonElement>('#c')!.focus();
+    await go('/second#products');
+    expect(document.activeElement?.id).toBe('c');
+    // a page whose h1 is not rendered yet: the focus goes to <main>, never stays on a removed link
+    await go('/third');
+    expect(document.activeElement).toBe(el.querySelector('main'));
     fixture.nativeElement.remove();
   });
 });

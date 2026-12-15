@@ -148,10 +148,11 @@ export class Shell {
         if (path && next !== path) {
           afterNextRender(
             () => {
-              const h1 = this.main().nativeElement.querySelector<HTMLElement>('h1');
-              if (!h1) return;
-              if (!h1.hasAttribute('tabindex')) h1.setAttribute('tabindex', '-1');
-              h1.focus();
+              // A screen whose h1 comes with its data gets <main> (the skip-link target) instead.
+              const main = this.main().nativeElement;
+              const target = main.querySelector<HTMLElement>('h1') ?? main;
+              if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+              target.focus();
             },
             { injector },
           );

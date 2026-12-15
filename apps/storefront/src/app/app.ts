@@ -89,7 +89,7 @@ export class App {
           takeUntilDestroyed(inject(DestroyRef)),
         )
         .subscribe((e) => {
-          const next = e.urlAfterRedirects.split('?')[0];
+          const next = e.urlAfterRedirects.split(/[?#]/)[0];
           if (path && next !== path) {
             window.scrollTo({ top: 0 });
             this.focusHeading();
@@ -108,10 +108,11 @@ export class App {
   private focusHeading(): void {
     afterNextRender(
       () => {
-        const h1 = this.main().nativeElement.querySelector<HTMLElement>('h1');
-        if (!h1) return;
-        if (!h1.hasAttribute('tabindex')) h1.setAttribute('tabindex', '-1');
-        h1.focus({ preventScroll: true });
+        const main = this.main().nativeElement;
+        // A page whose h1 comes with its data (account, order) gets <main> (tabindex -1, the skip-link target).
+        const target = main.querySelector<HTMLElement>('h1') ?? main;
+        if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+        target.focus({ preventScroll: true });
       },
       { injector: this.injector },
     );
