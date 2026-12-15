@@ -91,6 +91,16 @@ describe('LandingPage', () => {
     expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toMatch(/\/collection\/winter$/);
   });
 
+  it('names the grid with a hidden h2 so the card titles (h3) do not skip a level', async () => {
+    const { fixture, http } = open();
+    http.expectOne('/api/content/landing/winter').flush({ state: 'live', page: view() });
+    await settle(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    const h2 = el.querySelector('h2.visually-hidden')!;
+    expect(h2.textContent).toBe('מוצרים');
+    expect(el.querySelector('ul.product-grid')?.getAttribute('aria-labelledby')).toBe(h2.id);
+  });
+
   it('sorts on the client and keeps the sort in the URL', async () => {
     const { fixture, http } = open({ sort: 'price_asc' });
     http.expectOne('/api/content/landing/winter').flush({ state: 'live', page: view() });
