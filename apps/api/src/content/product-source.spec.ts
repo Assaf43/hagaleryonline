@@ -134,6 +134,7 @@ function promotion(over: Partial<LivePromotion> = {}): LivePromotion {
     active: true,
     membersOnly: false,
     appliesToMemberPrices: false,
+    appliesToSalePrices: true,
     ...over,
   };
 }

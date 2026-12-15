@@ -5,9 +5,10 @@
 
 /**
  * `personal_template` (decisions 93–94): no code of its own; personal codes issued from it (one account each, single
- * use) are evaluated as coupons with its current terms.
+ * use) are evaluated as coupons with its current terms. `sale_price` (decisions 118–119): "מחיר מבצע", a percent off the
+ * unit price of the matching variants (never an order discount): no code, limit, minimum or members-only.
  */
-export type PromotionKind = 'automatic' | 'coupon' | 'personal_template';
+export type PromotionKind = 'automatic' | 'coupon' | 'personal_template' | 'sale_price';
 export type DiscountType = 'percent' | 'fixed';
 export type PromotionTarget = 'order' | 'categories' | 'products';
 
@@ -101,6 +102,7 @@ export const PROMOTION_KIND_LABELS_HE: Record<PromotionKind, string> = {
   automatic: 'מבצע אוטומטי',
   coupon: 'קופון',
   personal_template: 'תבנית לקוד אישי',
+  sale_price: 'מחיר מבצע',
 };
 
 /** Days a personal code is valid from its issue (a template's `validityDays`). */
@@ -158,6 +160,8 @@ export interface AdminPromotion {
   membersOnly: boolean;
   /** "חל גם על מחירי מועדון": off = lines sold at a member price are not discounted by this promotion. */
   appliesToMemberPrices: boolean;
+  /** "חל גם על מוצרים במחיר מבצע" (decision 122): off = lines sold at a sale price are not discounted by this promotion. */
+  appliesToSalePrices: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -187,6 +191,8 @@ export interface AdminPromotionInput {
   /** Missing: false on create, unchanged on edit. 400 when not a boolean. */
   membersOnly?: boolean;
   appliesToMemberPrices?: boolean;
+  /** Missing: true on create, unchanged on edit. 400 when not a boolean. Ignored (stored true) on `sale_price`. */
+  appliesToSalePrices?: boolean;
 }
 
 /** GET /api/admin/promotions/categories: every category in tree order, for the category picker. */

@@ -15,7 +15,9 @@ import { MAX_AMOUNT } from '../shipping/shipping-admin-input.js';
 const MAX_NAME = 100;
 const MAX_TARGETS = 1_000;
 const MAX_USAGE_LIMIT = 1_000_000;
-const KINDS: readonly PromotionKind[] = ['automatic', 'coupon', 'personal_template'];
+/** A sale price takes at most 90% off (spec §6.1). */
+const SALE_PERCENT_MAX = 90;
+const KINDS: readonly PromotionKind[] = ['automatic', 'coupon', 'personal_template', 'sale_price'];
 const TYPES: readonly DiscountType[] = ['percent', 'fixed'];
 const TARGETS: readonly PromotionTarget[] = ['order', 'categories', 'products'];
 /** An ISO time with a zone ("2026-12-01T22:00:00.000Z"); the admin converts Israel time to UTC before sending. */
@@ -85,10 +87,13 @@ export function parsePromotionInput(body: unknown): AdminPromotionInput {
 
   const discountType = oneOf(b.discountType, TYPES, 'discountType');
   const value = b.value;
-  if (!isInt(value, 1, discountType === 'percent' ? 100 : MAX_AMOUNT)) throw invalid('value');
+  if (kind === 'sale_price' && discountType !== 'percent') throw invalid('discountType');
+  if (!isInt(value, 1, kind === 'sale_price' ? SALE_PERCENT_MAX : discountType === 'percent' ? 100 : MAX_AMOUNT))
+    throw invalid('value');
   if (discountType === 'fixed' && value % SHEKEL !== 0) throw invalid('value');
 
   const target = oneOf(b.target, TARGETS, 'target');
+  if (kind === 'sale_price' && target === 'order') throw invalid('target');
   const ids = b.targetIds;
   if (
     !Array.isArray(ids) ||
@@ -100,7 +105,8 @@ export function parsePromotionInput(body: unknown): AdminPromotionInput {
     throw invalid('targetIds');
 
   const minSubtotal = b.minSubtotal;
-  if (!isInt(minSubtotal, 0, MAX_AMOUNT) || minSubtotal % SHEKEL !== 0) throw invalid('minSubtotal');
+  if (!isInt(minSubtotal, 0, MAX_AMOUNT) || minSubtotal % SHEKEL !== 0 || (kind === 'sale_price' && minSubtotal > 0))
+    throw invalid('minSubtotal');
 
   const startsAt = time(b.startsAt, 'startsAt');
   const endsAt = time(b.endsAt, 'endsAt');
@@ -132,10 +138,16 @@ export function parsePromotionInput(body: unknown): AdminPromotionInput {
 
   // Club switches (decision 92): either kind, welcome included. Missing: unchanged on an edit (false on create).
   const membersOnly = b.membersOnly ?? undefined;
-  if (membersOnly !== undefined && typeof membersOnly !== 'boolean') throw invalid('membersOnly');
+  if (membersOnly !== undefined && (typeof membersOnly !== 'boolean' || (membersOnly && kind === 'sale_price')))
+    throw invalid('membersOnly');
   const appliesToMemberPrices = b.appliesToMemberPrices ?? undefined;
   if (appliesToMemberPrices !== undefined && typeof appliesToMemberPrices !== 'boolean')
     throw invalid('appliesToMemberPrices');
+  // Sale prices (decision 122): a switch on the discounts; a sale_price row itself is always stored true.
+  let appliesToSalePrices: boolean | undefined = (b.appliesToSalePrices ?? undefined) as boolean | undefined;
+  if (appliesToSalePrices !== undefined && typeof appliesToSalePrices !== 'boolean')
+    throw invalid('appliesToSalePrices');
+  if (kind === 'sale_price') appliesToSalePrices = true;
 
   return {
     name,
@@ -154,5 +166,6 @@ export function parsePromotionInput(body: unknown): AdminPromotionInput {
     validityDays,
     membersOnly,
     appliesToMemberPrices,
+    appliesToSalePrices,
   };
 }

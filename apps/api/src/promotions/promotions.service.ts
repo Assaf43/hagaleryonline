@@ -15,8 +15,10 @@ import {
   type Prisma,
   type Promotion,
 } from '../generated/prisma/client.js';
+import { CacheStore } from '../cache/cache-store.js';
 import { PAID_OR_LATER } from '../orders/order-transitions.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { liveSaleRules, type SaleRule } from './sale-price.js';
 import {
   evaluateDiscount,
   promotionEnded,
@@ -31,10 +33,15 @@ import {
   type PersonalCodeState,
 } from './personal-codes.js';
 
+/** Cache key and lifetime of the active sale rows (cleared by every promotion save). */
+export const SALE_CACHE_KEY = 'promotions:sale';
+const SALE_CACHE_MS = 60_000;
+
 const KIND: Record<DbPromotionKind, PromotionKind> = {
   [DbPromotionKind.AUTOMATIC]: 'automatic',
   [DbPromotionKind.COUPON]: 'coupon',
   [DbPromotionKind.PERSONAL_TEMPLATE]: 'personal_template',
+  [DbPromotionKind.SALE_PRICE]: 'sale_price',
 };
 const DISCOUNT_TYPE: Record<DbDiscountType, DiscountType> = {
   [DbDiscountType.PERCENT]: 'percent',
@@ -139,6 +146,7 @@ export function toRule(p: Promotion): PromotionRule {
     isWelcome: p.isWelcome,
     membersOnly: p.membersOnly,
     appliesToMemberPrices: p.appliesToMemberPrices,
+    appliesToSalePrices: p.appliesToSalePrices,
   };
 }
 
@@ -178,7 +186,33 @@ export interface CouponCandidate {
  */
 @Injectable()
 export class PromotionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cache: CacheStore,
+  ) {}
+
+  /**
+   * The sale rules in force at `now` (decisions 118-119): active `sale_price` rows inside their dates. The raw active
+   * rows are cached under `promotions:sale` for 60 s (every promotion save clears it); the date window is applied per
+   * call, so a sale that starts or ends is seen without waiting for the cache.
+   */
+  async saleRules(db: Db, now = new Date()): Promise<SaleRule[]> {
+    const rows = await this.cache.wrap(SALE_CACHE_KEY, SALE_CACHE_MS, async () => {
+      const found = await db.promotion.findMany({
+        where: { kind: DbPromotionKind.SALE_PRICE, active: true },
+        orderBy: { id: 'asc' },
+      });
+      return found.map((p): SaleRule => ({
+        id: p.id,
+        percent: p.value,
+        target: p.target === DbPromotionTarget.PRODUCTS ? 'products' : 'categories',
+        targetIds: p.targetIds,
+        startsAt: p.startsAt,
+        endsAt: p.endsAt,
+      }));
+    });
+    return liveSaleRules(rows, now);
+  }
 
   /**
    * The coupon with this (normalized) code with its uses, or null. With `customerId`, a members-only coupon also gets

@@ -32,6 +32,7 @@ function rule(patch: Partial<PromotionRule> = {}): PromotionRule {
     active: true,
     membersOnly: false,
     appliesToMemberPrices: false,
+    appliesToSalePrices: true,
     ...patch,
   };
 }

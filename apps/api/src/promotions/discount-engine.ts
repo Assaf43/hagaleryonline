@@ -57,6 +57,8 @@ export interface PromotionRule {
   membersOnly: boolean;
   /** Lines at their member price are eligible too (decision 92); off → they are left out. */
   appliesToMemberPrices: boolean;
+  /** Lines at a sale price (decision 122) are eligible too; off -> they are left out. Carried here, used by the engine. */
+  appliesToSalePrices: boolean;
   /**
    * Members-only coupons: the account's uses (its paid plus live pending orders holding it, the caller's count);
    * one use and it is `exhausted` for that account. Unset for a guest or any other promotion.

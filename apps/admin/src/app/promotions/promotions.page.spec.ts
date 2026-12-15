@@ -27,6 +27,7 @@ const base: AdminPromotion = {
   validityDays: null,
   membersOnly: false,
   appliesToMemberPrices: false,
+  appliesToSalePrices: true,
   active: true,
   createdAt: '2026-11-01T10:00:00.000Z',
   updatedAt: '2026-11-01T10:00:00.000Z',

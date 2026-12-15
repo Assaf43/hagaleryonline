@@ -36,6 +36,7 @@ function template(patch: Partial<PromotionRule> = {}): PromotionRule {
     isWelcome: false,
     membersOnly: false,
     appliesToMemberPrices: false,
+    appliesToSalePrices: true,
     ...patch,
   };
 }
