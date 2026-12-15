@@ -7,7 +7,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { LucidePlus, LucideSearch } from '@lucide/angular';
-import type { AdminProductPage, CatalogStructure, ProductStatusFilter } from '@hg/models';
+import type { AdminProductPage, CatalogStructure, ProductPhotoFilter, ProductStatusFilter } from '@hg/models';
 import { AuthService } from '../core/auth.service';
 import { CatalogApi } from '../core/catalog.api';
 import { errorMessage } from '../core/errors';
@@ -65,6 +65,14 @@ import { categoryOptions, formatPrice } from './catalog-format';
           <mat-option value="hidden">מוסתרים</mat-option>
         </mat-select>
       </mat-form-field>
+      <mat-form-field>
+        <mat-label>תמונות</mat-label>
+        <mat-select name="photos" [(ngModel)]="photos" (selectionChange)="search()">
+          <mat-option value="all">הכול</mat-option>
+          <mat-option value="no_clean">חסרה תמונת מוצר נקייה</mat-option>
+          <mat-option value="no_room">חסרה תמונת חדר</mat-option>
+        </mat-select>
+      </mat-form-field>
     </form>
 
     @if (error()) {
@@ -86,6 +94,13 @@ import { categoryOptions, formatPrice } from './catalog-format';
               </span>
               <span class="product-meta">
                 <span class="badge" [class.badge-active]="p.active">{{ p.active ? 'מוצג באתר' : 'מוסתר' }}</span>
+                @if (!p.cleanPhoto) {
+                  <!-- Decision 116: without a clean photo the product is not shown on the site. -->
+                  <span class="badge badge-disabled">חסרה תמונת מוצר נקייה</span>
+                }
+                @if (!p.roomPhoto) {
+                  <span class="badge badge-invited">חסרה תמונת חדר</span>
+                }
                 <span>החל מ-{{ price(p.priceFrom) }}</span>
                 <span>{{ p.variantCount }} וריאנטים · מלאי {{ p.totalStock }}</span>
                 <span class="muted">עודכן {{ p.updatedAt | date: 'd.M.yyyy HH:mm' }}</span>
@@ -112,7 +127,7 @@ import { categoryOptions, formatPrice } from './catalog-format';
   styles: `
     .filters {
       display: grid;
-      grid-template-columns: 2fr 1fr 1fr;
+      grid-template-columns: 2fr 1fr 1fr 1fr;
       gap: 0 var(--space-3);
     }
 
@@ -205,6 +220,7 @@ export class ProductsPage implements OnInit {
   protected q = '';
   protected categoryId: number | null = null;
   protected status: ProductStatusFilter = 'all';
+  protected photos: ProductPhotoFilter = 'all';
   private page = 1;
 
   ngOnInit() {
@@ -212,6 +228,7 @@ export class ProductsPage implements OnInit {
       this.q = params.get('q') ?? '';
       this.categoryId = params.has('categoryId') ? Number(params.get('categoryId')) : null;
       this.status = (params.get('status') as ProductStatusFilter) ?? 'all';
+      this.photos = (params.get('photos') as ProductPhotoFilter) ?? 'all';
       this.page = Number(params.get('page') ?? 1) || 1;
       void this.load();
     });
@@ -247,6 +264,7 @@ export class ProductsPage implements OnInit {
         q: this.q.trim() || null,
         categoryId: this.categoryId,
         status: this.status === 'all' ? null : this.status,
+        photos: this.photos === 'all' ? null : this.photos,
         page: page > 1 ? page : null,
       },
     });
@@ -259,6 +277,7 @@ export class ProductsPage implements OnInit {
           q: this.q.trim() || undefined,
           categoryId: this.categoryId ?? undefined,
           status: this.status,
+          photos: this.photos,
           page: this.page,
         }),
       );

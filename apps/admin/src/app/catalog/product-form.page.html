@@ -184,6 +184,15 @@
         <mat-checkbox name="assembly" [(ngModel)]="draft.requiresAssembly" (ngModelChange)="touch()">
           דורש הרכבה
         </mat-checkbox>
+        <mat-checkbox
+          name="bestseller"
+          [(ngModel)]="draft.bestseller"
+          (ngModelChange)="touch()"
+          aria-describedby="bestseller-hint"
+        >
+          רב מכר
+        </mat-checkbox>
+        <p id="bestseller-hint" class="muted hint">מציג תגית "רב מכר" על כרטיס המוצר באתר.</p>
       </section>
 
       <!-- Images (Phase 2d) -->

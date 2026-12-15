@@ -144,17 +144,6 @@ svg {
   }
 }
 
-.main-badge {
-  position: absolute;
-  inset-block-start: var(--space-2);
-  inset-inline-start: var(--space-2);
-  padding: 2px var(--space-2);
-  border-radius: var(--radius-pill);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-  font-size: var(--font-caption);
-}
-
 .handle {
   position: absolute;
   inset-block-start: var(--space-2);
@@ -171,7 +160,7 @@ svg {
 
 .fields {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: var(--space-2);
 
   .alt {
@@ -181,7 +170,8 @@ svg {
 
 .actions {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
 
   .delete {
     margin-inline-start: auto;
@@ -200,4 +190,66 @@ svg {
 .cdk-drag-animating,
 .images.cdk-drop-list-dragging .image-card:not(.cdk-drag-placeholder) {
   transition: transform var(--duration-base) var(--ease);
+}
+
+// ---------- Slots (decision 117) ----------
+
+.group {
+  display: grid;
+  gap: var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: var(--border-width) solid var(--color-border);
+}
+
+.group-title {
+  margin: 0;
+  font-size: var(--font-body);
+  font-weight: 700;
+}
+
+.slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.slot {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.slot-extras {
+  grid-column: 1 / -1;
+}
+
+.slot-label {
+  margin: 0;
+  font-size: var(--font-small);
+  font-weight: 700;
+}
+
+.empty-slot {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 2px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  min-block-size: 8rem;
+  align-content: center;
+
+  p {
+    margin: 0;
+  }
+}
+
+// "חובה" is said in text, the color only adds to it.
+.required {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-small);
 }

@@ -15,6 +15,8 @@ const row = (id: number, modelName: string, over: Partial<AdminProductRow> = {})
   totalStock: 3,
   updatedAt: '2026-01-01T00:00:00Z',
   thumbnailUrl: null,
+  cleanPhoto: true,
+  roomPhoto: true,
   ...over,
 });
 

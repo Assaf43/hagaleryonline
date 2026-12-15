@@ -92,6 +92,7 @@ export const IMAGE_PROBLEMS: Record<ImageUploadProblem, string> = {
 const ACTIVATION: Record<ActivationProblem, string> = {
   no_variants: 'צריך לפחות וריאנט פעיל אחד',
   no_images: 'צריך לפחות תמונה אחת',
+  no_clean_photo: 'צריך תמונת מוצר נקייה (מקום 1 בתמונות)',
   category_hidden: 'הקטגוריה מוסתרת',
 };
 

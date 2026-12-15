@@ -1,3 +1,4 @@
+<input #slotFiles type="file" [accept]="accept" multiple hidden (change)="onPick(slotFiles, true)" />
 @if (canEdit()) {
   <div
     class="drop-zone"
@@ -18,6 +19,7 @@
     <input #files type="file" [accept]="accept" multiple hidden (change)="onPick(files)" />
     <input #camera type="file" accept="image/*" capture="environment" hidden (change)="onPick(camera)" />
     <p class="hint">JPG, PNG או WebP, עד 15MB. לפחות 600 פיקסלים בצד הארוך.</p>
+    <p class="hint">התמונות ממלאות את המקומות לפי הסדר: 1 – תמונת מוצר נקייה, 2 – תמונה בחדר, ואחריהן תמונות נוספות.</p>
     <div class="upload-options">
       <mat-form-field subscriptSizing="dynamic" floatLabel="always">
         <mat-label>צבע לתמונות החדשות</mat-label>
@@ -25,14 +27,6 @@
           <mat-option [value]="null">כל הצבעים</mat-option>
           @for (c of sortedColors(); track c.code) {
             <mat-option [value]="c.code">{{ c.labelHe }}{{ c.used ? '' : ' (לא בשימוש במוצר)' }}</mat-option>
-          }
-        </mat-select>
-      </mat-form-field>
-      <mat-form-field subscriptSizing="dynamic">
-        <mat-label>סוג</mat-label>
-        <mat-select [value]="uploadKind()" (selectionChange)="uploadKind.set($event.value)">
-          @for (k of kinds; track k[0]) {
-            <mat-option [value]="k[0]">{{ k[1] }}</mat-option>
           }
         </mat-select>
       </mat-form-field>
@@ -60,110 +54,167 @@
   </ul>
 }
 
-@if (!images().length) {
-  <p class="warning">אין תמונות עדיין. מוצר בלי תמונה לא יוצג באתר.</p>
-} @else {
-  @if (colorsWithoutPhotos().length) {
-    <p class="muted">
-      לצבעים האלה אין תמונות משלהם, ויוצגו בהם רק התמונות של "כל הצבעים":
-      {{
-        colorsWithoutPhotos()
-          .map((c) => c.labelHe)
-          .join(', ')
-      }}
-    </p>
-  }
-  <ol
-    class="images"
-    cdkDropList
-    cdkDropListOrientation="mixed"
-    [cdkDropListDisabled]="!canEdit() || busy()"
-    (cdkDropListDropped)="drop($event)"
-    aria-label="תמונות המוצר, לפי הסדר באתר"
-  >
-    @for (image of images(); track image.id; let i = $index; let last = $last) {
-      <li class="image-card" cdkDrag [cdkDragData]="image">
-        <div class="thumb">
-          <img [src]="image.thumbUrl" [alt]="image.altHe" loading="lazy" />
-          @if (i === 0) {
-            <span class="main-badge">תמונה ראשית</span>
+<ng-template #photoCard let-image let-group="group" let-slot="slot" let-index="index">
+  <div class="image-card">
+    <div class="thumb">
+      <img [src]="image.thumbUrl" [alt]="image.altHe" loading="lazy" />
+      @if (canEdit() && slot === 'extra') {
+        <span class="handle" cdkDragHandle aria-hidden="true"><svg lucideGripVertical></svg></span>
+      }
+    </div>
+    <div class="fields">
+      <mat-form-field subscriptSizing="dynamic" floatLabel="always">
+        <mat-label>צבע</mat-label>
+        <mat-select
+          placeholder="כל הצבעים"
+          [value]="image.colorCode"
+          [disabled]="!canEdit()"
+          (selectionChange)="update(image, { colorCode: $event.value })"
+        >
+          <mat-option [value]="null">כל הצבעים</mat-option>
+          @for (c of sortedColors(); track c.code) {
+            <mat-option [value]="c.code">{{ c.labelHe }}</mat-option>
           }
-          @if (canEdit()) {
-            <span class="handle" cdkDragHandle aria-hidden="true"><svg lucideGripVertical></svg></span>
-          }
-        </div>
-        <div class="fields">
-          <mat-form-field subscriptSizing="dynamic" floatLabel="always">
-            <mat-label>צבע</mat-label>
-            <mat-select
-              placeholder="כל הצבעים"
-              [value]="image.colorCode"
-              [disabled]="!canEdit()"
-              (selectionChange)="update(image, { colorCode: $event.value })"
-            >
-              <mat-option [value]="null">כל הצבעים</mat-option>
-              @for (c of sortedColors(); track c.code) {
-                <mat-option [value]="c.code">{{ c.labelHe }}</mat-option>
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field subscriptSizing="dynamic" class="alt">
+        <mat-label>תיאור התמונה (לקוראי מסך)</mat-label>
+        <input
+          matInput
+          maxlength="200"
+          [value]="image.altHe"
+          [disabled]="!canEdit()"
+          (change)="update(image, { altHe: alt.value })"
+          #alt
+        />
+      </mat-form-field>
+    </div>
+    @if (canEdit()) {
+      <div class="actions">
+        @if (slot !== 'slot1') {
+          <button matButton type="button" [disabled]="busy()" (click)="toSlot(image, 'slot1')">למקום 1</button>
+        }
+        @if (slot !== 'slot2') {
+          <button matButton type="button" [disabled]="busy()" (click)="toSlot(image, 'slot2')">למקום 2</button>
+        }
+        @if (slot === 'extra') {
+          <button
+            matIconButton
+            type="button"
+            [disabled]="index === 0 || busy()"
+            (click)="moveExtra(group, index, index - 1)"
+            [attr.aria-label]="'הזזת תמונה נוספת ' + (index + 1) + ' מקום אחד קדימה'"
+          >
+            <svg lucideChevronRight></svg>
+          </button>
+          <button
+            matIconButton
+            type="button"
+            [disabled]="index === group.extras.length - 1 || busy()"
+            (click)="moveExtra(group, index, index + 1)"
+            [attr.aria-label]="'הזזת תמונה נוספת ' + (index + 1) + ' מקום אחד אחורה'"
+          >
+            <svg lucideChevronLeft></svg>
+          </button>
+        }
+        <button
+          matIconButton
+          type="button"
+          class="delete"
+          [disabled]="busy()"
+          (click)="remove(image)"
+          [attr.aria-label]="'מחיקת ' + image.altHe"
+        >
+          <svg lucideTrash2></svg>
+        </button>
+      </div>
+    }
+  </div>
+</ng-template>
+
+@if (colorsWithoutPhotos().length) {
+  <p class="muted">
+    לצבעים האלה אין תמונות משלהם, ויוצגו בהם התמונות של "כל הצבעים":
+    {{
+      colorsWithoutPhotos()
+        .map((c) => c.labelHe)
+        .join(', ')
+    }}
+  </p>
+}
+
+@for (group of groups(); track group.colorCode) {
+  <section class="group" [attr.aria-labelledby]="groupId(group)">
+    <h3 class="group-title" [id]="groupId(group)">{{ colorLabel(group.colorCode) }}</h3>
+    <div class="slots">
+      <div class="slot slot-main">
+        <h4 class="slot-label">{{ group.colorCode === null ? labels.slot1 : labels.slot1Color }}</h4>
+        @if (group.slot1; as image) {
+          <ng-container
+            *ngTemplateOutlet="photoCard; context: { $implicit: image, group: group, slot: 'slot1', index: 0 }"
+          />
+        } @else {
+          <div class="empty-slot">
+            @if (group.colorCode === null) {
+              @if (noCleanPhoto()) {
+                <p class="required"><strong>חובה</strong> – בלי תמונת מוצר נקייה המוצר לא יוצג באתר.</p>
+              } @else {
+                <p class="muted">יש תמונה נקייה באחד הצבעים, והיא מוצגת באתר.</p>
               }
-            </mat-select>
-          </mat-form-field>
-          <mat-form-field subscriptSizing="dynamic">
-            <mat-label>סוג</mat-label>
-            <mat-select
-              [value]="image.kind"
-              [disabled]="!canEdit()"
-              (selectionChange)="update(image, { kind: $event.value })"
-            >
-              @for (k of kinds; track k[0]) {
-                <mat-option [value]="k[0]">{{ k[1] }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
-          <mat-form-field subscriptSizing="dynamic" class="alt">
-            <mat-label>תיאור התמונה (לקוראי מסך)</mat-label>
-            <input
-              matInput
-              maxlength="200"
-              [value]="image.altHe"
-              [disabled]="!canEdit()"
-              (change)="update(image, { altHe: alt.value })"
-              #alt
-            />
-          </mat-form-field>
-        </div>
-        @if (canEdit()) {
-          <div class="actions">
-            <button
-              matIconButton
-              type="button"
-              [disabled]="i === 0 || busy()"
-              (click)="move(i, i - 1)"
-              [attr.aria-label]="'הזזת תמונה ' + (i + 1) + ' מקום אחד קדימה'"
-            >
-              <svg lucideChevronRight></svg>
-            </button>
-            <button
-              matIconButton
-              type="button"
-              [disabled]="last || busy()"
-              (click)="move(i, i + 1)"
-              [attr.aria-label]="'הזזת תמונה ' + (i + 1) + ' מקום אחד אחורה'"
-            >
-              <svg lucideChevronLeft></svg>
-            </button>
-            <button
-              matIconButton
-              type="button"
-              class="delete"
-              [disabled]="busy()"
-              (click)="remove(image)"
-              [attr.aria-label]="'מחיקת תמונה ' + (i + 1)"
-            >
-              <svg lucideTrash2></svg>
-            </button>
+            } @else {
+              <p class="warning">אין תמונה נקייה לצבע הזה – מוצגת התמונה הנקייה של המוצר.</p>
+            }
+            @if (canEdit()) {
+              <button matButton="tonal" type="button" (click)="pickFor(slotFiles, group.colorCode, 'slot1')">
+                העלאת תמונה נקייה
+              </button>
+            }
           </div>
         }
-      </li>
-    }
-  </ol>
+      </div>
+      <div class="slot">
+        <h4 class="slot-label">{{ labels.slot2 }}</h4>
+        @if (group.slot2; as image) {
+          <ng-container
+            *ngTemplateOutlet="photoCard; context: { $implicit: image, group: group, slot: 'slot2', index: 0 }"
+          />
+        } @else {
+          <div class="empty-slot">
+            <p class="muted">מומלץ – בלי תמונה בחדר הכרטיס לא מתחלף במעבר עכבר.</p>
+            @if (canEdit()) {
+              <button matButton="tonal" type="button" (click)="pickFor(slotFiles, group.colorCode, 'slot2')">
+                העלאת תמונה בחדר
+              </button>
+            }
+          </div>
+        }
+      </div>
+      <div class="slot slot-extras">
+        <h4 class="slot-label">{{ labels.extras }}</h4>
+        @if (group.extras.length) {
+          <ol
+            class="images"
+            cdkDropList
+            cdkDropListOrientation="mixed"
+            [cdkDropListDisabled]="!canEdit() || busy()"
+            (cdkDropListDropped)="dropExtra(group, $event)"
+            [attr.aria-label]="labels.extras + ', ' + colorLabel(group.colorCode)"
+          >
+            @for (image of group.extras; track image.id; let i = $index) {
+              <li cdkDrag [cdkDragData]="image">
+                <ng-container
+                  *ngTemplateOutlet="photoCard; context: { $implicit: image, group: group, slot: 'extra', index: i }"
+                />
+              </li>
+            }
+          </ol>
+        }
+        @if (canEdit()) {
+          <button matButton type="button" (click)="pickFor(slotFiles, group.colorCode, 'extra')">
+            הוספת תמונות נוספות
+          </button>
+        }
+      </div>
+    </div>
+  </section>
 }

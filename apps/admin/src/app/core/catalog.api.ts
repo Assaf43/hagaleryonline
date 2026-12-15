@@ -14,6 +14,7 @@ import type {
   AdminSynonym,
   CatalogStructure,
   ImportReport,
+  ProductPhotoFilter,
   ProductStatusFilter,
 } from '@hg/models';
 
@@ -28,7 +29,13 @@ export class CatalogApi {
     return firstValueFrom(this.http.get<CatalogStructure>(`${BASE}/structure`));
   }
 
-  products(filter: { q?: string; categoryId?: number; status?: ProductStatusFilter; page?: number }) {
+  products(filter: {
+    q?: string;
+    categoryId?: number;
+    status?: ProductStatusFilter;
+    photos?: ProductPhotoFilter;
+    page?: number;
+  }) {
     const params: Record<string, string> = {};
     for (const [key, value] of Object.entries(filter))
       if (value !== undefined && value !== '') params[key] = `${value}`;
