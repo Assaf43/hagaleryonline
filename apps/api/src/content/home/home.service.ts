@@ -133,7 +133,12 @@ export class HomeService {
 
   /** `GET /api/content/home`: the visible sections that have something to show, resolved. */
   async home(now = new Date()): Promise<HomeView> {
-    const [rows, snapshot] = await Promise.all([this.rows(), this.catalog.snapshot()]);
+    // Sale rules are read per request, never from the cached rows or snapshot (spec §6.1).
+    const [rows, snapshot, saleRules] = await Promise.all([
+      this.rows(),
+      this.catalog.snapshot(),
+      this.promotions.saleRules(this.prisma, now),
+    ]);
     const visible = rows.sections.filter((s) => s.visible);
     const needsMenu = visible.some((s) => s.config.kind === 'hero' || s.config.kind === 'rooms');
     const [rooms, categories] = needsMenu
@@ -151,8 +156,8 @@ export class HomeService {
         case 'hero': {
           const fallback: HomeHeroFallback = {
             image:
-              resolveProductSource(snapshot, { kind: 'bestsellers' }, { limit: 1, now, promotions: [] })[0]?.image ??
-              null,
+              resolveProductSource(snapshot, { kind: 'bestsellers' }, { limit: 1, now, promotions: [], saleRules })[0]
+                ?.image ?? null,
             category: categories[0] ? { slug: categories[0].slug, nameHe: categories[0].nameHe } : null,
             room: rooms[0] ? { slug: rooms[0].slug, nameHe: rooms[0].nameHe } : null,
           };
@@ -185,6 +190,7 @@ export class HomeService {
             limit: config.count,
             now,
             promotions: rows.promotions,
+            saleRules,
           });
           if (items.length)
             sections.push({ id, titleHe, kind: 'products', items, link: productSourceLink(snapshot, config.source) });

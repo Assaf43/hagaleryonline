@@ -141,13 +141,17 @@ function promotion(over: Partial<LivePromotion> = {}): LivePromotion {
 
 const snapshot = buildSnapshot();
 const ids = (source: ProductSource, limit = 12, promotions: LivePromotion[] = []) =>
-  resolveProductSource(snapshot, source, { limit, now: NOW, promotions }).map((c) => c.id);
+  resolveProductSource(snapshot, source, { limit, now: NOW, promotions, saleRules: [] }).map((c) => c.id);
 
 describe('resolveProductSource', () => {
   it('best sellers and newest match the product list with that sort', () => {
     for (const sort of ['bestsellers', 'newest'] as const) {
-      const listed = queryProducts(snapshot, { sort, pageSize: 4 }, { now: NOW }).items;
-      const resolved = resolveProductSource(snapshot, { kind: sort }, { limit: 4, now: NOW, promotions: [] });
+      const listed = queryProducts(snapshot, { sort, pageSize: 4 }, { now: NOW, saleRules: [] }).items;
+      const resolved = resolveProductSource(
+        snapshot,
+        { kind: sort },
+        { limit: 4, now: NOW, promotions: [], saleRules: [] },
+      );
       expect(resolved).toEqual(listed);
     }
     expect(ids({ kind: 'bestsellers' })).toEqual([2, 4, 1, 3, 5]);
@@ -160,7 +164,7 @@ describe('resolveProductSource', () => {
 
   it('a category includes its sub-categories, in the default listing order (as /api/products?category=)', () => {
     expect(ids({ kind: 'category', id: 1 })).toEqual([2, 1, 4]);
-    const listed = queryProducts(snapshot, { category: 'sofas' }, { now: NOW }).items.map((c) => c.id);
+    const listed = queryProducts(snapshot, { category: 'sofas' }, { now: NOW, saleRules: [] }).items.map((c) => c.id);
     expect(ids({ kind: 'category', id: 1 })).toEqual(listed);
     expect(ids({ kind: 'category', id: 2 })).toEqual([2]);
   });
@@ -214,7 +218,7 @@ describe('resolveProductSource', () => {
     const [card] = resolveProductSource(
       snapshot,
       { kind: 'manual', productIds: [2] },
-      { limit: 1, now: NOW, promotions: [] },
+      { limit: 1, now: NOW, promotions: [], saleRules: [] },
     );
     expect(card).toMatchObject({
       id: 2,
@@ -224,6 +228,17 @@ describe('resolveProductSource', () => {
       image: image(2),
       isNew: true,
     });
+  });
+
+  it('cards show the live sale price (decisions 118-119)', () => {
+    const sale = { id: 31, percent: 50, target: 'products' as const, targetIds: [2], startsAt: null, endsAt: null };
+    const [card] = resolveProductSource(
+      snapshot,
+      { kind: 'manual', productIds: [2] },
+      { limit: 1, now: NOW, promotions: [], saleRules: [sale] },
+    );
+    // 1,000.02 ₪ − 500 ₪ (50% rounded to whole shekels).
+    expect(card).toMatchObject({ priceFrom: 50_002, struckFrom: 100_002, discountPercent: 50 });
   });
 });
 
@@ -241,7 +256,7 @@ describe('productSourceLink', () => {
 
 describe('categoryTile', () => {
   it("is the photo of the category's first product in the default order (as /api/products?category=&pageSize=1)", () => {
-    const first = queryProducts(snapshot, { category: 'sofas', pageSize: 1 }, { now: NOW }).items[0];
+    const first = queryProducts(snapshot, { category: 'sofas', pageSize: 1 }, { now: NOW, saleRules: [] }).items[0];
     expect(categoryTile(snapshot, 1, NOW)).toEqual({ slug: 'sofas', nameHe: 'קטגוריה sofas', image: first.image });
     expect(categoryTile(snapshot, 1, NOW)?.image).toEqual(image(2));
   });

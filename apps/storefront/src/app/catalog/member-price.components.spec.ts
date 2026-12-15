@@ -16,6 +16,8 @@ const card: Card = {
   nameHe: 'ספה',
   priceFrom: 100_000,
   compareAtFrom: null,
+  struckFrom: null,
+  savingsFrom: null,
   discountPercent: null,
   memberPriceFrom: 90_000,
   memberPriceFromRegular: 100_000,

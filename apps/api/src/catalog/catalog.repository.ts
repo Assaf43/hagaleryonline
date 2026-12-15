@@ -4,6 +4,7 @@ import { AttributeScope, FulfillmentMode as DbFulfillment, Prisma, RelationKind 
 import { toImageRef as imageRef } from '../media/image-urls.js';
 import { StorageProvider } from '../media/storage.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { salePrice, type SaleRule } from '../promotions/sale-price.js';
 import type { CatalogSnapshot, SnapshotAttribute, SnapshotCategory, SnapshotProduct } from './catalog-snapshot.js';
 import { insertSizeAxis, SIZE_AXIS, sizeAxis } from './size-axis.js';
 
@@ -138,7 +139,12 @@ export class CatalogRepository {
   }
 
   /** Full product page (PRD-01..PRD-08), or null when the product is missing or inactive. */
-  async findProductDetail(slug: string, snapshot: CatalogSnapshot): Promise<ProductDetail | null> {
+  /** `saleRules`: the live sale rules of the request; each variant gets its `salePrice` like a cart line (spec §6.1). */
+  async findProductDetail(
+    slug: string,
+    snapshot: CatalogSnapshot,
+    saleRules: readonly SaleRule[],
+  ): Promise<ProductDetail | null> {
     const p = await this.prisma.product.findFirst({
       where: { slug, active: true, category: { active: true } },
       include: {
@@ -233,6 +239,10 @@ export class CatalogRepository {
         sku: v.sku,
         price: v.price,
         compareAtPrice: v.compareAtPrice,
+        salePrice: salePrice(
+          { productId: p.id, categoryPathIds: category.pathIds, price: v.price, compareAtPrice: v.compareAtPrice },
+          saleRules,
+        ),
         memberPrice: v.memberPrice,
         inStock:
           v.fulfillment !== DbFulfillment.OUT_OF_STOCK && (v.fulfillment !== DbFulfillment.IN_STOCK || v.stock > 0),

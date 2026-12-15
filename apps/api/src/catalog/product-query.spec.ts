@@ -1,4 +1,5 @@
 import type { CatalogSnapshot, SnapshotCategory, SnapshotProduct, SnapshotVariant } from './catalog-snapshot.js';
+import type { SaleRule } from '../promotions/sale-price.js';
 import { queryProducts } from './product-query.js';
 
 const NOW = new Date('2026-10-26T12:00:00Z');
@@ -109,7 +110,18 @@ const run = (
   snapshot: CatalogSnapshot,
   query: Parameters<typeof queryProducts>[1],
   searchScores?: Map<number, number>,
-) => queryProducts(snapshot, query, { now: NOW, searchScores });
+  saleRules: SaleRule[] = [],
+) => queryProducts(snapshot, query, { now: NOW, searchScores, saleRules });
+
+let ruleId = 100;
+const saleOn = (target: SaleRule['target'], targetIds: number[], percent: number): SaleRule => ({
+  id: ++ruleId,
+  percent,
+  target,
+  targetIds,
+  startsAt: null,
+  endsAt: null,
+});
 
 describe('queryProducts', () => {
   const alba = product(1, 2, [variant(500_000, 300, { color: 'beige' }), variant(450_000, 260, { color: 'gray' })], {
@@ -306,6 +318,87 @@ describe('queryProducts', () => {
     });
     it('unfiltered listing keeps the general photo', () => {
       expect(imageOf()).toBe(A);
+    });
+  });
+  // D1a (decisions 118-119, 123, spec §6.1): the card shows the price the cart charges.
+  describe('sale prices', () => {
+    const sales = (query: Parameters<typeof run>[1], rules: SaleRule[], products = [alba, nora, luna]) =>
+      run(buildSnapshot(products), query, undefined, rules);
+
+    it('a 15% category sale: priceFrom is the sale price, the regular price is struck', () => {
+      const [card] = sales({ category: 'armchairs' }, [saleOn('categories', [3], 15)]).items;
+      // 1,500 ₪ − 225 ₪.
+      expect(card).toMatchObject({
+        priceFrom: 127_500,
+        struckFrom: 150_000,
+        savingsFrom: 22_500,
+        discountPercent: 15,
+        compareAtFrom: 150_000,
+      });
+    });
+
+    it('without a sale nothing is struck', () => {
+      const [card] = sales({ category: 'armchairs' }, []).items;
+      expect(card).toMatchObject({ priceFrom: 150_000, struckFrom: null, savingsFrom: null, discountPercent: null });
+    });
+
+    it('a sale on a parent category reaches products of its sub-categories', () => {
+      const [card] = sales({ category: 'corner-sofas' }, [saleOn('categories', [1], 10)]).items;
+      expect(card).toMatchObject({ priceFrom: 405_000, struckFrom: 450_000, discountPercent: 10 });
+    });
+
+    it('two overlapping sales (category 20% + product 30%): the card takes 30% (Review Focus 2)', () => {
+      const rules = [saleOn('categories', [1], 20), saleOn('products', [1], 30)];
+      const [card] = sales({ category: 'corner-sofas' }, rules).items;
+      expect(card).toMatchObject({
+        priceFrom: 315_000,
+        struckFrom: 450_000,
+        savingsFrom: 135_000,
+        discountPercent: 30,
+      });
+    });
+
+    it('a compare-at price above the sale price stays the struck price', () => {
+      const p = product(4, 3, [variant(80_000, 60, { color: 'gray' }, { compareAtPrice: 100_000 })]);
+      const [card] = sales({}, [saleOn('categories', [3], 10)], [p]).items;
+      expect(card).toMatchObject({ priceFrom: 72_000, struckFrom: 100_000, savingsFrom: 28_000, discountPercent: 28 });
+    });
+
+    it('the price filter uses the sale price: a regular price above maxPrice, a sale price inside it (Review Focus 5)', () => {
+      expect(sales({ maxPrice: 350_000, category: 'sofas' }, []).total).toBe(0);
+      const result = sales({ maxPrice: 350_000, category: 'sofas' }, [saleOn('products', [2], 20)]);
+      expect(result.items.map((i) => [i.modelName, i.priceFrom])).toEqual([['P2', 304_000]]);
+      // A regular price inside minPrice but a sale price below it is left out.
+      expect(
+        sales({ minPrice: 350_000, category: 'sofas' }, [saleOn('products', [2], 20)]).items.map((i) => i.modelName),
+      ).toEqual(['P1']);
+    });
+
+    it('the price range bounds are sale prices', () => {
+      const result = sales({ category: 'sofas' }, [saleOn('categories', [1], 20)]);
+      expect(result.ranges.price).toEqual({ min: 304_000, max: 400_000 });
+    });
+
+    it('sorts by the sale price (Review Focus 5)', () => {
+      const rules = [saleOn('products', [1], 70)];
+      const names = (sort: 'price_asc' | 'price_desc') => sales({ sort }, rules).items.map((i) => i.modelName);
+      // ALBA 4,500 ₪ − 70% = 1,350 ₪ < LUNA 1,500 ₪ < NORA 3,800 ₪.
+      expect(names('price_asc')).toEqual(['P1', 'P3', 'P2']);
+      expect(names('price_desc')).toEqual(['P2', 'P3', 'P1']);
+    });
+
+    describe('member prices (decision 123)', () => {
+      const member = (memberPrice: number) => product(7, 3, [variant(500_000, 60, { color: 'gray' }, { memberPrice })]);
+
+      it('a member price above the sale price is not shown: members pay the sale price', () => {
+        const [card] = sales({}, [saleOn('categories', [3], 20)], [member(470_000)]).items;
+        expect(card).toMatchObject({ priceFrom: 400_000, memberPriceFrom: null, memberPriceFromRegular: null });
+      });
+
+      it('a member price below the sale price is shown, striking the sale price', () => {
+        const [card] = sales({}, [saleOn('categories', [3], 20)], [member(380_000)]).items;
+        expect(card).toMatchObject({ priceFrom: 400_000, memberPriceFrom: 380_000, memberPriceFromRegular: 400_000 });
+      });
     });
   });
 });

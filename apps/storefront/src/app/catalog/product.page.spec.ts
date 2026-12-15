@@ -12,6 +12,18 @@ import { adjustmentNotice } from './variant-selection';
 
 let nextVariantId = 1;
 
+/** The API's `salePrice` when no sale applies: the regular price, a higher compare-at price struck. */
+function noSale(price: number, compareAtPrice: number | null): VariantDetail['salePrice'] {
+  const struck = compareAtPrice !== null && compareAtPrice > price ? compareAtPrice : null;
+  return {
+    unitPrice: price,
+    struck,
+    savings: struck === null ? null : struck - price,
+    percent: struck === null ? null : Math.round(((struck - price) * 100) / struck),
+    salePromotionId: null,
+  };
+}
+
 function variant(
   sku: string,
   options: Record<string, string>,
@@ -24,6 +36,7 @@ function variant(
     sku,
     price,
     compareAtPrice,
+    salePrice: noSale(price, compareAtPrice),
     memberPrice: null,
     inStock: fulfillment === 'in_stock',
     fulfillment,
@@ -82,6 +95,8 @@ const card = (id: number): ProductCard => ({
   nameHe: `מוצר ${id}`,
   priceFrom: 100000,
   compareAtFrom: null,
+  struckFrom: null,
+  savingsFrom: null,
   discountPercent: null,
   memberPriceFrom: null,
   memberPriceFromRegular: null,
@@ -121,6 +136,7 @@ function alba(): ProductDetail {
             sku: `ALBA-${s.width}-${c}-${f}-${d}`,
             price: s.price[fabric as keyof typeof fabrics],
             compareAtPrice: null,
+            salePrice: noSale(s.price[fabric as keyof typeof fabrics], null),
             memberPrice: null,
             inStock: true,
             fulfillment: 'in_stock',

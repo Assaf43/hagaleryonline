@@ -1,8 +1,21 @@
 import type { FulfillmentMode, ProductDetail, VariantDetail } from '@hg/models';
 import { breadcrumbJsonLd, crumbItems, homeJsonLd, productJsonLd, serializeJsonLd } from './structured-data';
 
-const variant = (price: number, fulfillment: FulfillmentMode = 'in_stock'): VariantDetail =>
-  ({ sku: `S${price}${fulfillment}`, price, compareAtPrice: null, inStock: true, fulfillment }) as VariantDetail;
+const variant = (price: number, fulfillment: FulfillmentMode = 'in_stock', salePrice = price): VariantDetail =>
+  ({
+    sku: `S${price}${fulfillment}`,
+    price,
+    compareAtPrice: null,
+    salePrice: {
+      unitPrice: salePrice,
+      struck: salePrice < price ? price : null,
+      savings: salePrice < price ? price - salePrice : null,
+      percent: null,
+      salePromotionId: salePrice < price ? 1 : null,
+    },
+    inStock: true,
+    fulfillment,
+  }) as VariantDetail;
 
 const product = (variants: VariantDetail[], extra: Partial<ProductDetail> = {}): ProductDetail =>
   ({
@@ -51,6 +64,17 @@ describe('structured data', () => {
       offerCount: 3,
       priceCurrency: 'ILS',
     });
+  });
+
+  it('offers carry the displayed (sale) price, not the regular one (decision 119)', () => {
+    const single = make(product([variant(129900, 'in_stock', 110400)]));
+    expect(single['offers']).toMatchObject({ '@type': 'Offer', price: '1104.00' });
+    // Regular 1,000 / 2,000; on sale 900 / 1,700: low and high come from the sale prices.
+    const many = make(product([variant(100000, 'in_stock', 90000), variant(200000, 'in_stock', 170000)]));
+    expect(many['offers']).toMatchObject({ '@type': 'AggregateOffer', lowPrice: '900.00', highPrice: '1700.00' });
+    // Two regular prices that a sale makes equal give one Offer.
+    const same = make(product([variant(100000, 'in_stock', 90000), variant(90000)]));
+    expect(same['offers']).toMatchObject({ '@type': 'Offer', price: '900.00' });
   });
 
   it.each([

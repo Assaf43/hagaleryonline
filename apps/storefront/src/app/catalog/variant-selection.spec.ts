@@ -48,6 +48,7 @@ function variant(
     sku,
     price,
     compareAtPrice: null,
+    salePrice: { unitPrice: price, struck: null, savings: null, percent: null, salePromotionId: null },
     memberPrice: null,
     inStock: fulfillment === 'in_stock',
     fulfillment,

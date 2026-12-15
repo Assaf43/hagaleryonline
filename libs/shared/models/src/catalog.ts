@@ -75,19 +75,31 @@ export interface ProductCard {
   slug: string;
   modelName: string;
   nameHe: string;
-  /** Lowest price among the variants that match the filters. */
+  /**
+   * Lowest displayed price among the variants that match the filters: the sale unit price (`SalePrice.unitPrice`,
+   * decisions 118-119), which is the regular price when no sale applies. The cart charges exactly this (spec §6.1).
+   */
   priceFrom: number;
-  /** compare-at price of that same variant, when on sale. */
-  compareAtFrom: number | null;
+  /** The price struck next to `priceFrom` (`SalePrice.struck` of that same variant): compare-at or, under a sale, the regular price. */
+  struckFrom: number | null;
+  /** `struckFrom − priceFrom`; null when nothing is struck. */
+  savingsFrom: number | null;
+  /** Whole percent off `struckFrom`; null when nothing is struck. */
   discountPercent: number | null;
-  /** Lowest `memberPrice ?? price` over the variants on the card; null when none of them has a member price. */
+  /** Same as `struckFrom`, kept until its callers move (D1b). */
+  compareAtFrom: number | null;
+  /**
+   * Lowest price a member pays over the variants on the card — per variant the member price when it is below that
+   * variant's sale unit price, else the sale unit price (decision 123); null when no variant's member price is below its
+   * sale unit price.
+   */
   memberPriceFrom: number | null;
   /**
-   * Current regular price of the variant that gives `memberPriceFrom` (lowest regular price on a tie); null when
+   * Displayed (sale) unit price of the variant that gives `memberPriceFrom` (lowest such price on a tie); null when
    * `memberPriceFrom` is null. A member's card strikes this value, only when it is above the member price.
    */
   memberPriceFromRegular: number | null;
-  /** True when variants differ in price ("החל מ"). */
+  /** True when variants differ in displayed price ("החל מ"). */
   hasPriceRange: boolean;
   swatches: Swatch[];
   image: ImageRef | null;
@@ -147,13 +159,32 @@ export interface Dimensions {
   chaiseDepthCm: number | null;
 }
 
+/**
+ * A variant's price under the live sale rules (decisions 118-119, spec §6.1), computed by the server with one helper
+ * (`promotions/sale-price.ts`) for the catalog, the cart and checkout. Agorot.
+ */
+export interface SalePrice {
+  /** The price charged before member prices and coupons. */
+  unitPrice: number;
+  /** The price shown struck through; null when nothing is struck. */
+  struck: number | null;
+  savings: number | null;
+  /** Whole percent off `struck`. */
+  percent: number | null;
+  /** The `sale_price` promotion that gives `unitPrice`; null when none applies. */
+  salePromotionId: number | null;
+}
+
 export interface VariantDetail {
   /** The id the cart API takes (`POST /api/cart/items`). */
   id: number;
   sku: string;
+  /** Regular price; the price shown and charged is `salePrice.unitPrice`. */
   price: number;
   compareAtPrice: number | null;
-  /** Club member price in agorot, lower than `price`; null = none. */
+  /** The live sale price of this variant (decisions 118-119); `unitPrice` = `price` when no sale applies. */
+  salePrice: SalePrice;
+  /** Club member price in agorot, lower than `price`; null = none. A member pays it only below `salePrice.unitPrice`. */
   memberPrice: number | null;
   inStock: boolean;
   fulfillment: FulfillmentMode;

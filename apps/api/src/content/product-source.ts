@@ -1,7 +1,8 @@
 import type { HomeCategoryTile, ProductCard, ProductSort, ProductSource } from '@hg/models';
 import type { CatalogSnapshot, SnapshotCategory, SnapshotProduct } from '../catalog/catalog-snapshot.js';
-import { sortUnfiltered, toCard } from '../catalog/product-query.js';
+import { salePricer, sortUnfiltered, toCard } from '../catalog/product-query.js';
 import { promotionEnded, type PromotionRule } from '../promotions/discount-engine.js';
+import type { SaleRule } from '../promotions/sale-price.js';
 
 /**
  * Product sources (Phase 8 §4.6, §9 "Promotion source", decision 98): what a home product row and a landing-page grid
@@ -20,6 +21,8 @@ export interface ProductSourceOptions {
   limit: number;
   now: Date;
   promotions: readonly LivePromotion[];
+  /** The live sale rules (`PromotionsService.saleRules`): cards show the sale price (decisions 118-119). */
+  saleRules: readonly SaleRule[];
 }
 
 /** Whether two product sources are the same choice (kind and its id / product ids in order), field by field. */
@@ -62,9 +65,11 @@ export function resolveProductSource(
   opts: ProductSourceOptions,
 ): ProductCard[] {
   const limit = Math.max(0, Math.floor(opts.limit));
+  const price = salePricer(snapshot, opts.saleRules);
   const cards = (products: SnapshotProduct[]) =>
-    products.slice(0, limit).map((p) => toCard(snapshot, p, p.variants, opts.now, undefined));
-  const ranked = (products: SnapshotProduct[], sort: ProductSort) => cards(sortUnfiltered(products, sort, opts.now));
+    products.slice(0, limit).map((p) => toCard(snapshot, p, p.variants, opts.now, undefined, price));
+  const ranked = (products: SnapshotProduct[], sort: ProductSort) =>
+    cards(sortUnfiltered(products, sort, opts.now, price));
 
   switch (source.kind) {
     case 'bestsellers':
@@ -117,7 +122,8 @@ export function productSourceLink(snapshot: CatalogSnapshot, source: ProductSour
 export function categoryTile(snapshot: CatalogSnapshot, categoryId: number, now: Date): HomeCategoryTile | null {
   const category = snapshot.categoriesById.get(categoryId);
   if (!category) return null;
-  const [first] = sortUnfiltered(productsOfCategory(snapshot, category), 'recommended', now);
+  // "recommended" does not look at prices, so no sale rules are needed here.
+  const [first] = sortUnfiltered(productsOfCategory(snapshot, category), 'recommended', now, salePricer(snapshot, []));
   if (!first) return null;
   return { slug: category.slug, nameHe: category.nameHe, image: first.image };
 }

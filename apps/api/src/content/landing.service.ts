@@ -27,6 +27,7 @@ import { StorageProvider } from '../media/storage.js';
 import { resolveSiteUrl } from '../notifications/site-url.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PromotionsService } from '../promotions/promotions.service.js';
+import type { SaleRule } from '../promotions/sale-price.js';
 import type { AuditView } from '../shipping/shipping-audit.js';
 import { recordContentChange, type ContentMeta } from './content-audit.js';
 import { contentImageRef } from './content-image-ref.js';
@@ -125,11 +126,12 @@ export class LandingService {
     if (previewId !== null) {
       const row = await this.prisma.landingPage.findUnique({ where: { id: previewId }, include: withImages });
       if (row && row.slug === slug) {
-        const [snapshot, promotions] = await Promise.all([
+        const [snapshot, promotions, saleRules] = await Promise.all([
           this.catalog.snapshot(),
           this.promotions.automatic(this.prisma),
+          this.promotions.saleRules(this.prisma, now),
         ]);
-        return { state: 'preview', page: this.pageView(row, snapshot, promotions, now) };
+        return { state: 'preview', page: this.pageView(row, snapshot, promotions, saleRules, now) };
       }
     }
     const { pages, promotions } = await this.rows();
@@ -138,19 +140,26 @@ export class LandingService {
     if (!row || state === 'draft' || state === 'scheduled') throw notFound();
     if (state === 'ended')
       throw new LandingGone({ state: 'ended', titleHe: row.titleHe, endedLinkUrl: row.endedLinkUrl });
-    return { state: 'live', page: this.pageView(row, await this.catalog.snapshot(), promotions, now) };
+    // Sale rules are read per request, never from the cached rows or snapshot (spec §6.1).
+    const [snapshot, saleRules] = await Promise.all([
+      this.catalog.snapshot(),
+      this.promotions.saleRules(this.prisma, now),
+    ]);
+    return { state: 'live', page: this.pageView(row, snapshot, promotions, saleRules, now) };
   }
 
   private pageView(
     row: LandingRow,
     snapshot: CatalogSnapshot,
     promotions: LivePromotion[],
+    saleRules: SaleRule[],
     now: Date,
   ): LandingPageView {
     const items = resolveProductSource(snapshot, storedSource(row.source), {
       limit: CONTENT_LIMITS.landingProducts,
       now,
       promotions,
+      saleRules,
     });
     const created = new Map(snapshot.products.map((p) => [p.id, p.createdAt.getTime()]));
     const newestOrder = items.map((c) => c.id).sort((a, b) => (created.get(b) ?? 0) - (created.get(a) ?? 0) || a - b);

@@ -1,3 +1,4 @@
+import type { SalePrice } from '@hg/models';
 import { isLive } from '../content/content-window.js';
 import { percentOffShekels } from './discount-engine.js';
 
@@ -23,16 +24,8 @@ export interface SaleVariantInput {
   compareAtPrice: number | null;
 }
 
-export interface SalePrice {
-  /** The price charged before member prices and coupons. */
-  unitPrice: number;
-  /** The price shown struck through; null when nothing is struck. */
-  struck: number | null;
-  savings: number | null;
-  /** Whole percent off `struck`. */
-  percent: number | null;
-  salePromotionId: number | null;
-}
+/** The result type lives in `@hg/models` (the product page gets it as `VariantDetail.salePrice`). */
+export type { SalePrice };
 
 /** The rules whose date window contains `now` (both ends inclusive, as content windows). */
 export function liveSaleRules(rules: SaleRule[], now: Date): SaleRule[] {
@@ -45,7 +38,7 @@ function matches(rule: SaleRule, v: SaleVariantInput): boolean {
     : v.categoryPathIds.some((id) => rule.targetIds.includes(id));
 }
 
-export function salePrice(v: SaleVariantInput, rules: SaleRule[]): SalePrice {
+export function salePrice(v: SaleVariantInput, rules: readonly SaleRule[]): SalePrice {
   let best: SaleRule | null = null;
   for (const r of rules) {
     if (!matches(r, v)) continue;

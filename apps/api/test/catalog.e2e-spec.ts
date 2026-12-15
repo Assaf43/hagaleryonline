@@ -15,7 +15,9 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './../src/app.module.js';
 import { CacheStore } from './../src/cache/cache-store.js';
 import { configureApp } from './../src/configure-app.js';
+import { DiscountType, PromotionKind, PromotionTarget } from './../src/generated/prisma/client.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { SALE_CACHE_KEY } from './../src/promotions/promotions.service.js';
 
 // Runs against the e2e test database, migrated and seeded by test/e2e-global-setup.ts (needs `npm run db:up`).
 describe('Catalog API (e2e)', () => {
@@ -292,6 +294,103 @@ describe('Catalog API (e2e)', () => {
       const after = await sitemap();
       expect(after.products.map((p) => p.slug)).not.toContain('luna-armchair');
       expect(after.products).toHaveLength(before.products.length - 1);
+    });
+  });
+  // D1a (decisions 118-119, spec §6.1): every price the storefront shows is the live sale price.
+  describe('sale prices', () => {
+    const NAME = 'ZZ catalog sale';
+    let prisma: PrismaService;
+    /** A sofa without compare-at prices: under a sale its regular price is the struck one. */
+    let SLUG: string;
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const sale = async (percent: number, target: PromotionTarget, targetIds: number[], startsAt: Date | null = null) =>
+      prisma.promotion.create({
+        data: {
+          name: `${NAME} ${percent}`,
+          kind: PromotionKind.SALE_PRICE,
+          discountType: DiscountType.PERCENT,
+          value: percent,
+          target,
+          targetIds,
+          startsAt,
+        },
+      });
+    /** `percent` off a price, rounded half up to whole shekels (agorot). */
+    const off = (price: number, percent: number) => price - Math.round((price * percent) / 100 / 100) * 100;
+    const cardOf = async () => (await list('category=sofas&pageSize=60')).items.find((c) => c.slug === SLUG)!;
+
+    beforeAll(async () => {
+      prisma = app.get(PrismaService);
+      const plain = await prisma.product.findFirstOrThrow({
+        where: {
+          active: true,
+          category: { OR: [{ slug: 'sofas' }, { parent: { slug: 'sofas' } }] },
+          variants: { every: { compareAtPrice: null } },
+        },
+        orderBy: { id: 'asc' },
+      });
+      SLUG = plain.slug;
+    });
+    afterEach(async () => {
+      await prisma.promotion.deleteMany({ where: { name: { startsWith: NAME } } });
+      await app.get(CacheStore).invalidate(SALE_CACHE_KEY);
+    });
+
+    it('applies at once while the snapshot is cached; overlapping sales take the best one everywhere (Review Focus 2)', async () => {
+      const before = (await get(`/api/products/${SLUG}`).expect(200)).body as ProductDetail;
+      const regular = await cardOf();
+      expect(regular).toMatchObject({ struckFrom: null, savingsFrom: null });
+      expect(before.variants.every((v) => v.salePrice.unitPrice === v.price && v.salePrice.struck === null)).toBe(true);
+      const low = Math.min(...before.variants.map((v) => v.price));
+      expect(regular.priceFrom).toBe(low);
+
+      // Rows written outside the admin service: only the sale-rule cache is cleared, never `catalog:`.
+      // The product's top category: a sale reaches its sub-categories.
+      const sofas = await prisma.category.findUniqueOrThrow({ where: { slug: before.breadcrumbs[0].slug } });
+      await sale(20, PromotionTarget.CATEGORIES, [sofas.id]);
+      // A product sale whose start is 1.5 s away: cached as a row, applied once its start has passed.
+      await sale(30, PromotionTarget.PRODUCTS, [before.id], new Date(Date.now() + 1_500));
+      await app.get(CacheStore).invalidate(SALE_CACHE_KEY);
+
+      expect(await cardOf()).toMatchObject({
+        priceFrom: off(low, 20),
+        struckFrom: low,
+        savingsFrom: low - off(low, 20),
+        discountPercent: 20,
+        compareAtFrom: low,
+      });
+
+      await sleep(1_600);
+      const card = await cardOf();
+      expect(card).toMatchObject({ priceFrom: off(low, 30), struckFrom: low, discountPercent: 30 });
+
+      const detail = (await get(`/api/products/${SLUG}`).expect(200)).body as ProductDetail;
+      for (const v of detail.variants) {
+        expect(v.price).toBe(before.variants.find((b) => b.id === v.id)!.price);
+        expect(v.salePrice).toMatchObject({ unitPrice: off(v.price, 30), struck: v.price, percent: 30 });
+        expect(typeof v.salePrice.salePromotionId).toBe('number');
+      }
+
+      const [byId] = (await get(`/api/products/cards?ids=${before.id}`).expect(200)).body as ProductCard[];
+      expect(byId).toMatchObject({ priceFrom: off(low, 30), struckFrom: low, discountPercent: 30 });
+
+      const suggest = (await get(`/api/search/suggest?q=${before.modelName}`).expect(200)).body as SearchSuggestions;
+      expect(suggest.products.find((p) => p.slug === SLUG)?.priceFrom).toBe(off(low, 30));
+    });
+
+    it('the price filter and sort use the sale price (Review Focus 5)', async () => {
+      const before = (await get(`/api/products/${SLUG}`).expect(200)).body as ProductDetail;
+      const low = Math.min(...before.variants.map((v) => v.price));
+      const max = low - 1;
+      expect((await list(`category=sofas&maxPrice=${max}&pageSize=60`)).items.map((c) => c.slug)).not.toContain(SLUG);
+
+      await sale(60, PromotionTarget.PRODUCTS, [before.id]);
+      await app.get(CacheStore).invalidate(SALE_CACHE_KEY);
+      const found = await list(`category=sofas&maxPrice=${max}&pageSize=60&sort=price_asc`);
+      expect(found.items.map((c) => c.slug)).toContain(SLUG);
+      expect(found.items.every((c) => c.priceFrom <= max)).toBe(true);
+      const prices = found.items.map((c) => c.priceFrom);
+      expect(prices).toEqual([...prices].sort((a, b) => a - b));
     });
   });
 });
