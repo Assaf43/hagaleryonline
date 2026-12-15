@@ -240,6 +240,14 @@ describe('CheckoutPage', () => {
     expect(q<HTMLElement>('.summary .total').textContent).toContain('3,550 ₪');
   });
 
+  it('speaks the total once shipping changes it, not the total the page opened with (A-03)', async () => {
+    await setup();
+    const live = () => q<HTMLElement>('.summary .total + [aria-live="polite"]');
+    expect(live().textContent?.trim()).toBe('');
+    await fillValid();
+    expect(live().textContent?.trim()).toBe('סה״כ לתשלום: 3,550 ₪');
+  });
+
   it('shows the discount line and the coupon notice in the summary, and sends the total after the discount', async () => {
     const view = cartView(
       [cartLine(1, 2, 150000)],

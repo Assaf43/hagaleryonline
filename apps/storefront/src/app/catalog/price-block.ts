@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injector, computed, inject, input } from '@angular/core';
+import { changedText } from '../core/change-announcer';
 import type { VariantDetail } from '@hg/models';
 import { formatPrice } from '../core/format';
 import { MEMBER_PRICE_LABEL_HE, REGULAR_PRICE_SR_HE, Viewer, memberPriceView } from './member-price';
@@ -29,6 +30,7 @@ import { MEMBER_PRICE_LABEL_HE, REGULAR_PRICE_SR_HE, Viewer, memberPriceView } f
       <p class="member-label">{{ memberLabel }}</p>
     }
     <p class="vat">המחיר כולל מע״מ</p>
+    <p class="visually-hidden" aria-live="polite">{{ priceChange() }}</p>
   `,
   styles: `
     :host {
@@ -85,6 +87,8 @@ export class PriceBlock {
     const v = this.variant();
     return memberPriceView(v.price, v.compareAtPrice, v.memberPrice, this.viewer.isMember());
   });
+  /** A-03: a size or colour pick that changes the price is spoken; the price the page loaded with is not. */
+  protected readonly priceChange = changedText(() => `מחיר: ${formatPrice(this.view().main)}`, inject(Injector));
   protected readonly discount = computed(() => {
     const v = this.variant();
     return v.compareAtPrice ? Math.round((1 - v.price / v.compareAtPrice) * 100) : 0;

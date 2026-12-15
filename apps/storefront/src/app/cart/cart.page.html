@@ -87,6 +87,7 @@
               <span>משלוח החל מ־</span><span class="num">{{ price(view.shippingFrom) }}</span>
             </p>
           }
+          <p class="visually-hidden subtotal-live" aria-live="polite">{{ subtotalChange() }}</p>
           <p class="row subtotal">
             <span>סכום ביניים</span><span class="num">{{ price(view.subtotal) }}</span>
           </p>

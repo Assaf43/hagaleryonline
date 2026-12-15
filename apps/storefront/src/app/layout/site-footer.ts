@@ -114,7 +114,10 @@ import { MenuData } from './menu-data';
     a {
       color: var(--color-text-secondary);
       text-decoration: none;
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      min-block-size: var(--target-min);
+      min-inline-size: var(--target-min);
       padding-block: var(--space-1);
     }
 

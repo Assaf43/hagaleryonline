@@ -344,6 +344,7 @@
         <p class="row total">
           <span>סה״כ לתשלום</span><span class="num">{{ price(total()) }}</span>
         </p>
+        <p class="visually-hidden" aria-live="polite">{{ totalChange() }}</p>
         <p class="muted small">המחיר כולל מע״מ</p>
         @if (estimate()) {
           <p class="muted small">{{ estimate() }}</p>

@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, afterNextRender, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
+import { changedText } from '../core/change-announcer';
 import { DiscountAmount } from '../core/discount-amount';
 import { HttpErrorResponse } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
@@ -36,6 +37,11 @@ export class CartPage {
     return e ? deliveryEstimateText(e.leadTimeDays) : '';
   });
   protected readonly price = formatPrice;
+  /** A-03: a quantity change or removal that changes the subtotal is spoken. */
+  protected readonly subtotalChange = changedText(() => {
+    const v = this.cart.view();
+    return v && v.itemCount > 0 ? `סכום ביניים: ${formatPrice(v.subtotal)}` : '';
+  }, inject(Injector));
   protected readonly memberLabel = MEMBER_PRICE_LABEL_HE;
   protected readonly hintPrefix = MEMBER_SAVINGS_HINT_HE;
   protected readonly joinLink = MEMBER_JOIN_LINK_HE;

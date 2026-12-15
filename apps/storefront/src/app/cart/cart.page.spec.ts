@@ -110,6 +110,19 @@ describe('CartPage', () => {
     expect(el().querySelector('.subtotal')?.textContent).toContain('4,500 ₪');
   });
 
+  it('speaks the new subtotal after a quantity change, not the first one (A-03)', async () => {
+    await setup();
+    const live = () => el().querySelector('.subtotal-live[aria-live="polite"]')!;
+    expect(live().textContent?.trim()).toBe('');
+    el().querySelector<HTMLButtonElement>('button[aria-label="הגדלת הכמות"]')!.click();
+    http.expectOne({ method: 'PATCH', url: '/api/cart/items/1' }).flush(cartView([cartLine(1, 3, 150000)]));
+    await settle();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(live().textContent?.trim()).toBe('סכום ביניים: 4,500 ₪');
+  });
+
   it('does not step past the line limit', async () => {
     const view = cartView([cartLine(1, 2)]);
     view.lines[0].maxQuantity = 2;
