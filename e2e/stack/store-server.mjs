@@ -15,6 +15,21 @@ const root = join(import.meta.dirname, '../../apps/storefront/dist/storefront/se
 const { reqHandler } = await import(pathToFileURL(root).href);
 const toApi = proxyTo(api);
 
+/**
+ * In production nothing proxies the server render's own requests: it must call the API at API_URL. A render that sends
+ * `/api` back to the storefront (Node's fetch says `user-agent: node`) hangs the web container (staging, 2026-12-15),
+ * so here it fails loudly instead of being proxied and hidden.
+ */
+const fromServerRender = (req) => /^node\b/i.test(req.headers['user-agent'] ?? '');
+
 http
-  .createServer((req, res) => (isApiPath(req.url) ? toApi(req, res) : reqHandler(req, res)))
+  .createServer((req, res) => {
+    if (!isApiPath(req.url)) return reqHandler(req, res);
+    if (fromServerRender(req)) {
+      console.error(`store-server: the server render requested ${req.url} from the storefront itself, not API_URL`);
+      res.writeHead(502, { 'content-type': 'text/plain' }).end('server render called the storefront itself');
+      return;
+    }
+    return toApi(req, res);
+  })
   .listen(port, () => console.log(`a11y store on port ${port}`));
