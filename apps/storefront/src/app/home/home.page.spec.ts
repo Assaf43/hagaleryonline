@@ -35,7 +35,6 @@ const card = (slug: string) =>
     image: img(slug),
     swatches: [],
     priceFrom: 100000,
-    compareAtFrom: null,
     discountPercent: null,
     memberPriceFrom: null,
     memberPriceFromRegular: null,
@@ -43,6 +42,8 @@ const card = (slug: string) =>
     fulfillment: 'in_stock',
     leadTimeDays: 0,
     isNew: false,
+    hoverImage: null,
+    badges: [],
   }) as unknown as ProductCard;
 
 const hero = (b: BannerView | null): HomeSectionView => ({

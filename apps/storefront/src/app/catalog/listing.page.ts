@@ -245,7 +245,7 @@ export class ListingPage {
   }
 
   private cardLink(index: number): HTMLElement | null {
-    return this.host.nativeElement.querySelector<HTMLElement>(`ul.product-grid > li:nth-child(${index + 1}) a`);
+    return this.host.nativeElement.querySelector<HTMLElement>(`ul.product-grid > li:nth-child(${index + 1}) .title a`);
   }
 
   protected sortChanged(sort: string) {

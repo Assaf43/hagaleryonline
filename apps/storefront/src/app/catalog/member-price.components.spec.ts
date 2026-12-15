@@ -15,7 +15,6 @@ const card: Card = {
   modelName: 'ALBA',
   nameHe: 'ספה',
   priceFrom: 100_000,
-  compareAtFrom: null,
   struckFrom: null,
   savingsFrom: null,
   discountPercent: null,
@@ -27,6 +26,8 @@ const card: Card = {
   fulfillment: 'in_stock',
   leadTimeDays: 14,
   isNew: false,
+  hoverImage: null,
+  badges: [],
 };
 
 /** A variant as the API sends it: `salePrice` is the regular price (compare-at struck) unless `sale` is given. */
@@ -102,7 +103,6 @@ describe('member price on the product card', () => {
     const onSale: Card = {
       ...card,
       priceFrom: 80_000,
-      compareAtFrom: 100_000,
       struckFrom: 100_000,
       savingsFrom: 20_000,
       discountPercent: 20,
@@ -140,7 +140,6 @@ describe('member price on the product card', () => {
       ...card,
       priceFrom: 350_000,
       struckFrom: 500_000,
-      compareAtFrom: 500_000,
       savingsFrom: 150_000,
       discountPercent: 30,
       memberPriceFrom: null,
@@ -159,10 +158,10 @@ describe('member price on the product card', () => {
       expect(old.classList.contains('num')).toBe(true);
       expect(old.querySelector('.visually-hidden')?.textContent).toBe('במקום ');
       expect(old.textContent).toContain('5,000');
-      const savings = el.querySelector('.savings')!;
+      const savings = el.querySelector('.tag-savings')!;
       expect(savings.textContent?.replace(/\s+/g, ' ').trim()).toBe('חוסכים 1,500 ₪');
       expect(savings.querySelector('bdi.num')?.textContent).toBe('1,500 ₪');
-      expect(el.querySelector('.corner')?.textContent).toContain('-30%');
+      expect(el.querySelector('.tag-discount')?.textContent).toContain('30% הנחה');
     }
   });
 
@@ -171,7 +170,6 @@ describe('member price on the product card', () => {
       ...card,
       priceFrom: 350_000,
       struckFrom: 500_000,
-      compareAtFrom: 500_000,
       savingsFrom: 150_000,
       discountPercent: 30,
       memberPriceFrom: 300_000,
@@ -192,7 +190,7 @@ describe('member price on the product card', () => {
 
   it('no savings line without a struck price', () => {
     const el = render(setup()).f.nativeElement as HTMLElement;
-    expect(el.querySelector('.savings')).toBeNull();
+    expect(el.querySelector('.tag-savings')).toBeNull();
   });
 
   it('a guest line says "החל מ-" when the card shows a price range', () => {
