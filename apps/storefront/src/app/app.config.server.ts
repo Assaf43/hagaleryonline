@@ -16,6 +16,8 @@ import { ApiOriginBackend } from './core/api-origin-backend';
 import { applyCspNonce, provideCspNonce } from './core/csp-nonce';
 import { API_ORIGIN, SEO_INDEXING, SEO_INDEXING_STATE, SITE_ORIGIN } from './core/server-tokens';
 import { serverRoutes } from './app.routes.server';
+import { join } from 'node:path';
+import { addFontPreloads, readFontPreloads } from '../font-preload';
 import { readServerEnv } from '../server-env';
 import { ServerErrorHandler } from '../ssr-error-handler';
 
@@ -30,12 +32,20 @@ function transferSeoIndexing(): void {
   inject(TransferState).set(SEO_INDEXING_STATE, inject(SEO_INDEXING));
 }
 
+/** The hashed Hebrew 400 / 700 files of this build, read once (Task 7); none under the dev server. */
+let fonts: string[] | undefined;
+function preloadFonts(): void {
+  fonts ??= readFontPreloads(join(import.meta.dirname, '../browser'));
+  addFontPreloads(inject(DOCUMENT), fonts);
+}
+
 const serverConfig: ApplicationConfig = {
   providers: [
     provideServerRendering(withRoutes(serverRoutes)),
     // Render errors as scrubbed JSON, reported to the API (spec 9b.6), never Angular's raw console.error.
     { provide: ErrorHandler, useClass: ServerErrorHandler },
     provideAppInitializer(applySavedTheme),
+    provideAppInitializer(preloadFonts),
     provideAppInitializer(transferSeoIndexing),
     provideCspNonce(),
     provideAppInitializer(applyCspNonce),
