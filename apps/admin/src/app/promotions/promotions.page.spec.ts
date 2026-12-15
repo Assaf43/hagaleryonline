@@ -174,6 +174,9 @@ describe('admin promotions screens', () => {
       const [saleRow, couponRow, autoRow] = [...el.querySelectorAll('.promotion')];
       expect(visible(saleRow.querySelector('.kind'))).toBe('מחיר מבצע');
       expect(saleRow.textContent).not.toContain('לא על מחירי מבצע');
+      // A sale price has no uses: the uses cell is empty for it, kept for the others.
+      expect(saleRow.querySelector('.uses')?.textContent?.trim()).toBe('');
+      expect(couponRow.querySelector('.uses')?.textContent).toContain('שימושים');
       expect(couponRow.querySelector('.flag-chip')?.textContent?.trim()).toBe('לא על מחירי מבצע');
       expect(autoRow.textContent).not.toContain('לא על מחירי מבצע');
     });
@@ -491,6 +494,12 @@ describe('admin promotions screens', () => {
         expect(kindRadio('sale_price').disabled).toBe(false);
         for (const k of ['coupon', 'automatic', 'personal_template']) expect(kindRadio(k).disabled).toBe(true);
         expect(input('promo-value').value).toBe('30');
+      });
+
+      it('a saved sale price shows no uses and no "already used" warning (it has no code and no uses)', async () => {
+        await open('1', { ...base, kind: 'sale_price', value: 30, usedCount: 4 });
+        expect(el().querySelector('.used-warning')).toBeNull();
+        expect(el().textContent).not.toContain('שימושים עד עכשיו');
       });
 
       it('a saved discount cannot become a sale price', async () => {

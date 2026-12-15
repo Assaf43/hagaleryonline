@@ -58,7 +58,7 @@
                 <span class="num" [class.sale]="isSale(l)">{{ price(l.lineTotal) }}</span>
                 @if (struck(l); as old) {
                   <s class="old num"
-                    ><span class="visually-hidden">{{ l.atMemberPrice ? regularSr : struckSr }}</span
+                    ><span class="visually-hidden">{{ struckSr }}</span
                     >{{ price(old * l.quantity) }}</s
                   >
                 }

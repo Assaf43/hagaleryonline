@@ -18,7 +18,6 @@ import {
   MEMBER_JOIN_LINK_HE,
   MEMBER_PRICE_LABEL_HE,
   MEMBER_SAVINGS_HINT_HE,
-  REGULAR_PRICE_SR_HE,
   STRUCK_PRICE_SR_HE,
 } from '../catalog/member-price';
 import { isSaleLine, struckUnitPrice } from './cart-line-price';
@@ -59,7 +58,6 @@ export class CartPage {
     return v && v.itemCount > 0 ? `סכום ביניים: ${formatPrice(v.subtotal)}` : '';
   }, inject(Injector));
   protected readonly memberLabel = MEMBER_PRICE_LABEL_HE;
-  protected readonly regularSr = REGULAR_PRICE_SR_HE;
   protected readonly struckSr = STRUCK_PRICE_SR_HE;
   protected readonly struck = struckUnitPrice;
   protected readonly isSale = isSaleLine;

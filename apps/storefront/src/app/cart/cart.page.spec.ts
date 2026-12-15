@@ -70,7 +70,7 @@ describe('CartPage', () => {
     expect(old.textContent).toContain('5,000');
   });
 
-  it('a member line strikes the guest price it beats, labelled as the regular price', async () => {
+  it('a member line strikes the guest price it beats, read as "במקום" (it may be a sale price)', async () => {
     const view = cartView([cartLine(1, 1, 300000)]);
     Object.assign(view.lines[0], { struckUnitPrice: 350000, atMemberPrice: true, memberPrice: 300000 });
     view.pricing = 'member';
@@ -78,7 +78,7 @@ describe('CartPage', () => {
     const unit = el().querySelector('.unit')!;
     expect(unit.querySelector('.sale')).toBeNull();
     expect(unit.querySelector('s.old')?.textContent).toContain('3,500');
-    expect(unit.querySelector('s.old .visually-hidden')?.textContent).toBe('מחיר רגיל ');
+    expect(unit.querySelector('s.old .visually-hidden')?.textContent).toBe('במקום ');
     expect(unit.textContent).toContain('מחיר מועדון');
   });
 

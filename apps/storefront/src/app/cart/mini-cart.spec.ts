@@ -233,4 +233,14 @@ describe('MiniCart', () => {
     expect(plain.querySelector('.line-price s')).toBeNull();
     expect(plain.querySelector('.line-price .sale')).toBeNull();
   });
+
+  it('a member line strikes the price it beats, read as "במקום" (it may be the sale price)', async () => {
+    const view = cartView([cartLine(1, 1, 300000)]);
+    Object.assign(view.lines[0], { struckUnitPrice: 350000, atMemberPrice: true, memberPrice: 300000 });
+    view.pricing = 'member';
+    const { el } = await setup(view);
+    const old = el.querySelector('.line-price s.old')!;
+    expect(old.textContent).toContain('3,500');
+    expect(old.querySelector('.visually-hidden')?.textContent).toBe('במקום ');
+  });
 });

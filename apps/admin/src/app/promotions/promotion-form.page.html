@@ -7,7 +7,8 @@
   <p class="page-intro" role="status">טוען…</p>
 } @else {
   <form class="panel" novalidate (submit)="save($event)">
-    @if ((saved()?.usedCount ?? 0) > 0) {
+    <!-- A sale price has no code and no uses (decision 118). -->
+    @if (!sale() && (saved()?.usedCount ?? 0) > 0) {
       <p class="used-warning">המבצע כבר נוצל. שינוי הקוד יסיר אותו מסלים פתוחים.</p>
     }
     <fieldset class="choice">
@@ -289,7 +290,7 @@
         </mat-form-field>
       </div>
     }
-    @if (saved(); as s) {
+    @if (!sale() && saved(); as s) {
       <p class="muted">
         שימושים עד עכשיו: <span class="num">{{ s.usedCount }}</span>
       </p>

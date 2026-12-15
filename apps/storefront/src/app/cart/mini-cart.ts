@@ -21,7 +21,7 @@ import { filter } from 'rxjs';
 import { CartStore } from '../core/cart.store';
 import { formatPrice } from '../core/format';
 import { ResponsiveImage } from '../catalog/responsive-image';
-import { REGULAR_PRICE_SR_HE, STRUCK_PRICE_SR_HE } from '../catalog/member-price';
+import { STRUCK_PRICE_SR_HE } from '../catalog/member-price';
 import { isSaleLine, struckUnitPrice } from './cart-line-price';
 
 let nextId = 0;
@@ -62,7 +62,6 @@ export class MiniCart {
     return from === null || from === undefined ? null : formatPrice(from);
   });
   protected readonly price = formatPrice;
-  protected readonly regularSr = REGULAR_PRICE_SR_HE;
   protected readonly struckSr = STRUCK_PRICE_SR_HE;
   protected readonly struck = struckUnitPrice;
   protected readonly isSale = isSaleLine;

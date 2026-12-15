@@ -9,9 +9,10 @@ export const MEMBER_JOIN_PREFIX_HE = 'חברי מועדון משלמים';
 export const MEMBER_JOIN_LINK_HE = 'התחברות או הצטרפות';
 /** Cart hint for a guest: "חברי מועדון היו חוסכים 150 ₪. התחברות או הצטרפות". */
 export const MEMBER_SAVINGS_HINT_HE = 'חברי מועדון היו חוסכים';
-/** Screen-reader text before a struck-through regular price. */
-export const REGULAR_PRICE_SR_HE = 'מחיר רגיל ';
-/** Screen-reader text before a struck-through old (compare-at or pre-sale) price. */
+/**
+ * Screen-reader text before every struck-through price: the struck price is the regular, compare-at or (on a member
+ * line during a sale) the sale price, so it is never called "regular".
+ */
 export const STRUCK_PRICE_SR_HE = 'במקום ';
 /** Before the amount saved off the struck price (decision 119): "חוסכים 1,500 ₪". */
 export const SAVINGS_PREFIX_HE = 'חוסכים';

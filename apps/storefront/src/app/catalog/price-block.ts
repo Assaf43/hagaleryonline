@@ -2,14 +2,7 @@ import { ChangeDetectionStrategy, Component, Injector, computed, inject, input }
 import { changedText } from '../core/change-announcer';
 import type { VariantDetail } from '@hg/models';
 import { formatPrice } from '../core/format';
-import {
-  MEMBER_PRICE_LABEL_HE,
-  REGULAR_PRICE_SR_HE,
-  SAVINGS_PREFIX_HE,
-  STRUCK_PRICE_SR_HE,
-  Viewer,
-  variantPriceView,
-} from './member-price';
+import { MEMBER_PRICE_LABEL_HE, SAVINGS_PREFIX_HE, STRUCK_PRICE_SR_HE, Viewer, variantPriceView } from './member-price';
 
 /**
  * Price of the chosen variant (PRD-02, decisions 118-119): the displayed (sale) price in red, the old price struck
@@ -26,7 +19,7 @@ import {
       }}</span>
       @if (pv.struck) {
         <s class="old num"
-          ><span class="visually-hidden">{{ pv.memberLine?.kind === 'member' ? regularSr : struckSr }}</span
+          ><span class="visually-hidden">{{ struckSr }}</span
           >{{ money(pv.struck) }}</s
         >
       }
@@ -35,7 +28,7 @@ import {
           >{{ savingsPrefix }} <bdi class="num">{{ money(pv.savings) }}</bdi></span
         >
       }
-      @if (onSale()) {
+      @if (onSale() && pv.memberLine?.kind !== 'member') {
         <span class="badge badge-sale"
           ><bdi dir="ltr" class="num">-{{ discount() }}%</bdi></span
         >
@@ -99,7 +92,6 @@ export class PriceBlock {
   private readonly viewer = inject(Viewer);
   protected readonly money = formatPrice;
   protected readonly memberLabel = MEMBER_PRICE_LABEL_HE;
-  protected readonly regularSr = REGULAR_PRICE_SR_HE;
   protected readonly struckSr = STRUCK_PRICE_SR_HE;
   protected readonly savingsPrefix = SAVINGS_PREFIX_HE;
   /** The viewer is known only in the browser, so the server render shows the guest price (CLB-03). */

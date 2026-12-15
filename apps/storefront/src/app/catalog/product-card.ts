@@ -4,7 +4,6 @@ import type { ProductCard as Card } from '@hg/models';
 import {
   MEMBER_GUEST_LINE_HE,
   MEMBER_PRICE_LABEL_HE,
-  REGULAR_PRICE_SR_HE,
   SAVINGS_PREFIX_HE,
   STRUCK_PRICE_SR_HE,
   Viewer,
@@ -34,7 +33,8 @@ const MAX_SWATCHES = 4;
         <span class="corner">
           <hg-favorite-button class="on-photo" [productId]="p.id" [productName]="p.modelName" />
           <span class="badge badge-delivery" [class.out]="p.fulfillment === 'out_of_stock'">{{ delivery() }}</span>
-          @if (p.discountPercent) {
+          <!-- Measured regular → sale: hidden when the member price wins, which strikes the sale price. -->
+          @if (p.discountPercent && priceView().memberLine?.kind !== 'member') {
             <span class="badge badge-dark"
               >מבצע <bdi dir="ltr" class="num">-{{ p.discountPercent }}%</bdi></span
             >
@@ -61,7 +61,7 @@ const MAX_SWATCHES = 4;
           </span>
           @if (pv.struck) {
             <s class="old-price num"
-              ><span class="visually-hidden">{{ pv.memberLine?.kind === 'member' ? regularSr : struckSr }}</span
+              ><span class="visually-hidden">{{ struckSr }}</span
               >{{ price(pv.struck) }}</s
             >
           }
@@ -283,7 +283,6 @@ export class ProductCard {
   protected readonly price = formatPrice;
   protected readonly guestLine = MEMBER_GUEST_LINE_HE;
   protected readonly memberLabel = MEMBER_PRICE_LABEL_HE;
-  protected readonly regularSr = REGULAR_PRICE_SR_HE;
   protected readonly struckSr = STRUCK_PRICE_SR_HE;
   protected readonly savingsPrefix = SAVINGS_PREFIX_HE;
   /** The viewer is known only in the browser, so the server render shows the guest price (CLB-03). */

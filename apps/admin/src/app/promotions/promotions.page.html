@@ -69,12 +69,15 @@
           }
         </span>
         <span class="dates"><span class="visually-hidden">תאריכים: </span>{{ datesText(p) }}</span>
-        <span class="uses"
-          >שימושים: <span class="num">{{ p.usedCount }}</span> /
-          @if (p.usageLimit === null) {
-            ללא הגבלה
-          } @else {
-            <span class="num">{{ p.usageLimit }}</span>
+        <!-- A sale price has no uses (decision 118): the cell stays for the grid, empty. -->
+        <span class="uses">
+          @if (p.kind !== 'sale_price') {
+            שימושים: <span class="num">{{ p.usedCount }}</span> /
+            @if (p.usageLimit === null) {
+              ללא הגבלה
+            } @else {
+              <span class="num">{{ p.usageLimit }}</span>
+            }
           }
         </span>
         <span class="state"><span class="visually-hidden">מצב: </span>{{ stateLabels[state(p)] }}</span>

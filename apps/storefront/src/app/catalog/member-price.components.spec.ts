@@ -91,7 +91,7 @@ describe('member price on the product card', () => {
     const { f, text } = render(store);
     const el = f.nativeElement as HTMLElement;
     expect(el.querySelector('.price')?.textContent).toContain('900');
-    expect(el.querySelector('s')?.textContent).toContain('מחיר רגיל');
+    expect(el.querySelector('s')?.textContent).toContain('במקום');
     expect(el.querySelector('s')?.textContent).toContain('1,000');
     expect(text()).toContain('מחיר מועדון');
     expect(text()).not.toContain('חברי מועדון:');
@@ -183,8 +183,11 @@ describe('member price on the product card', () => {
     expect(el.querySelector('.price .num')?.textContent).toContain('3,000');
     expect(el.querySelector('.price')?.classList.contains('sale')).toBe(false);
     expect(el.querySelector('s')?.textContent).toContain('3,500');
-    expect(el.querySelector('s')?.textContent).toContain('מחיר רגיל');
+    // The struck price is the sale price, never called "regular".
+    expect(el.querySelector('s .visually-hidden')?.textContent).toBe('במקום ');
     expect(el.textContent).not.toContain('5,000');
+    // The "-30%" tag is measured regular → sale, so it would contradict the struck sale price.
+    expect(el.querySelector('.corner')?.textContent).not.toContain('%');
   });
 
   it('no savings line without a struck price', () => {
@@ -217,6 +220,7 @@ describe('member price on the product page', () => {
     const el = render();
     expect(el.querySelector('.price-now')?.textContent).toContain('900');
     expect(el.querySelector('s')?.textContent).toContain('1,000');
+    expect(el.querySelector('s .visually-hidden')?.textContent).toBe('במקום ');
     expect(el.textContent).toContain('מחיר מועדון');
   });
 
@@ -265,7 +269,10 @@ describe('member price on the product page', () => {
     const el = render(variantOf(500_000, null, 300_000, { unitPrice: 350_000, percent: 30 }));
     expect(el.querySelector('.price-now')?.textContent).toContain('3,000');
     expect(el.querySelector('s')?.textContent).toContain('3,500');
+    expect(el.querySelector('s .visually-hidden')?.textContent).toBe('במקום ');
     expect(el.textContent).toContain('מחיר מועדון');
+    // The "-30%" badge is measured regular → sale and would contradict the struck sale price.
+    expect(el.querySelector('.badge-sale')).toBeNull();
   });
 
   it('no join box when the member price is not below the sale price', () => {
