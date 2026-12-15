@@ -84,6 +84,7 @@ function product(slug: string, category: string, spec: ProductSpec = {}): Snapsh
     imageColor: null,
     roomImage: null,
     colorRoomImages: new Map(),
+    anyRoomImage: null,
     goesWithAutofill: true,
     similarAutofill: true,
     picks: { goesWith: [], similar: [] },

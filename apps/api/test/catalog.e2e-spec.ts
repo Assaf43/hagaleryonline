@@ -301,8 +301,7 @@ describe('Catalog API (e2e)', () => {
   describe('card photos and tags', () => {
     let prisma: PrismaService;
     const SLUG = 'luna-armchair';
-    const cardOf = async () =>
-      (await list('category=armchairs&pageSize=60')).items.find((c) => c.slug === SLUG);
+    const cardOf = async () => (await list('category=armchairs&pageSize=60')).items.find((c) => c.slug === SLUG);
     const refresh = () => app.get(CacheStore).invalidate('catalog:');
 
     beforeAll(() => {

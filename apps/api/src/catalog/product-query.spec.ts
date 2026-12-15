@@ -55,6 +55,7 @@ function product(
     imageColor: null,
     roomImage: null,
     colorRoomImages: new Map(),
+    anyRoomImage: null,
     ...extra,
   };
 }

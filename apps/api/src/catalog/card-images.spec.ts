@@ -1,8 +1,20 @@
 import type { ImageRef } from '@hg/models';
 import { cardBadges, cardImages, productPhotos, type PhotoRow } from './card-images.js';
 
-const ref = (id: number): ImageRef => ({ url: `/p/${id}.webp`, altHe: `photo ${id}`, srcset: null, avifSrcset: null, width: null, height: null }) as unknown as ImageRef;
-const row = (id: number, kind: PhotoRow['kind'], colorCode: string | null = null): PhotoRow => ({ kind, colorCode, ref: ref(id) });
+const ref = (id: number): ImageRef =>
+  ({
+    url: `/p/${id}.webp`,
+    altHe: `photo ${id}`,
+    srcset: null,
+    avifSrcset: null,
+    width: null,
+    height: null,
+  }) as unknown as ImageRef;
+const row = (id: number, kind: PhotoRow['kind'], colorCode: string | null = null): PhotoRow => ({
+  kind,
+  colorCode,
+  ref: ref(id),
+});
 const url = (r: ImageRef | null) => r?.url ?? null;
 
 describe('productPhotos (decision 116)', () => {
@@ -34,6 +46,12 @@ describe('cardImages (decisions 115-116)', () => {
     const p = productPhotos([row(3, 'CUTOUT', 'grey'), row(4, 'LIFESTYLE', 'grey'), row(5, 'CUTOUT', 'beige')]);
     const c = cardImages(p, ['beige']);
     expect([url(c.image), url(c.hoverImage)]).toEqual(['/p/5.webp', null]);
+  });
+
+  it('a card for every color may use a room photo of one color', () => {
+    const p = productPhotos([row(8, 'LIFESTYLE', 'beige'), row(9, 'CUTOUT')]);
+    expect(url(cardImages(p, undefined).hoverImage)).toBe('/p/8.webp');
+    expect(url(cardImages(p, ['grey']).hoverImage)).toBe('/p/8.webp');
   });
 
   it('uses the room photo of every color when the chosen color has none', () => {

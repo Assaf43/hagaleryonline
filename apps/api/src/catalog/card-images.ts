@@ -20,6 +20,8 @@ export interface ProductPhotos {
   roomImage: ImageRef | null;
   /** Color code → first room photo of that color. */
   colorRoomImages: Map<string, ImageRef>;
+  /** First room photo of any color. */
+  anyRoomImage: ImageRef | null;
 }
 
 /** Photos in image order (sort order, id) → the card photos. */
@@ -37,14 +39,16 @@ export function productPhotos(rows: readonly PhotoRow[]): ProductPhotos {
     colorImages: perColor(cutouts),
     roomImage: rooms.find((r) => r.colorCode === null)?.ref ?? null,
     colorRoomImages: perColor(rooms),
+    anyRoomImage: rooms[0]?.ref ?? null,
   };
 }
 
 /**
  * Card photo and mouse-over photo. The photo: the clean photo of the first selected color that has one, else the
  * product's first clean photo (a color without its own falls back, decision 116 — never to a room photo). The
- * mouse-over photo: the room photo of the color that gave the photo, else the room photo of every color, else none —
- * never another color's room photo.
+ * mouse-over photo: the room photo of the color that gave the photo, else the room photo of every color; a card that
+ * stands for every color (no color picked, a photo of every color) may then use any room photo. A card showing one
+ * color never shows another color's room photo.
  */
 export function cardImages(
   p: ProductPhotos,
@@ -54,8 +58,8 @@ export function cardImages(
     const image = p.colorImages.get(code);
     if (image) return { image, hoverImage: p.colorRoomImages.get(code) ?? p.roomImage };
   }
-  const own = p.imageColor === null ? undefined : p.colorRoomImages.get(p.imageColor);
-  return { image: p.image, hoverImage: own ?? p.roomImage };
+  if (p.imageColor !== null) return { image: p.image, hoverImage: p.colorRoomImages.get(p.imageColor) ?? p.roomImage };
+  return { image: p.image, hoverImage: p.roomImage ?? p.anyRoomImage };
 }
 
 /** Merchandising tags in display order (spec §6.4): "רב מכר" before "חדש". */

@@ -182,8 +182,12 @@ describe('structure inputs', () => {
 describe('activationProblems', () => {
   it('needs an active variant, a photo and a visible category', () => {
     const variants = [{ ...variant(), active: false }] as AdminVariant[];
-    expect(activationProblems({ variants }, false, 0)).toEqual(['no_variants', 'no_images', 'category_hidden']);
-    expect(activationProblems({ variants: [variant() as AdminVariant] }, true, 1)).toEqual([]);
+    expect(activationProblems({ variants }, false, 0, 0)).toEqual(['no_variants', 'no_images', 'category_hidden']);
+    expect(activationProblems({ variants: [variant() as AdminVariant] }, true, 1, 1)).toEqual([]);
+  });
+
+  it('needs a clean product photo among the photos (decision 116)', () => {
+    expect(activationProblems({ variants: [variant() as AdminVariant] }, true, 2, 0)).toEqual(['no_clean_photo']);
   });
 });
 

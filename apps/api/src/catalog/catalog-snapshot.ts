@@ -87,4 +87,6 @@ export interface SnapshotProduct {
   roomImage: ImageRef | null;
   /** Color value code → first room photo linked to that color. */
   colorRoomImages: Map<string, ImageRef>;
+  /** First room photo of any color (for a card that stands for every color). */
+  anyRoomImage: ImageRef | null;
 }

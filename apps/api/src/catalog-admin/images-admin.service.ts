@@ -25,7 +25,7 @@ const auditBase = (meta: Meta) => ({ actorType: 'admin' as const, actorId: meta.
  * Product photos (Phase 2d, ADM-04). Each upload is checked by its content, stored as resized
  * WebP/AVIF copies without metadata, and its original is kept privately. Photos are linked to a
  * color of the product, or to every color (decision 62). A product shown on the site keeps at
- * least one photo.
+ * least one photo, and a clean product photo among them (decision 116).
  */
 @Injectable()
 export class ImagesAdminService {
@@ -105,7 +105,16 @@ export class ImagesAdminService {
   async update(productId: number, imageId: number, input: AdminImageInput, meta: Meta): Promise<AdminImage> {
     const color = await this.colorValue(input.colorCode);
     const image = await this.prisma.$transaction(async (tx) => {
+      const active = await lockProduct(tx, productId);
       const before = await this.find(tx, productId, imageId);
+      // A shown product keeps a clean product photo (decision 116).
+      if (
+        active &&
+        before.kind === ImageKind.CUTOUT &&
+        input.kind !== 'cutout' &&
+        (await cleanCount(tx, productId)) === 1
+      )
+        throw incomplete(['no_clean_photo']);
       const updated = await tx.image.update({
         where: { id: imageId },
         data: { altHe: input.altHe, kind: KIND[input.kind], colorValueId: color?.id ?? null },
@@ -163,12 +172,11 @@ export class ImagesAdminService {
 
   async remove(productId: number, imageId: number, meta: Meta): Promise<void> {
     const image = await this.prisma.$transaction(async (tx) => {
-      // Lock the product, so a save that activates it and this delete run one after the other.
-      const [product] = await tx.$queryRaw<{ active: boolean }[]>`
-        SELECT active FROM products WHERE id = ${productId} FOR UPDATE`;
-      if (!product) throw notFound();
+      const active = await lockProduct(tx, productId);
       const found = await this.find(tx, productId, imageId);
-      if (product.active && (await tx.image.count({ where: { productId } })) === 1) throw incomplete(['no_images']);
+      if (active && (await tx.image.count({ where: { productId } })) === 1) throw incomplete(['no_images']);
+      if (active && found.kind === ImageKind.CUTOUT && (await cleanCount(tx, productId)) === 1)
+        throw incomplete(['no_clean_photo']);
       await tx.image.delete({ where: { id: imageId } });
       await this.audit.record(
         {
@@ -210,6 +218,17 @@ export class ImagesAdminService {
 }
 
 const uploadProblem = (problem: ImageUploadProblem) => invalid('file', problem);
+
+/** Locks the product row, so a save that activates it and a photo change run one after the other; its `active`. */
+async function lockProduct(tx: Prisma.TransactionClient, productId: number): Promise<boolean> {
+  const [product] = await tx.$queryRaw<{ active: boolean }[]>`
+    SELECT active FROM products WHERE id = ${productId} FOR UPDATE`;
+  if (!product) throw notFound();
+  return product.active;
+}
+
+const cleanCount = (tx: Prisma.TransactionClient, productId: number) =>
+  tx.image.count({ where: { productId, kind: ImageKind.CUTOUT } });
 
 function summary(image: { id: number; altHe: string; kind: ImageKind; colorValue: { code: string } | null }) {
   return {

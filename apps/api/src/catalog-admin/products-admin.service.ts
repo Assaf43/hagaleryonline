@@ -6,10 +6,17 @@ import type {
   AdminProductPage,
   AdminVariant,
   FulfillmentMode,
+  ProductPhotoFilter,
   ProductStatusFilter,
   RelatedPick,
 } from '@hg/models';
-import { AttributeScope, FulfillmentMode as DbFulfillment, Prisma, RelationKind } from '../generated/prisma/client.js';
+import {
+  AttributeScope,
+  FulfillmentMode as DbFulfillment,
+  ImageKind,
+  Prisma,
+  RelationKind,
+} from '../generated/prisma/client.js';
 import { AuditService } from '../audit/audit.service.js';
 import { CacheStore } from '../cache/cache-store.js';
 import { SearchIndexer } from '../catalog/search/search-indexer.js';
@@ -80,10 +87,14 @@ export class ProductsAdminService {
     q?: string;
     categoryId?: number;
     status: ProductStatusFilter;
+    photos?: ProductPhotoFilter;
     page: number;
   }): Promise<AdminProductPage> {
     const and: Prisma.ProductWhereInput[] = [];
     if (filter.status !== 'all') and.push({ active: filter.status === 'active' });
+    // Decision 116: without a clean photo the product is not shown; without a room photo the admin is only warned.
+    if (filter.photos === 'no_clean') and.push({ images: { none: { kind: ImageKind.CUTOUT } } });
+    if (filter.photos === 'no_room') and.push({ images: { none: { kind: ImageKind.LIFESTYLE } } });
     if (filter.categoryId)
       and.push({ OR: [{ categoryId: filter.categoryId }, { category: { parentId: filter.categoryId } }] });
     if (filter.q) {
@@ -105,9 +116,22 @@ export class ProductsAdminService {
         orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
         skip: (filter.page - 1) * PRODUCTS_PAGE_SIZE,
         take: PRODUCTS_PAGE_SIZE,
-        include: { variants: { select: { price: true, stock: true, active: true } }, images: firstImage },
+        include: {
+          variants: { select: { price: true, stock: true, active: true } },
+          images: firstImage,
+          _count: { select: { images: { where: { kind: ImageKind.CUTOUT } } } },
+        },
       }),
     ]);
+    const rooms = new Set(
+      (
+        await this.prisma.image.findMany({
+          where: { productId: { in: rows.map((p) => p.id) }, kind: ImageKind.LIFESTYLE },
+          select: { productId: true },
+          distinct: ['productId'],
+        })
+      ).map((i) => i.productId),
+    );
     return {
       total,
       page: filter.page,
@@ -126,6 +150,8 @@ export class ProductsAdminService {
           totalStock: active.reduce((sum, v) => sum + v.stock, 0),
           updatedAt: p.updatedAt.toISOString(),
           thumbnailUrl: p.images[0] ? thumbUrl(this.storage, p.images[0]) : null,
+          cleanPhoto: p._count.images > 0,
+          roomPhoto: rooms.has(p.id),
         };
       }),
     };
@@ -217,7 +243,8 @@ export class ProductsAdminService {
     await checkRelations(tx, id, input.relations);
     if (input.active) {
       const imageCount = id ? await tx.image.count({ where: { productId: id } }) : 0;
-      const problems = activationProblems(input, category.active, imageCount);
+      const cleanCount = id ? await tx.image.count({ where: { productId: id, kind: ImageKind.CUTOUT } }) : 0;
+      const problems = activationProblems(input, category.active, imageCount, cleanCount);
       if (problems.length) throw incomplete(problems);
     }
 
@@ -234,6 +261,7 @@ export class ProductsAdminService {
       requiresAssembly: input.requiresAssembly,
       active: input.active,
       sortOrder: input.sortOrder,
+      ...(input.bestseller === undefined ? {} : { bestseller: input.bestseller }),
       ...(input.goesWithAutofill === undefined ? {} : { goesWithAutofill: input.goesWithAutofill }),
       ...(input.similarAutofill === undefined ? {} : { similarAutofill: input.similarAutofill }),
     };
@@ -261,7 +289,7 @@ export class ProductsAdminService {
           goesWithAutofill: existing.goesWithAutofill,
           similarAutofill: existing.similarAutofill,
         }),
-        productSummary(input, links),
+        productSummary({ ...input, bestseller: product.bestseller }, links),
       );
       if (change)
         await this.audit.record(
@@ -391,10 +419,13 @@ export function activationProblems(
   input: Pick<AdminProductInput, 'variants'>,
   categoryActive: boolean,
   imageCount: number,
+  cleanCount: number,
 ): ActivationProblem[] {
   const problems: ActivationProblem[] = [];
   if (!input.variants.some((v) => v.active)) problems.push('no_variants');
   if (imageCount === 0) problems.push('no_images');
+  // Photos, but none of them a clean product photo (decision 116).
+  else if (cleanCount === 0) problems.push('no_clean_photo');
   if (!categoryActive) problems.push('category_hidden');
   return problems;
 }
@@ -545,6 +576,7 @@ function productSummary(
     requiresAssembly: p.requiresAssembly,
     active: p.active,
     sortOrder: p.sortOrder,
+    bestseller: p.bestseller,
     goesWith: links.goesWith,
     similar: links.similar,
     goesWithAutofill: links.goesWithAutofill,
@@ -577,6 +609,7 @@ function toAdminProduct(p: ProductRow, storage: StorageProvider): AdminProduct {
     requiresAssembly: p.requiresAssembly,
     active: p.active,
     sortOrder: p.sortOrder,
+    bestseller: p.bestseller,
     variants: p.variants.map(toAdminVariant),
     relations: {
       goesWith: relatedPicks(p, RelationKind.goes_with, storage),

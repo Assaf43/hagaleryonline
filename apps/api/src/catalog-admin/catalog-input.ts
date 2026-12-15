@@ -190,6 +190,7 @@ export function parseProductInput(raw: unknown): AdminProductInput {
     requiresAssembly: flag(body, 'requiresAssembly'),
     active: flag(body, 'active'),
     sortOrder: int(body, 'sortOrder', 'sortOrder', 0, 1_000_000),
+    ...(body['bestseller'] === undefined ? {} : { bestseller: flag(body, 'bestseller') }),
     variants,
     ...(relations ? { relations } : {}),
     ...optionalFlag('goesWithAutofill'),

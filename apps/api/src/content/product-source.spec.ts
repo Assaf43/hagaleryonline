@@ -86,6 +86,7 @@ function product(id: number, categoryId: number, extra: Partial<SnapshotProduct>
     imageColor: null,
     roomImage: null,
     colorRoomImages: new Map(),
+    anyRoomImage: null,
     ...extra,
   };
 }

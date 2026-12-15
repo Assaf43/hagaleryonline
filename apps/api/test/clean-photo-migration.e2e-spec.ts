@@ -44,9 +44,9 @@ describe('Clean photo migration (e2e, decision 116)', () => {
   }
 
   const kinds = async (productId: number) =>
-    (
-      await prisma.image.findMany({ where: { productId }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] })
-    ).map((i) => i.kind);
+    (await prisma.image.findMany({ where: { productId }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] })).map(
+      (i) => i.kind,
+    );
 
   it('makes the first photo of a product without a clean photo its clean photo, once', async () => {
     const a = await product('a', [

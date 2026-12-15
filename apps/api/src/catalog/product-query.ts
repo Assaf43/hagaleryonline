@@ -375,4 +375,3 @@ function swatchesOf(snapshot: CatalogSnapshot, p: SnapshotProduct): Swatch[] {
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map((value) => ({ code: value.code, labelHe: value.labelHe, hex: value.hex }));
 }
-
