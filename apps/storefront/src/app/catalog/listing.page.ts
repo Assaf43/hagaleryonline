@@ -17,7 +17,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { combineLatest } from 'rxjs';
 import { LucideChevronLeft, LucideSlidersHorizontal, LucideX } from '@lucide/angular';
-import { BRAND } from '@hg/models';
 import type { ImageRef, ProductCard as Card, ProductListResponse, ProductSort } from '@hg/models';
 import { PageMeta } from '../core/page-meta';
 import { SITE_ORIGIN } from '../core/server-tokens';
@@ -25,6 +24,9 @@ import { breadcrumbJsonLd, crumbItems } from '../core/structured-data';
 import { productCount } from '../core/format';
 import { MenuData } from '../layout/menu-data';
 import { CatalogApi } from '../core/catalog.api';
+import { type Heading, type ListingKind, listingHeading } from './listing-heading';
+
+export type { ListingKind } from './listing-heading';
 import { FiltersPanel } from './filters-panel';
 import {
   PAGE_SIZE,
@@ -40,16 +42,6 @@ import {
 } from './listing-state';
 import { ProductCard } from './product-card';
 import { ResponsiveImage } from './responsive-image';
-
-export type ListingKind = 'category' | 'room' | 'search';
-
-interface Heading {
-  title: string;
-  description: string;
-  crumbs: { label: string; link: string[] | null }[];
-  /** Sub-categories or a room's furniture types, as chips. */
-  links: { label: string; slug: string; link: string[]; current: boolean }[];
-}
 
 /**
  * Category, room and search-results pages (CAT-01, CAT-03..CAT-10, NAV-03): product grid,
@@ -203,57 +195,7 @@ export class ListingPage {
   }
 
   private buildHeading(): Heading | null {
-    const home = { label: 'דף הבית', link: ['/'] };
-    if (this.kind === 'search') {
-      const q = this.query();
-      return {
-        title: q ? `תוצאות חיפוש: ${q}` : 'חיפוש',
-        description: `תוצאות חיפוש ב-${BRAND.name}${q ? ` עבור "${q}"` : ''}.`,
-        crumbs: [home, { label: 'חיפוש', link: null }],
-        links: [],
-      };
-    }
-    if (this.kind === 'room') {
-      const room = this.menu.rooms().find((r) => r.slug === this.scope.room);
-      if (!room) return null;
-      return {
-        title: room.nameHe,
-        description: `רהיטים ל${room.nameHe}: ${room.categories.map((c) => c.nameHe).join(', ')}. מידות מלאות לכל דגם ומשלוח עד הבית.`,
-        crumbs: [home, { label: room.nameHe, link: null }],
-        links: room.categories.map((c) => ({
-          label: c.nameHe,
-          slug: c.slug,
-          link: ['/category', c.slug],
-          current: false,
-        })),
-      };
-    }
-    const path = this.menu.pathTo(this.scope.category ?? '');
-    if (!path.length) return null;
-    const node = path[path.length - 1];
-    const parent = path.length > 1 ? path[path.length - 2] : null;
-    // Sub-types of this category, or its siblings when it is a sub-type.
-    const group = node.children.length ? node : parent;
-    const links = group
-      ? [
-          { label: `כל ה${group.nameHe}`, slug: group.slug, link: ['/category', group.slug], current: group === node },
-          ...group.children.map((c) => ({
-            label: c.nameHe,
-            slug: c.slug,
-            link: ['/category', c.slug],
-            current: c === node,
-          })),
-        ]
-      : [];
-    return {
-      title: node.nameHe,
-      description: `${node.nameHe} ב-${BRAND.name}: מידות מלאות לכל דגם, סינון לפי רוחב ועומק, ומשלוח עד הבית.`,
-      crumbs: [
-        home,
-        ...path.map((c, i) => ({ label: c.nameHe, link: i < path.length - 1 ? ['/category', c.slug] : null })),
-      ],
-      links,
-    };
+    return listingHeading(this.kind, this.scope, this.query(), this.menu);
   }
 
   private setMeta(heading: Heading) {
