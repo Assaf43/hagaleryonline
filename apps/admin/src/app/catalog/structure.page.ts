@@ -18,6 +18,7 @@ import {
   type CategoryDialogData,
   type ValueDialogData,
 } from './structure-dialogs';
+import { hasHeader } from './catalog-format';
 
 const DIALOG = { width: '520px', maxWidth: '95vw' };
 
@@ -60,6 +61,9 @@ const DIALOG = { width: '520px', maxWidth: '95vw' };
                     @if (!c.category.active) {
                       <span class="badge">מוסתרת</span>
                     }
+                    @if (hasHeader(c.category)) {
+                      <span class="badge">כותרת</span>
+                    }
                   </span>
                   <span class="row-meta">
                     <a [routerLink]="['/catalog/products']" [queryParams]="{ categoryId: c.category.id }">
@@ -99,6 +103,9 @@ const DIALOG = { width: '520px', maxWidth: '95vw' };
                     <bdi dir="ltr" class="code">{{ r.slug }}</bdi>
                     @if (!r.active) {
                       <span class="badge">לא פעיל</span>
+                    }
+                    @if (hasHeader(r)) {
+                      <span class="badge">כותרת</span>
                     }
                   </span>
                   <span class="row-meta">{{ productsText(r.productCount) }}</span>
@@ -349,6 +356,7 @@ export class StructurePage implements OnInit {
   private readonly snack = inject(MatSnackBar);
   protected readonly data = signal<CatalogStructure | null>(null);
   protected readonly productsText = (n: number) => (n === 1 ? 'מוצר אחד' : `${n} מוצרים`);
+  protected readonly hasHeader = hasHeader;
   protected readonly error = signal('');
   protected readonly canEdit = computed(() => this.auth.me()?.permissions.includes('catalog.structure') ?? false);
 

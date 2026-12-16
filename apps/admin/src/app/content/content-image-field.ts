@@ -71,6 +71,8 @@ export class ContentImageField {
   /** An error from the form (e.g. "a photo is required"). */
   readonly errorText = input('');
   readonly invalid = input(false);
+  /** Upload route; null = the content route (content.manage). Catalog editors use their own (D4). */
+  readonly uploadUrl = input<string | null>(null);
   /** The stored photo (id and preview), or null. */
   readonly value = model<AdminContentImage | null>(null);
 
@@ -124,7 +126,7 @@ export class ContentImageField {
     this.percent.set(0);
     try {
       const stored = await new Promise<AdminContentImage>((resolve, reject) => {
-        this.api.uploadImage(file).subscribe({
+        this.api.uploadImage(file, this.uploadUrl() ?? undefined).subscribe({
           next: (event) => {
             if (event.type === HttpEventType.UploadProgress && event.total)
               this.percent.set(Math.round((100 * event.loaded) / event.total));

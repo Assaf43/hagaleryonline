@@ -42,6 +42,8 @@ const FIELDS: Record<string, string> = {
   'relations.similar': 'מוצרים דומים',
   parentId: 'קטגוריית אב',
   attributeCodes: 'מסננים',
+  introHe: 'טקסט פתיחה',
+  headerImageId: 'תמונת כותרת',
   code: 'קוד באנגלית',
   labelHe: 'שם בעברית',
   swatchHex: 'צבע לדוגמית',
