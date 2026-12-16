@@ -44,6 +44,7 @@ describe('ProductDetails', () => {
       shippingHtml,
       accessibilityCoordinator: null,
       announcement: null,
+      announcements: [],
       footerPages: [],
     });
     fixture = TestBed.createComponent(ProductDetails);

@@ -66,6 +66,7 @@ describe('SiteFooter', () => {
       shippingHtml: '',
       accessibilityCoordinator: null,
       announcement: null,
+      announcements: [],
       footerPages: [
         { slug: 'shipping', labelHe: 'משלוחים' },
         { slug: 'terms', labelHe: 'תקנון' },

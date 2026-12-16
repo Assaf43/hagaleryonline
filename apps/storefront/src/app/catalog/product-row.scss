@@ -16,8 +16,19 @@
 
 .title {
   margin: 0;
+  margin-inline-end: auto;
   font-size: var(--font-h2);
   font-weight: 800;
+}
+
+.all {
+  color: var(--color-accent);
+  font-size: var(--font-small);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
 }
 
 // Buttons only where there is a pointer-sized screen; touch users swipe.

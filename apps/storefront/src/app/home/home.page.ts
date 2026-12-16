@@ -6,15 +6,28 @@ import { SITE_ORIGIN } from '../core/server-tokens';
 import { homeJsonLd } from '../core/structured-data';
 import { HomeBannerPair } from './home-banner-pair';
 import { HomeCategories } from './home-categories';
+import { HomeCategoryStrip } from './home-category-strip';
 import { HomeHero } from './home-hero';
+import { HomeNewsletter } from './home-newsletter';
 import { HomeProducts } from './home-products';
+import { HomeRoomCards } from './home-room-cards';
 import { HomeRooms } from './home-rooms';
 import { HomeTrust } from './home-trust';
 
 /** Home page (GEN-01, NAV-05): the managed sections, resolved by the API in one call. */
 @Component({
   selector: 'hg-home-page',
-  imports: [HomeHero, HomeTrust, HomeRooms, HomeCategories, HomeProducts, HomeBannerPair],
+  imports: [
+    HomeHero,
+    HomeTrust,
+    HomeRooms,
+    HomeCategories,
+    HomeProducts,
+    HomeBannerPair,
+    HomeCategoryStrip,
+    HomeRoomCards,
+    HomeNewsletter,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './home.page.html',
   styleUrl: './home.page.scss',
@@ -35,6 +48,9 @@ export class HomePage {
       return keep;
     });
   });
+  /** The page heading lives in the hero; without one, a hidden heading names the page. */
+  protected readonly hasHero = computed(() => this.visibleSections().some((s) => s.kind === 'hero'));
+  protected readonly siteName = SITE_NAME;
   protected readonly failed = signal(false);
 
   constructor() {

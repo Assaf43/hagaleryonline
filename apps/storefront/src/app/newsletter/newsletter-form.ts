@@ -4,6 +4,7 @@ import {
   Injector,
   afterNextRender,
   inject,
+  input,
   signal,
   viewChild,
   type ElementRef,
@@ -25,8 +26,11 @@ let nextId = 0;
   selector: 'hg-newsletter-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="newsletter" [attr.aria-labelledby]="uid + '-title'">
-      <h2 [id]="uid + '-title'">{{ copy.formTitle }}</h2>
+    <section class="newsletter" [class.large]="large()" [attr.aria-labelledby]="uid + '-title'">
+      <h2 [id]="uid + '-title'">{{ title() }}</h2>
+      @if (lead()) {
+        <p class="lead">{{ lead() }}</p>
+      }
       <p #doneMessage class="done" role="status" [attr.tabindex]="done() ? -1 : null">{{ done() }}</p>
       @if (!done()) {
         <form novalidate (submit)="submit($event)">
@@ -104,6 +108,22 @@ let nextId = 0;
       font-weight: 600;
     }
 
+    /* The home band (D3): a larger, centred title. */
+    .large {
+      max-inline-size: 480px;
+      padding-block: var(--space-6);
+
+      h2 {
+        font-size: var(--font-h2);
+        font-weight: 800;
+      }
+    }
+
+    .lead {
+      margin: 0;
+      color: var(--color-text-secondary);
+    }
+
     form,
     .field {
       display: grid;
@@ -157,6 +177,11 @@ let nextId = 0;
 })
 export class NewsletterForm {
   private readonly api = inject(NewsletterApi);
+
+  /** The title: the footer's by default, the home band's on the home page (D3). */
+  readonly title = input<string>(COPY.formTitle);
+  readonly lead = input<string | null>(null);
+  readonly large = input(false);
 
   protected readonly copy = COPY;
   protected readonly consentText = CONSENT_TEXT_HE;

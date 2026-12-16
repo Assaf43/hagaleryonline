@@ -6,10 +6,13 @@
       <button type="button" class="btn btn-secondary" (click)="reload()">נסו שוב</button>
     </section>
   }
+  @if (!failed() && !hasHero()) {
+    <h1 class="visually-hidden">{{ siteName }}</h1>
+  }
   @for (s of visibleSections(); track s.id) {
     @switch (s.kind) {
       @case ('hero') {
-        <hg-home-hero [banner]="s.banner" [fallback]="s.fallback" />
+        <hg-home-hero [banners]="s.banners" [fallback]="s.fallback" />
       }
       @case ('trust') {
         <hg-home-trust />
@@ -21,10 +24,25 @@
         <hg-home-categories [categories]="s.categories" [titleHe]="s.titleHe" [headingId]="'sec-' + s.id" />
       }
       @case ('products') {
-        <hg-home-products [items]="s.items" [titleHe]="s.titleHe" [link]="s.link" [headingId]="'sec-' + s.id" />
+        <hg-home-products
+          [items]="s.items"
+          [titleHe]="s.titleHe"
+          [link]="s.link"
+          [layout]="s.layout"
+          [headingId]="'sec-' + s.id"
+        />
       }
       @case ('banner_pair') {
         <hg-home-banner-pair [banners]="s.banners" [titleHe]="s.titleHe" [headingId]="'sec-' + s.id" />
+      }
+      @case ('category_strip') {
+        <hg-home-category-strip [tiles]="s.tiles" [titleHe]="s.titleHe" [headingId]="'sec-' + s.id" />
+      }
+      @case ('room_cards') {
+        <hg-home-room-cards [rooms]="s.rooms" [titleHe]="s.titleHe" [headingId]="'sec-' + s.id" />
+      }
+      @case ('newsletter') {
+        <hg-home-newsletter />
       }
     }
   }

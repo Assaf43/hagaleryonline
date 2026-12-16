@@ -61,3 +61,116 @@
     padding-block: var(--space-7) var(--space-8);
   }
 }
+
+// One banner with its text on the photo.
+.hero-photo {
+  aspect-ratio: 4 / 3;
+  margin-block: var(--space-5) var(--space-7);
+
+  &.has-mobile {
+    aspect-ratio: 4 / 5;
+  }
+}
+
+@media (width >= 768px) {
+  .hero-photo,
+  .hero-photo.has-mobile {
+    aspect-ratio: 16 / 9;
+  }
+}
+
+@media (width >= 1024px) {
+  .hero-photo,
+  .hero-photo.has-mobile {
+    aspect-ratio: 21 / 9;
+  }
+}
+
+// The carousel (decision 120, WCAG 2.2.2): the slides stack in one grid cell and only the current one shows. The
+// controls come first in the reading order (pause before the slides) but sit under the photo.
+.carousel {
+  display: grid;
+}
+
+.slides {
+  display: grid;
+  touch-action: pan-y;
+
+  .hero-photo {
+    margin-block-end: var(--space-3);
+  }
+}
+
+.slide {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  opacity: 0;
+
+  &.current {
+    visibility: visible;
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      opacity var(--duration-media) var(--ease),
+      visibility var(--duration-media);
+  }
+}
+
+.controls {
+  order: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-block-end: var(--space-5);
+
+  .icon-btn {
+    inline-size: var(--carousel-button-size);
+    block-size: var(--carousel-button-size);
+
+    svg {
+      inline-size: var(--icon-size-ui);
+      block-size: var(--icon-size-ui);
+    }
+  }
+
+  .icon-btn:focus-visible,
+  .dot:focus-visible {
+    outline: var(--focus-ring-width) solid var(--color-focus-ring);
+    outline-offset: var(--focus-ring-offset);
+  }
+}
+
+.dots {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// A 24 px target (WCAG 2.5.8) around a small dot.
+.dot {
+  display: grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  cursor: pointer;
+
+  &::before {
+    content: '';
+    inline-size: var(--carousel-dot-size);
+    block-size: var(--carousel-dot-size);
+    border-radius: var(--radius-pill);
+    border: var(--border-width) solid var(--color-text);
+  }
+
+  &.current::before {
+    background: var(--color-text);
+  }
+}

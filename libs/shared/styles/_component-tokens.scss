@@ -51,6 +51,25 @@
   --photo-button-bg: var(--color-surface);
   --photo-button-fg: var(--color-text);
 
+  // Banner text on the photo (D3): a scrim from the text edge that keeps the text at AA on any photo.
+  --banner-scrim-dark: linear-gradient(
+    to top,
+    var(--color-photo-scrim-dark) 0%,
+    var(--color-photo-scrim-dark) 45%,
+    var(--color-photo-scrim-dark-clear) 90%
+  );
+  --banner-scrim-light: linear-gradient(
+    to top,
+    var(--color-photo-scrim-light) 0%,
+    var(--color-photo-scrim-light) 45%,
+    var(--color-photo-scrim-light-clear) 90%
+  );
+  --banner-radius: var(--radius-lg);
+
+  // Carousel and row controls (hero, product rows, announcement bar).
+  --carousel-button-size: var(--control-height-compact);
+  --carousel-dot-size: 10px;
+
   --card-radius: var(--radius-md);
   --media-radius: var(--radius-md);
   --button-padding-inline: var(--space-5);

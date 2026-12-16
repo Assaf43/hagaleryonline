@@ -24,6 +24,7 @@ const banner = (over: Partial<BannerView> = {}): BannerView => ({
   image: img('desk'),
   mobileImage: img('mob'),
   altHe: 'באנר קיץ',
+  overlay: 'none',
   ...over,
 });
 
@@ -46,11 +47,11 @@ const card = (slug: string) =>
     badges: [],
   }) as unknown as ProductCard;
 
-const hero = (b: BannerView | null): HomeSectionView => ({
+const hero = (b: BannerView | null | BannerView[]): HomeSectionView => ({
   id: 1,
   kind: 'hero',
   titleHe: null,
-  banner: b,
+  banners: Array.isArray(b) ? b : b ? [b] : [],
   fallback: {
     image: img('best'),
     category: { slug: 'sofas', nameHe: 'ספות' },
@@ -90,8 +91,8 @@ describe('HomePage', () => {
           },
         ],
       },
-      { id: 4, kind: 'products', titleHe: 'הנמכרים ביותר', items: [card('a'), card('b')], link: null },
-      { id: 5, kind: 'products', titleHe: 'חדש באתר', items: [card('c')], link: null },
+      { id: 4, kind: 'products', titleHe: 'הנמכרים ביותר', items: [card('a'), card('b')], link: null, layout: 'grid' },
+      { id: 5, kind: 'products', titleHe: 'חדש באתר', items: [card('c')], link: null, layout: 'grid' },
     ]);
     expect(el.querySelector('h1')?.textContent).toContain('בית שמרגיש');
     const ctas = [...el.querySelectorAll('.ctas a')].map((a) => a.textContent?.trim());
@@ -160,7 +161,7 @@ describe('HomePage', () => {
           { slug: 'tables', nameHe: 'שולחנות', image: null },
         ],
       },
-      { id: 7, kind: 'products', titleHe: 'ספות', items: [card('a')], link: '/category/sofas' },
+      { id: 7, kind: 'products', titleHe: 'ספות', items: [card('a')], link: '/category/sofas', layout: 'grid' },
       { id: 8, kind: 'banner_pair', titleHe: null, banners: [banner({ id: 2 })] },
     ]);
     expect(el.querySelector('#sec-6')?.textContent).toBe('סוגי רהיטים');
@@ -173,6 +174,86 @@ describe('HomePage', () => {
     expect(el.querySelector('.pair.single')).toBeTruthy();
     expect(el.querySelector('.pair a.card')?.getAttribute('href')).toBe('/category/sofas');
     expect(el.querySelector('.pair .headline')?.textContent).toBe('מבצע קיץ');
+  });
+
+  it('rotates several banners as a carousel: hidden h1, h2 slides, pause, arrows and dots (decision 120)', async () => {
+    const el = await render([
+      hero([banner({ id: 1, headlineHe: 'ראשון' }), banner({ id: 2, headlineHe: 'שני', overlay: 'light' })]),
+    ]);
+    expect(el.querySelector('h1')?.classList.contains('visually-hidden')).toBe(true);
+    const region = el.querySelector('.carousel');
+    expect(region?.getAttribute('aria-roledescription')).toBe('קרוסלה');
+    const slides = [...el.querySelectorAll('.slide')];
+    expect(slides.map((s) => s.getAttribute('aria-label'))).toEqual(['באנר 1 מתוך 2', 'באנר 2 מתוך 2']);
+    expect(slides[0].querySelector('h2')?.textContent).toBe('ראשון');
+    expect(slides[1].hasAttribute('inert')).toBe(true);
+    expect(slides[1].querySelector('.on-photo.text-light .overlay-headline')?.textContent).toBe('שני');
+    // Only the first slide's photo is a priority load.
+    expect(slides[1].querySelector('img')?.getAttribute('loading')).toBe('lazy');
+    const buttons = [...el.querySelectorAll<HTMLButtonElement>('.controls button')];
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'עצירת ההחלפה האוטומטית',
+      'הבאנר הקודם',
+      'באנר 1 מתוך 2',
+      'באנר 2 מתוך 2',
+      'הבאנר הבא',
+    ]);
+    expect(buttons[2].getAttribute('aria-current')).toBe('true');
+    buttons[4].click();
+    TestBed.tick();
+    expect(el.querySelectorAll('.slide')[1].classList.contains('current')).toBe(true);
+    expect(el.querySelectorAll('.slide')[0].hasAttribute('inert')).toBe(true);
+    buttons[1].click();
+    buttons[1].click();
+    TestBed.tick();
+    expect(el.querySelectorAll('.slide')[1].classList.contains('current')).toBe(true);
+  });
+
+  it('shows one banner with its text on the photo and the whole photo as the link without a button', async () => {
+    const el = await render([hero(banner({ overlay: 'dark', ctaLabelHe: null }))]);
+    expect(el.querySelector('.carousel')).toBeNull();
+    expect(el.querySelector('.hero-photo.text-dark h1')?.textContent).toBe('מבצע קיץ');
+    const links = el.querySelectorAll('.hero-photo a');
+    expect(links).toHaveLength(1);
+    expect(links[0].classList.contains('cover-link')).toBe(true);
+    expect(links[0].textContent).toBe('מבצע קיץ');
+  });
+
+  it('renders the category strip, room cards, a product row and the newsletter band (D3)', async () => {
+    const el = await render([
+      {
+        id: 20,
+        kind: 'category_strip',
+        titleHe: null,
+        tiles: [
+          { kind: 'sale', link: '/sale', nameHe: 'מבצעים', image: img('sale') },
+          { kind: 'new', link: '/new', nameHe: 'חדש באתר', image: null },
+          { kind: 'category', link: '/category/sofas', nameHe: 'ספות', image: img('sofas') },
+        ],
+      },
+      {
+        id: 21,
+        kind: 'room_cards',
+        titleHe: 'קנייה לפי חדר',
+        rooms: [{ slug: 'bedroom', nameHe: 'חדר שינה', image: img('bed') }],
+      },
+      { id: 22, kind: 'products', titleHe: 'במבצע עכשיו', items: [card('a')], link: '/sale', layout: 'row' },
+      { id: 23, kind: 'newsletter', titleHe: null },
+    ]);
+    expect(el.querySelector('h1')?.classList.contains('visually-hidden')).toBe(true);
+    const strip = el.querySelector('nav.strip');
+    expect(strip?.getAttribute('aria-label')).toBe('סוגי רהיטים');
+    expect([...el.querySelectorAll('.strip a')].map((a) => a.getAttribute('href'))).toEqual([
+      '/sale',
+      '/new',
+      '/category/sofas',
+    ]);
+    expect(el.querySelector('.strip img')?.getAttribute('alt')).toBe('');
+    expect(el.querySelector('#sec-21')?.textContent).toBe('קנייה לפי חדר');
+    expect(el.querySelector('.cards a')?.getAttribute('href')).toBe('/room/bedroom');
+    expect(el.querySelector('hg-product-row #sec-22')?.textContent).toBe('במבצע עכשיו');
+    expect(el.querySelector('hg-product-row a.all')?.getAttribute('href')).toBe('/sale');
+    expect(el.querySelector('.band hg-newsletter-form h2')?.textContent).toBe('הצטרפו לרשימת הדיוור');
   });
 
   it('answers 503 (serverError) and shows a retry when the home fails to load', async () => {

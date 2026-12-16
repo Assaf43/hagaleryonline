@@ -56,6 +56,7 @@ describe('ContactPage (/contact, SRV-05)', () => {
       shippingHtml: '',
       accessibilityCoordinator: null,
       announcement: null,
+      announcements: [],
       footerPages: [],
     });
     const set = vi.spyOn(TestBed.inject(PageMeta), 'set');

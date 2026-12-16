@@ -22,6 +22,14 @@
   --color-text-muted: var(--gray-500);
   --color-placeholder: var(--gray-500);
   --color-overlay: var(--black-a45);
+
+  // Text on a banner photo (D3): the same in both themes, since the photo does not change with the theme.
+  --color-photo-scrim-dark: var(--black-a65);
+  --color-photo-scrim-dark-clear: var(--black-a0);
+  --color-photo-scrim-light: var(--white-a85);
+  --color-photo-scrim-light-clear: var(--white-a0);
+  --color-photo-text-light: var(--gray-0);
+  --color-photo-text-dark: var(--gray-950);
   --color-accent: var(--gray-950);
   --color-accent-hover: var(--gray-750);
   --color-on-accent: var(--gray-0);
@@ -57,6 +65,14 @@
   --color-text-muted: var(--gray-400);
   --color-placeholder: var(--gray-400);
   --color-overlay: var(--black-a65);
+
+  // Text on a banner photo (D3): the same in both themes, since the photo does not change with the theme.
+  --color-photo-scrim-dark: var(--black-a65);
+  --color-photo-scrim-dark-clear: var(--black-a0);
+  --color-photo-scrim-light: var(--white-a85);
+  --color-photo-scrim-light-clear: var(--white-a0);
+  --color-photo-text-light: var(--gray-0);
+  --color-photo-text-dark: var(--gray-950);
   --color-accent: var(--gray-50);
   --color-accent-hover: var(--gray-200);
   --color-on-accent: var(--gray-950);
@@ -97,6 +113,9 @@
 
   // Home / listing section titles (BRAND v2.2): larger and lighter than h2.
   --font-section: var(--text-28);
+
+  // Large headline on a banner photo (D3).
+  --font-banner: var(--text-34);
   --font-section-weight: 500;
 
   --space-1: var(--size-4);
@@ -120,8 +139,8 @@
   --duration-base: var(--ms-200);
   --duration-slow: var(--ms-320);
 
-  // The card's photo swap on mouse-over (decision 115).
-  --duration-media: var(--ms-350);
+  // The card's photo swap on mouse-over (decision 115; 800 ms since the owner's D3 note).
+  --duration-media: var(--ms-800);
   --ease: var(--curve-standard);
 
   @include component-tokens.component-tokens;
@@ -147,5 +166,6 @@
     --font-h3: var(--text-20);
     --font-price: var(--text-24);
     --font-section: var(--text-40);
+    --font-banner: var(--text-56);
   }
 }

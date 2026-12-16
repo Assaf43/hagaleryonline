@@ -33,6 +33,28 @@ import { linkTarget } from './link-target';
       color: inherit;
     }
 
+    /* A banner without a button on its photo (D3): the whole photo is the link. */
+    a.cover-link {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+    }
+
+    /* The button on a photo takes the opposite of the text colour. */
+    a.overlay-cta {
+      pointer-events: auto;
+    }
+
+    :host-context(.text-light) a.overlay-cta {
+      background: var(--color-photo-text-light);
+      color: var(--color-photo-text-dark);
+    }
+
+    :host-context(.text-dark) a.overlay-cta {
+      background: var(--color-photo-text-dark);
+      color: var(--color-photo-text-light);
+    }
+
     a:focus-visible {
       outline: var(--focus-ring-width) solid var(--color-focus-ring);
       outline-offset: var(--focus-ring-offset);
