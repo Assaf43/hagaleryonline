@@ -43,12 +43,26 @@ export function promotionOptions(list: AdminPromotionSource[]): IdOption[] {
   return list.map((p) => ({ id: p.id, label: p.usable ? p.name : `${p.name} (לא פעיל כעת)` }));
 }
 
-/** Every category, sub-categories indented under their parent's depth. */
+/**
+ * Every category as a tree: each parent followed by its own sub-categories (indented), siblings in list order. The
+ * list comes sorted by sort order across levels, so a sub-category would otherwise land under an unrelated parent.
+ */
 export function categoryOptions(list: AdminCategory[]): IdOption[] {
-  const byId = new Map(list.map((c) => [c.id, c]));
-  const depth = (c: AdminCategory): number =>
-    c.parentId !== null && byId.has(c.parentId) ? 1 + depth(byId.get(c.parentId)!) : 0;
-  return list.map((c) => ({ id: c.id, label: `${'– '.repeat(depth(c))}${c.nameHe}${c.active ? '' : ' (מוסתרת)'}` }));
+  const ids = new Set(list.map((c) => c.id));
+  const children = new Map<number | null, AdminCategory[]>();
+  for (const c of list) {
+    const parent = c.parentId !== null && ids.has(c.parentId) ? c.parentId : null;
+    children.set(parent, [...(children.get(parent) ?? []), c]);
+  }
+  const out: IdOption[] = [];
+  const walk = (parent: number | null, depth: number) => {
+    for (const c of children.get(parent) ?? []) {
+      out.push({ id: c.id, label: `${'– '.repeat(depth)}${c.nameHe}${c.active ? '' : ' (מוסתרת)'}` });
+      walk(c.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
 }
 
 /**
