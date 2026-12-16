@@ -60,6 +60,11 @@ import { HOME_COPY } from './home.copy';
         display: none;
       }
 
+      /* A mouse cannot swipe: keep a thin scrollbar so every tile stays reachable. */
+      @media (hover: hover) and (pointer: fine) {
+        scrollbar-width: thin;
+      }
+
       li {
         flex: none;
         scroll-snap-align: start;
@@ -98,7 +103,8 @@ import { HOME_COPY } from './home.copy';
 
     @media (width >= 1024px) {
       .tiles {
-        justify-content: center;
+        /* safe: centred while the tiles fit; once they overflow, the start stays reachable by scrolling. */
+        justify-content: safe center;
         gap: var(--space-5);
       }
 

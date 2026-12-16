@@ -78,7 +78,10 @@ import { ResponsiveImage } from '../catalog/responsive-image';
 
     @media (width >= 1024px) {
       .cards {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        /* One row, one column per room (the menu shows every room with products, so the count varies). */
+        grid-template-columns: none;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
         gap: var(--space-4);
       }
     }
