@@ -25,6 +25,7 @@ import { deleteMarketingContacts } from './test-marketing.js';
 import { deleteOrders } from './test-orders.js';
 import { uniqueIds } from './unique-ids.js';
 import { listenSafe } from './listen-safe.js';
+import { CLEAN_PHOTO } from './clean-photo.js';
 
 const ORIGIN = 'http://localhost:4200';
 const DOMAIN = '@mksync.e2e.test';
@@ -190,6 +191,7 @@ describe('Marketing sync and webhook (e2e, CLB-11)', () => {
     });
     const product = await prisma.product.create({
       data: {
+        ...CLEAN_PHOTO,
         slug: 'zz-mksync-lamp',
         modelName: 'ZZMKSYNC',
         nameHe: 'מנורת סנכרון',

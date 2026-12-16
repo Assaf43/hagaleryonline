@@ -22,6 +22,7 @@ import { orderLinkToken } from './order-token.js';
 import { deleteOrders } from './test-orders.js';
 import { uniqueIds } from './unique-ids.js';
 import { listenSafe } from './listen-safe.js';
+import { CLEAN_PHOTO } from './clean-photo.js';
 
 const ORIGIN = 'http://localhost:4200';
 /** תל אביב - יפו: in no zone. */
@@ -229,6 +230,7 @@ describe('Promotions and coupons (e2e, CRT-03, ADM-05, spec §6)', () => {
     const size = { widthCm: 200, depthCm: 90, heightCm: 80, leadTimeDays: 7 };
     const sofaProduct = await prisma.product.create({
       data: {
+        ...CLEAN_PHOTO,
         slug: 'zz-promo-sofa',
         modelName: 'ZZPROMO',
         nameHe: 'ספת מבצע',
@@ -247,6 +249,7 @@ describe('Promotions and coupons (e2e, CRT-03, ADM-05, spec §6)', () => {
     [sofa, few, hidden] = sofaProduct.variants.map((v) => v.id);
     const lampProduct = await prisma.product.create({
       data: {
+        ...CLEAN_PHOTO,
         slug: 'zz-promo-lamp',
         modelName: 'ZZPROMOLAMP',
         nameHe: 'מנורת מבצע',

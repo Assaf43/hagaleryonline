@@ -8,6 +8,7 @@ import { AppModule } from './../src/app.module.js';
 import { CacheStore } from './../src/cache/cache-store.js';
 import { configureApp } from './../src/configure-app.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { CLEAN_PHOTO } from './clean-photo.js';
 
 const ORIGIN = 'http://localhost:4200';
 /** תל אביב - יפו: in no zone. */
@@ -96,6 +97,7 @@ describe('Shipping quote API (e2e, SHP-01–03, SHP-06, CRT-05)', () => {
       (
         await prisma.product.create({
           data: {
+            ...CLEAN_PHOTO,
             slug,
             modelName: slug.toUpperCase().replace(/-/g, ''),
             nameHe: 'מוצר בדיקה',
