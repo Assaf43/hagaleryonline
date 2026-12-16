@@ -86,18 +86,45 @@ test.describe('keyboard', () => {
     expect(await focused(page)).not.toBe('body');
   });
 
-  test('F-03: Escape in the mega-menu returns the focus to "לפי חדרים"', async ({ page }, testInfo) => {
+  test("F-03: Escape in a room's mega-menu returns the focus to that room's button (D4: one item per room)", async ({
+    page,
+  }, testInfo) => {
     test.skip(desktopOnly(testInfo.project.name), 'the mega-menu is the desktop navigation');
     await open(page, '/');
-    const trigger = page.locator('button.nav-rooms');
+    const trigger = page.locator('button.nav-room').first();
+    const panelId = (await trigger.getAttribute('aria-controls'))!;
     await trigger.focus();
     await page.keyboard.press('Enter');
     await expect(trigger).toHaveAttribute('aria-expanded', 'true');
     await page.keyboard.press('Tab');
-    expect(await page.evaluate(() => !!document.getElementById('mega')?.contains(document.activeElement))).toBe(true);
+    expect(await page.evaluate((id) => !!document.getElementById(id)?.contains(document.activeElement), panelId)).toBe(
+      true,
+    );
     await page.keyboard.press('Escape');
     await expect(trigger).toBeFocused();
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('B2: a second room opens its own panel and closes the first; Escape returns to the second', async ({
+    page,
+  }, testInfo) => {
+    test.skip(desktopOnly(testInfo.project.name), 'the mega-menu is the desktop navigation');
+    await open(page, '/');
+    const rooms = page.locator('button.nav-room');
+    test.skip((await rooms.count()) < 2, 'needs two rooms with products');
+    const first = rooms.nth(0);
+    const second = rooms.nth(1);
+    await first.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await second.focus();
+    await page.keyboard.press('Enter');
+    await expect(first).toHaveAttribute('aria-expanded', 'false');
+    await expect(second).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Escape');
+    await expect(second).toBeFocused();
+    await expect(second).toHaveAttribute('aria-expanded', 'false');
   });
 
   test('F-05: an empty sign-in moves the focus to the first invalid field', async ({ page }) => {

@@ -49,61 +49,54 @@
 
   <nav class="nav-desktop" aria-label="ניווט ראשי">
     <div class="container nav-row">
-      @if (menu.rooms().length) {
+      @for (r of menu.rooms(); track r.slug) {
         <div
-          class="has-mega"
-          (mouseenter)="megaOpen.set(true)"
-          (mouseleave)="megaOpen.set(false)"
-          (focusout)="focusOut($event)"
+          class="nav-item"
+          (mouseenter)="hoverOpen(r.slug)"
+          (mouseleave)="hoverClose(r.slug)"
+          (focusout)="focusOut($event, r.slug)"
         >
           <button
             type="button"
-            class="nav-link nav-rooms"
-            [attr.aria-expanded]="megaOpen()"
-            aria-controls="mega"
-            #roomsTrigger
-            (click)="roomsClick($event)"
-            (keydown.escape)="megaOpen.set(false)"
+            class="nav-link nav-room"
+            [id]="'nav-room-' + r.slug"
+            [attr.aria-expanded]="openRoom() === r.slug"
+            [attr.aria-controls]="'mega-' + r.slug"
+            (click)="roomClick($event, r.slug)"
+            (keydown.escape)="close()"
           >
-            לפי חדרים
+            {{ r.nameHe }}
             <svg lucideChevronDown aria-hidden="true"></svg>
           </button>
-          <div id="mega" class="mega" [class.open]="megaOpen()" (keydown.escape)="closeMegaToTrigger()">
+          <div
+            [id]="'mega-' + r.slug"
+            class="mega"
+            [class.open]="openRoom() === r.slug"
+            (keydown.escape)="closeToTrigger(r.slug)"
+          >
             <div class="container mega-inner">
-              <ul class="mega-rooms">
-                @for (r of menu.rooms(); track r.slug; let i = $index) {
-                  <li>
-                    <a
-                      [routerLink]="['/room', r.slug]"
-                      [class.active]="i === activeRoom()"
-                      (mouseenter)="activeRoom.set(i)"
-                      (focus)="activeRoom.set(i)"
-                    >
-                      {{ r.nameHe }}
-                      <svg lucideChevronLeft aria-hidden="true"></svg>
-                    </a>
-                  </li>
-                }
-              </ul>
-              @if (room(); as r) {
-                <div class="mega-types">
-                  <ul>
-                    @for (c of r.categories; track c.slug) {
-                      <li>
-                        <a [routerLink]="['/category', c.slug]">{{ c.nameHe }}</a>
-                      </li>
-                    }
-                  </ul>
-                  <a class="mega-all" [routerLink]="['/room', r.slug]">לכל המוצרים ל{{ r.nameHe }}</a>
-                </div>
+              <div class="mega-types">
+                <ul>
+                  @for (c of r.categories; track c.slug) {
+                    <li>
+                      <a [routerLink]="['/category', c.slug]">{{ c.nameHe }}</a>
+                    </li>
+                  }
+                </ul>
+                <a class="mega-all" [routerLink]="['/room', r.slug]">לכל המוצרים ל{{ r.nameHe }}</a>
+              </div>
+              @if (r.image; as image) {
+                <a class="mega-promo" [routerLink]="['/room', r.slug]">
+                  <hg-responsive-image class="mega-promo-image" [image]="image" sizes="320px" fit="cover" />
+                  <span class="mega-promo-label">{{ r.nameHe }}</span>
+                </a>
               }
             </div>
           </div>
         </div>
       }
-      @for (c of menu.categories(); track c.slug) {
-        <a class="nav-link" [routerLink]="['/category', c.slug]" routerLinkActive="active">{{ c.nameHe }}</a>
-      }
+      <a class="nav-link" routerLink="/sale" routerLinkActive="active">מבצעים</a>
+      <a class="nav-link" routerLink="/new" routerLinkActive="active">חדש</a>
     </div>
   </nav>
 </header>
@@ -117,6 +110,10 @@
       </button>
     </div>
     <nav class="drawer-body" aria-label="תפריט ראשי">
+      <ul class="drawer-featured">
+        <li><a routerLink="/sale">מבצעים</a></li>
+        <li><a routerLink="/new">חדש</a></li>
+      </ul>
       @if (menu.rooms().length) {
         <p class="drawer-label">לפי חדרים</p>
         @for (r of menu.rooms(); track r.slug; let first = $first) {
