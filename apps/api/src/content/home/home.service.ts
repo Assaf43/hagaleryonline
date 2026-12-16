@@ -7,6 +7,8 @@ import type {
   BannerView,
   HomeHeroFallback,
   HomeRoom,
+  HomeRoomCard,
+  HomeStripTile,
   HomeSectionConfig,
   HomeSectionUnavailable,
   HomeSectionView,
@@ -31,10 +33,12 @@ import { bannerImages, bannerView } from '../content-image-ref.js';
 import { isLive, type Windowed } from '../content-window.js';
 import { CONTENT_CACHE_PREFIX, CONTENT_TTL_MS } from '../content.service.js';
 import { promotionSourceAllowed } from '../product-source-check.js';
+import type { SaleRule } from '../../promotions/sale-price.js';
 import {
   categoryTile,
+  hasSaleProducts,
   productSourceLink,
-  promotionUsable,
+  promotionLive,
   resolveProductSource,
   sameSource,
   type LivePromotion,
@@ -116,19 +120,20 @@ export class HomeService {
 
   /** The promotions a product row may use, for the content editor's picker (no `promotions.manage` needed). */
   async promotionSources(now = new Date()): Promise<AdminPromotionSource[]> {
-    const [rows, live] = await Promise.all([
+    const [rows, live, saleRules] = await Promise.all([
       this.prisma.promotion.findMany({
-        where: { kind: DbPromotionKind.AUTOMATIC, target: { not: DbPromotionTarget.ORDER }, membersOnly: false },
+        where: {
+          kind: { in: [DbPromotionKind.AUTOMATIC, DbPromotionKind.SALE_PRICE] },
+          target: { not: DbPromotionTarget.ORDER },
+          membersOnly: false,
+        },
         orderBy: { id: 'asc' },
         select: { id: true, name: true },
       }),
       this.promotions.automatic(this.prisma),
+      this.promotions.saleRules(now),
     ]);
-    const liveById = new Map(live.map((p) => [p.id, p]));
-    return rows.map(({ id, name }) => {
-      const rule = liveById.get(id);
-      return { id, name, usable: rule !== undefined && promotionUsable(rule, now) };
-    });
+    return rows.map(({ id, name }) => ({ id, name, usable: promotionLive(id, live, saleRules, now) }));
   }
 
   /** `GET /api/content/home`: the visible sections that have something to show, resolved. */
@@ -140,7 +145,7 @@ export class HomeService {
       this.promotions.saleRules(now),
     ]);
     const visible = rows.sections.filter((s) => s.visible);
-    const needsMenu = visible.some((s) => s.config.kind === 'hero' || s.config.kind === 'rooms');
+    const needsMenu = visible.some((s) => ['hero', 'rooms', 'category_strip', 'room_cards'].includes(s.config.kind));
     const [rooms, categories] = needsMenu
       ? await Promise.all([this.catalog.rooms(), this.catalog.categories()])
       : [[], []];
@@ -161,7 +166,7 @@ export class HomeService {
             category: categories[0] ? { slug: categories[0].slug, nameHe: categories[0].nameHe } : null,
             room: rooms[0] ? { slug: rooms[0].slug, nameHe: rooms[0].nameHe } : null,
           };
-          sections.push({ id, titleHe, kind: 'hero', banner: live(config.bannerIds)[0] ?? null, fallback });
+          sections.push({ id, titleHe, kind: 'hero', banners: live(config.bannerIds), fallback });
           break;
         }
         case 'trust':
@@ -193,9 +198,65 @@ export class HomeService {
             saleRules,
           });
           if (items.length)
-            sections.push({ id, titleHe, kind: 'products', items, link: productSourceLink(snapshot, config.source) });
+            sections.push({
+              id,
+              titleHe,
+              kind: 'products',
+              layout: config.layout,
+              items,
+              link: productSourceLink(snapshot, config.source),
+            });
           break;
         }
+        case 'category_strip': {
+          // No ids = every furniture type the menu shows, in menu order.
+          const categoryIds = config.categoryIds.length
+            ? config.categoryIds
+            : categories.map((c) => snapshot.categories.get(c.slug)?.id).filter((c) => c !== undefined);
+          const tiles: HomeStripTile[] = [];
+          if (config.saleTile && hasSaleProducts(snapshot, saleRules)) {
+            const [first] = resolveProductSource(
+              snapshot,
+              { kind: 'sale' },
+              { limit: 1, now, promotions: [], saleRules },
+            );
+            tiles.push({ kind: 'sale', link: '/sale', nameHe: 'מבצעים', image: first?.image ?? null });
+          }
+          if (config.newTile) {
+            const [first] = resolveProductSource(
+              snapshot,
+              { kind: 'newest' },
+              { limit: 1, now, promotions: [], saleRules },
+            );
+            if (first) tiles.push({ kind: 'new', link: '/new', nameHe: 'חדש', image: first.image });
+          }
+          for (const categoryId of categoryIds) {
+            const tile = categoryTile(snapshot, categoryId, now);
+            if (tile)
+              tiles.push({ kind: 'category', link: `/category/${tile.slug}`, nameHe: tile.nameHe, image: tile.image });
+          }
+          if (tiles.some((t) => t.kind === 'category')) sections.push({ id, titleHe, kind: 'category_strip', tiles });
+          break;
+        }
+        case 'room_cards': {
+          const cards: HomeRoomCard[] = rooms.map((room) => {
+            const roomId = snapshot.rooms.get(room.slug)?.id;
+            const [first] =
+              roomId === undefined
+                ? []
+                : resolveProductSource(
+                    snapshot,
+                    { kind: 'room', id: roomId },
+                    { limit: 1, now, promotions: [], saleRules },
+                  );
+            return { slug: room.slug, nameHe: room.nameHe, image: first?.hoverImage ?? first?.image ?? null };
+          });
+          if (cards.length) sections.push({ id, titleHe, kind: 'room_cards', rooms: cards });
+          break;
+        }
+        case 'newsletter':
+          sections.push({ id, titleHe, kind: 'newsletter' });
+          break;
         case 'banner_pair': {
           const banners = live(config.bannerIds).slice(0, 2);
           if (banners.length) sections.push({ id, titleHe, kind: 'banner_pair', banners });
@@ -213,10 +274,11 @@ export class HomeService {
     const rows = await this.prisma.homeSection.findMany({ orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] });
     const sections = rows.map(toSection);
     const bannerIds = [...new Set(sections.flatMap((s) => bannerIdsOf(s.config)))];
-    const [snapshot, banners, promotions] = await Promise.all([
+    const [snapshot, banners, promotions, saleRules] = await Promise.all([
       this.catalog.snapshot(),
       this.prisma.banner.findMany({ where: { id: { in: bannerIds } } }),
       this.promotions.automatic(this.prisma),
+      this.promotions.saleRules(now),
     ]);
     const bannerById = new Map(banners.map((b) => [b.id, b]));
     return {
@@ -233,6 +295,7 @@ export class HomeService {
             return banner !== undefined && isLive(banner, now);
           },
           promotions,
+          saleRules,
           now,
         ),
       })),
@@ -311,11 +374,12 @@ function unavailableOf(
   snapshot: CatalogSnapshot,
   bannerLive: (id: number) => boolean,
   promotions: LivePromotion[],
+  saleRules: readonly SaleRule[],
   now: Date,
 ): HomeSectionUnavailable {
   const result: HomeSectionUnavailable = { bannerIds: [], categoryIds: [], productIds: [], source: false };
   result.bannerIds = bannerIdsOf(config).filter((id) => !bannerLive(id));
-  if (config.kind === 'categories')
+  if (config.kind === 'categories' || config.kind === 'category_strip')
     result.categoryIds = config.categoryIds.filter((id) => categoryTile(snapshot, id, now) === null);
   if (config.kind === 'products') {
     const { source } = config;
@@ -325,8 +389,7 @@ function unavailableOf(
     } else if (source.kind === 'category' || source.kind === 'room') {
       result.source = productSourceLink(snapshot, source) === null;
     } else if (source.kind === 'promotion') {
-      const promotion = promotions.find((p) => p.id === source.id);
-      result.source = !promotion || !promotionUsable(promotion, now);
+      result.source = !promotionLive(source.id, promotions, saleRules, now);
     }
   }
   return result;
@@ -350,7 +413,7 @@ async function checkReferences(tx: Tx, input: AdminHomeSectionInput[], existing:
     ? await tx.$queryRaw<{ id: number }[]>`SELECT id FROM banners WHERE id = ANY(${wantedBanners}::int[]) FOR SHARE`
     : [];
   const categoryIds = input.flatMap((s) =>
-    s.kind === 'categories'
+    s.kind === 'categories' || s.kind === 'category_strip'
       ? s.categoryIds
       : s.kind === 'products' && s.source.kind === 'category'
         ? [s.source.id]
@@ -380,8 +443,10 @@ async function checkReferences(tx: Tx, input: AdminHomeSectionInput[], existing:
     const field = (key: string) => `sections.${i}.${key}`;
     const heldBanners = held(i, bannerIdsOf);
     if (bannerIdsOf(s).some((id) => !bannerSet.has(id) && !heldBanners.has(id))) throw invalid(field('bannerIds'));
-    if (s.kind === 'categories') {
-      const heldCategories = held(i, (c) => (c.kind === 'categories' ? c.categoryIds : []));
+    if (s.kind === 'categories' || s.kind === 'category_strip') {
+      const heldCategories = held(i, (c) =>
+        c.kind === 'categories' || c.kind === 'category_strip' ? c.categoryIds : [],
+      );
       if (s.categoryIds.some((id) => !categorySet.has(id) && !heldCategories.has(id)))
         throw invalid(field('categoryIds'));
     }

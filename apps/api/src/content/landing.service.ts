@@ -35,7 +35,7 @@ import { conflict, invalid, notFound, slugTaken } from './content-errors.js';
 import { CONTENT_CACHE_PREFIX, CONTENT_TTL_MS } from './content.service.js';
 import { sourceText, storedSource } from './home/home-config.js';
 import { checkProductSource } from './product-source-check.js';
-import { productSourceLink, promotionUsable, resolveProductSource, type LivePromotion } from './product-source.js';
+import { productSourceLink, promotionLive, resolveProductSource, type LivePromotion } from './product-source.js';
 import { PreviewTokens, previewExpiry } from './preview-token.js';
 
 type Tx = Prisma.TransactionClient;
@@ -189,15 +189,23 @@ export class LandingService {
   /** Newest first, each with its state now and what the site cannot show of its source. */
   async list(now = new Date()): Promise<AdminLandingPage[]> {
     const rows = await this.prisma.landingPage.findMany({ orderBy: { id: 'desc' }, include: withImages });
-    const [snapshot, promotions] = await Promise.all([this.catalog.snapshot(), this.promotions.automatic(this.prisma)]);
-    return rows.map((r) => this.adminView(r, snapshot, promotions, now));
+    const [snapshot, promotions, saleRules] = await Promise.all([
+      this.catalog.snapshot(),
+      this.promotions.automatic(this.prisma),
+      this.promotions.saleRules(now),
+    ]);
+    return rows.map((r) => this.adminView(r, snapshot, promotions, saleRules, now));
   }
 
   async get(id: number, now = new Date()): Promise<AdminLandingPage> {
     const row = await this.prisma.landingPage.findUnique({ where: { id }, include: withImages });
     if (!row) throw notFound();
-    const [snapshot, promotions] = await Promise.all([this.catalog.snapshot(), this.promotions.automatic(this.prisma)]);
-    return this.adminView(row, snapshot, promotions, now);
+    const [snapshot, promotions, saleRules] = await Promise.all([
+      this.catalog.snapshot(),
+      this.promotions.automatic(this.prisma),
+      this.promotions.saleRules(now),
+    ]);
+    return this.adminView(row, snapshot, promotions, saleRules, now);
   }
 
   async create(input: AdminLandingPageInput, meta: ContentMeta): Promise<AdminLandingPage> {
@@ -292,6 +300,7 @@ export class LandingService {
     row: LandingRow,
     snapshot: CatalogSnapshot,
     promotions: LivePromotion[],
+    saleRules: readonly SaleRule[],
     now: Date,
   ): AdminLandingPage {
     const source = storedSource(row.source);
@@ -315,7 +324,7 @@ export class LandingService {
       endedLinkUrl: row.endedLinkUrl,
       metaDescriptionHe: row.metaDescriptionHe,
       noindex: row.noindex,
-      unavailable: unavailableOf(source, snapshot, promotions, now),
+      unavailable: unavailableOf(source, snapshot, promotions, saleRules, now),
       sourceLink: productSourceLink(snapshot, source),
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
@@ -327,6 +336,7 @@ function unavailableOf(
   source: ProductSource,
   snapshot: CatalogSnapshot,
   promotions: LivePromotion[],
+  saleRules: readonly SaleRule[],
   now: Date,
 ): LandingUnavailable {
   const result: LandingUnavailable = { productIds: [], source: false };
@@ -336,8 +346,7 @@ function unavailableOf(
   } else if (source.kind === 'category' || source.kind === 'room') {
     result.source = productSourceLink(snapshot, source) === null;
   } else if (source.kind === 'promotion') {
-    const promotion = promotions.find((p) => p.id === source.id);
-    result.source = !promotion || !promotionUsable(promotion, now);
+    result.source = !promotionLive(source.id, promotions, saleRules, now);
   }
   return result;
 }

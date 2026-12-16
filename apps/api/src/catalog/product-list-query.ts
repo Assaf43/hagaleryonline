@@ -50,6 +50,13 @@ export function parseProductListQuery(raw: Record<string, unknown>): ProductList
     (query.attributes ??= {})[code] = values;
   }
 
+  // `/sale` (D3): `onSale=1` or `onSale=true`; anything else is a 400.
+  const sale = text(raw, 'onSale');
+  if (sale !== undefined) {
+    if (sale !== '1' && sale !== 'true') throw new BadRequestException('onSale must be 1');
+    query.onSale = true;
+  }
+
   const sort = text(raw, 'sort');
   if (sort !== undefined) {
     if (!PRODUCT_SORTS.includes(sort as ProductSort)) throw new BadRequestException(`unknown sort "${sort}"`);

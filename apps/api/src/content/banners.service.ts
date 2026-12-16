@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { AdminBanner, AdminBannerInput } from '@hg/models';
+import type { AdminBanner, AdminBannerInput, BannerOverlay } from '@hg/models';
 import { AuditService } from '../audit/audit.service.js';
 import { CacheStore } from '../cache/cache-store.js';
 import { HomeSectionKind, type Banner, type Prisma } from '../generated/prisma/client.js';
@@ -7,7 +7,7 @@ import { StorageProvider } from '../media/storage.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuditView } from '../shipping/shipping-audit.js';
 import { recordContentChange, type ContentMeta } from './content-audit.js';
-import { bannerImages, contentImageRef, type BannerWithImages } from './content-image-ref.js';
+import { bannerImages, contentImageRef, DB_OVERLAY, OVERLAY, type BannerWithImages } from './content-image-ref.js';
 import { bannerInUse, conflict, invalid, notFound } from './content-errors.js';
 import { CONTENT_CACHE_PREFIX } from './content.service.js';
 import { bannerIdsOf, homeSectionName, KIND, storedConfig } from './home/home-config.js';
@@ -133,6 +133,7 @@ export class BannersService {
       mobileImageId: row.mobileImageId,
       mobileImage: row.mobileImage ? contentImageRef(this.storage, row.mobileImage, row.altHe) : null,
       altHe: row.altHe,
+      overlay: OVERLAY[row.overlay],
       active: row.active,
       startsAt: iso(row.startsAt),
       endsAt: iso(row.endsAt),
@@ -152,6 +153,8 @@ async function checkImages(tx: Tx, input: AdminBannerInput): Promise<void> {
 }
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
+const OVERLAY_HE: Record<BannerOverlay, string> = { none: 'ללא', light: 'טקסט בהיר', dark: 'טקסט כהה' };
+
 const yesNo = (b: boolean) => (b ? 'כן' : 'לא');
 
 function bannerData(input: AdminBannerInput) {
@@ -164,6 +167,7 @@ function bannerData(input: AdminBannerInput) {
     imageId: input.imageId,
     mobileImageId: input.mobileImageId,
     altHe: input.altHe,
+    overlay: DB_OVERLAY[input.overlay ?? 'none'],
     active: input.active,
     startsAt: input.startsAt === null ? null : new Date(input.startsAt),
     endsAt: input.endsAt === null ? null : new Date(input.endsAt),
@@ -181,6 +185,7 @@ function bannerAudit(row: Banner): AuditView {
     תמונה: `#${row.imageId}`,
     'תמונה לנייד': row.mobileImageId === null ? '' : `#${row.mobileImageId}`,
     'טקסט חלופי': row.altHe,
+    'טקסט על התמונה': OVERLAY_HE[OVERLAY[row.overlay]],
     פעיל: yesNo(row.active),
     התחלה: iso(row.startsAt) ?? '',
     סיום: iso(row.endsAt) ?? '',

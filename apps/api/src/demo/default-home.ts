@@ -6,12 +6,13 @@ import type { DemoPreviousHomeSection } from './demo-types.js';
 
 /**
  * The migration that created `home_sections` also inserted the default rows (decision 98: "the page never starts
- * empty"). `remove` without a usable state file restores exactly those rows, read from that migration, so there is
+ * empty"); design round D3 replaced them (`20261217100100_home_d3_default`, decision 120), and that INSERT is the
+ * default now. `remove` without a usable state file restores exactly those rows, read from that migration, so there is
  * one source of them. The migration folder ships in the production image next to `dist/` (`apps/api/prisma`).
  */
 export const HOME_MIGRATION = resolve(
   import.meta.dirname,
-  '../../prisma/migrations/20261117160000_home_sections/migration.sql',
+  '../../prisma/migrations/20261217100100_home_d3_default/migration.sql',
 );
 
 /** One `(id, sort_order, 'kind', title, visible, 'config', CURRENT_TIMESTAMP)` tuple of the INSERT. */

@@ -2,7 +2,9 @@ import {
   CHECKOUT_EMAIL_PATTERN,
   CONTENT_LIMITS,
   CONTENT_SLUG_PATTERN,
+  BANNER_OVERLAYS,
   HOME_PRODUCT_COUNTS,
+  HOME_PRODUCT_LAYOUTS,
   type AdminAnnouncementInput,
   type AdminBannerInput,
   type AdminFaqGroupInput,
@@ -11,7 +13,9 @@ import {
   type AdminInfoPageInput,
   type AdminLandingPageInput,
   type AdminSiteContentInput,
+  type BannerOverlay,
   type HomeProductCount,
+  type HomeProductLayout,
   type HomeSectionConfig,
   type LandingStatus,
   type ProductSource,
@@ -206,6 +210,9 @@ export function parseBannerInput(raw: unknown): AdminBannerInput {
   const image = imageId(b, 'imageId', true)!;
   const mobileImageId = imageId(b, 'mobileImageId', false);
   const altHe = line(b, 'altHe', CONTENT_LIMITS.bannerAlt);
+  // Missing = text beside the photo, as before D3.
+  const overlay = b.overlay ?? 'none';
+  if (!BANNER_OVERLAYS.includes(overlay as BannerOverlay)) throw invalid('overlay');
   const active = flag(b, 'active');
   const startsAt = time(b.startsAt, 'startsAt');
   const endsAt = time(b.endsAt, 'endsAt');
@@ -219,6 +226,7 @@ export function parseBannerInput(raw: unknown): AdminBannerInput {
     imageId: image,
     mobileImageId,
     altHe,
+    overlay: overlay as BannerOverlay,
     active,
     startsAt: startsAt?.toISOString() ?? null,
     endsAt: endsAt?.toISOString() ?? null,
@@ -243,6 +251,7 @@ export function productSource(raw: unknown, field: string): ProductSource {
   switch (b.kind) {
     case 'bestsellers':
     case 'newest':
+    case 'sale':
       return { kind: b.kind };
     case 'category':
     case 'room':
@@ -270,7 +279,16 @@ function homeConfig(b: Body, field: (key: string) => string): HomeSectionConfig 
       };
     case 'trust':
     case 'rooms':
+    case 'room_cards':
+    case 'newsletter':
       return { kind: b.kind };
+    case 'category_strip':
+      return {
+        kind: 'category_strip',
+        categoryIds: idList(b, 'categoryIds', 0, CONTENT_LIMITS.stripCategoriesMax, field('categoryIds')),
+        newTile: flag(b, 'newTile', field('newTile')),
+        saleTile: flag(b, 'saleTile', field('saleTile')),
+      };
     case 'categories':
       return {
         kind: 'categories',
@@ -285,7 +303,15 @@ function homeConfig(b: Body, field: (key: string) => string): HomeSectionConfig 
     case 'products': {
       const count = b.count;
       if (!HOME_PRODUCT_COUNTS.includes(count as HomeProductCount)) throw invalid(field('count'));
-      return { kind: 'products', source: productSource(b.source, field('source')), count: count as HomeProductCount };
+      // Missing = a grid (callers from before D3); anything else must be a known layout.
+      const layout = b.layout ?? 'grid';
+      if (!HOME_PRODUCT_LAYOUTS.includes(layout as HomeProductLayout)) throw invalid(field('layout'));
+      return {
+        kind: 'products',
+        source: productSource(b.source, field('source')),
+        count: count as HomeProductCount,
+        layout: layout as HomeProductLayout,
+      };
     }
     default:
       throw invalid(field('kind'));

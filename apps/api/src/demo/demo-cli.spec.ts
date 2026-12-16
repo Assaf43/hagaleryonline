@@ -37,12 +37,30 @@ describe('demo CLI routing', () => {
 });
 
 describe('defaultHomeSections', () => {
-  it('reads the default home rows from the home_sections migration', () => {
+  it('reads the default home rows from the D3 default-home migration (B5)', () => {
     const rows = defaultHomeSections();
-    expect(rows.map((r) => r.kind)).toEqual(['hero', 'trust', 'rooms', 'products', 'products']);
-    expect(rows.map((r) => r.sortOrder)).toEqual([0, 1, 2, 3, 4]);
-    expect(rows[0]).toEqual({ sortOrder: 0, kind: 'hero', titleHe: null, visible: true, config: { bannerIds: [] } });
-    expect(rows[3]).toMatchObject({ titleHe: 'הנמכרים ביותר', config: { source: { kind: 'bestsellers' }, count: 4 } });
+    expect(rows.map((r) => r.kind)).toEqual([
+      'category_strip',
+      'hero',
+      'products',
+      'products',
+      'room_cards',
+      'products',
+      'newsletter',
+    ]);
+    expect(rows.map((r) => r.sortOrder)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(rows[0]).toEqual({
+      sortOrder: 0,
+      kind: 'category_strip',
+      titleHe: null,
+      visible: true,
+      config: { categoryIds: [], newTile: true, saleTile: true },
+    });
+    expect(rows[1]).toEqual({ sortOrder: 1, kind: 'hero', titleHe: null, visible: true, config: { bannerIds: [] } });
+    expect(rows[2]).toMatchObject({
+      titleHe: 'במבצע עכשיו',
+      config: { source: { kind: 'sale' }, count: 8, layout: 'row' },
+    });
   });
 
   it('refuses a migration it cannot read', () => {

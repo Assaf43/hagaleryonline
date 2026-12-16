@@ -1,9 +1,20 @@
-import type { BannerView, ImageRef } from '@hg/models';
-import type { Banner, ContentImage } from '../generated/prisma/client.js';
+import type { BannerOverlay, BannerView, ImageRef } from '@hg/models';
+import { BannerOverlay as DbOverlay, type Banner, type ContentImage } from '../generated/prisma/client.js';
 import { toImageRef } from '../media/image-urls.js';
 import type { StorageProvider } from '../media/storage.js';
 
 export type BannerWithImages = Banner & { image: ContentImage; mobileImage: ContentImage | null };
+
+/** Database enum ↔ API overlay (D3). */
+export const OVERLAY: Record<DbOverlay, BannerOverlay> = {
+  [DbOverlay.NONE]: 'none',
+  [DbOverlay.LIGHT]: 'light',
+  [DbOverlay.DARK]: 'dark',
+};
+export const DB_OVERLAY = Object.fromEntries(Object.entries(OVERLAY).map(([db, o]) => [o, db])) as Record<
+  BannerOverlay,
+  DbOverlay
+>;
 
 /** Prisma include that gives a banner both of its photos. */
 export const bannerImages = { image: true, mobileImage: true } as const;
@@ -33,5 +44,6 @@ export function bannerView(storage: StorageProvider, row: BannerWithImages): Ban
     image: contentImageRef(storage, row.image, row.altHe),
     mobileImage: row.mobileImage ? contentImageRef(storage, row.mobileImage, row.altHe) : null,
     altHe: row.altHe,
+    overlay: OVERLAY[row.overlay],
   };
 }

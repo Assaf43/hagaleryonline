@@ -36,6 +36,8 @@ export const CONTENT_LIMITS = {
   heroBanners: 5,
   /** Banners of a banner pair (the first two live ones show). */
   pairBanners: 4,
+  /** Category tiles of a category strip (D3); none = every furniture type the menu shows. */
+  stripCategoriesMax: 12,
   /** Category tiles of a categories section. */
   categoryTilesMin: 2,
   categoryTilesMax: 8,
@@ -81,7 +83,7 @@ export type ContentErrorCode =
   | 'invalid_source'
   | 'not_found';
 
-/** The announcement bar message shown now (at most one). The `hg-ann` cookie holds `id:version` of a closed bar. */
+/** A live announcement bar message (several rotate, design round D3; there is no close button any more). */
 export interface AnnouncementView {
   id: number;
   version: number;
@@ -106,6 +108,9 @@ export interface SiteContentView {
   shippingHtml: string;
   /** The accessibility coordinator (9d-1); null while no name is set. */
   accessibilityCoordinator: AccessibilityCoordinator | null;
+  /** Every live announcement, in bar order (sort order, newest start, highest id). */
+  announcements: AnnouncementView[];
+  /** The first of `announcements` (kept for older callers; removed in D5). */
   announcement: AnnouncementView | null;
   footerPages: FooterLink[];
 }
@@ -270,6 +275,13 @@ export interface AdminContentImage {
   image: ImageRef;
 }
 
+/**
+ * How a banner's text sits on its photo (design round D3): `none` = beside / under the photo; `light` = large light
+ * text on a dark scrim over the photo; `dark` = large dark text on a light scrim.
+ */
+export type BannerOverlay = 'none' | 'light' | 'dark';
+export const BANNER_OVERLAYS: readonly BannerOverlay[] = ['none', 'light', 'dark'];
+
 /** A live banner as the site shows it. `mobileImage` null = the desktop image on every screen. */
 export interface BannerView {
   id: number;
@@ -281,6 +293,7 @@ export interface BannerView {
   image: ImageRef;
   mobileImage: ImageRef | null;
   altHe: string;
+  overlay: BannerOverlay;
 }
 
 export interface AdminBanner {
@@ -296,6 +309,7 @@ export interface AdminBanner {
   mobileImageId: number | null;
   mobileImage: ImageRef | null;
   altHe: string;
+  overlay: BannerOverlay;
   active: boolean;
   startsAt: string | null;
   endsAt: string | null;
@@ -314,6 +328,8 @@ export interface AdminBannerInput {
   imageId: number;
   mobileImageId: number | null;
   altHe: string;
+  /** Missing = `none`. */
+  overlay?: BannerOverlay;
   active: boolean;
   /** ISO times; the admin sends the start of the first Israel day and 23:59:59.999 of the last. */
   startsAt: string | null;
@@ -328,13 +344,24 @@ export interface AdminBannerInput {
  * (its sub-categories included) or a room in the default listing order, the products a promotion targets (only a live
  * automatic promotion on categories or products that is not members-only; anything else gives nothing), or products
  * picked by hand, in their order. Only products shown on the site appear; a missing reference drops silently.
+ * D3: `sale` = every product with a displayed discount (compare-at or a live sale price), biggest discount first; a
+ * `promotion` may also be a `sale_price` promotion (its target products while the sale is live).
  */
 export type ProductSource =
-  | { kind: 'bestsellers' | 'newest' }
+  | { kind: 'bestsellers' | 'newest' | 'sale' }
   | { kind: 'category' | 'room' | 'promotion'; id: number }
   | { kind: 'manual'; productIds: number[] };
 
-export type HomeSectionKind = 'hero' | 'trust' | 'rooms' | 'categories' | 'products' | 'banner_pair';
+export type HomeSectionKind =
+  | 'hero'
+  | 'trust'
+  | 'rooms'
+  | 'categories'
+  | 'products'
+  | 'banner_pair'
+  | 'category_strip'
+  | 'room_cards'
+  | 'newsletter';
 
 /** Hebrew names of the section kinds (admin screen, audit entries, `banner_in_use`). */
 export const HOME_SECTION_LABELS_HE: Record<HomeSectionKind, string> = {
@@ -344,7 +371,14 @@ export const HOME_SECTION_LABELS_HE: Record<HomeSectionKind, string> = {
   categories: 'אריחי קטגוריות',
   products: 'שורת מוצרים',
   banner_pair: 'זוג באנרים',
+  category_strip: 'פס קטגוריות',
+  room_cards: 'כרטיסי חדרים',
+  newsletter: 'הרשמה לניוזלטר',
 };
+
+/** How a product row lays out its cards: a grid, or one row that scrolls sideways (D3). */
+export type HomeProductLayout = 'grid' | 'row';
+export const HOME_PRODUCT_LAYOUTS: readonly HomeProductLayout[] = ['grid', 'row'];
 
 /** Products in a product row. */
 export const HOME_PRODUCT_COUNTS = [4, 8, 12] as const;
@@ -356,8 +390,12 @@ export type HomeSectionConfig =
   | { kind: 'trust' }
   | { kind: 'rooms' }
   | { kind: 'categories'; categoryIds: number[] }
-  | { kind: 'products'; source: ProductSource; count: HomeProductCount }
-  | { kind: 'banner_pair'; bannerIds: number[] };
+  | { kind: 'products'; source: ProductSource; count: HomeProductCount; layout: HomeProductLayout }
+  | { kind: 'banner_pair'; bannerIds: number[] }
+  /** `categoryIds` empty = every furniture type the menu shows, in menu order; plus the fixed "חדש" / "מבצעים" tiles. */
+  | { kind: 'category_strip'; categoryIds: number[]; newTile: boolean; saleTile: boolean }
+  | { kind: 'room_cards' }
+  | { kind: 'newsletter' };
 
 /** A link of the static hero or a tile: an English slug and the Hebrew name. */
 export interface HomeLink {
@@ -383,6 +421,20 @@ export interface HomeCategoryTile extends HomeLink {
   image: ImageRef | null;
 }
 
+/** A tile of a category strip: a furniture type, or the fixed "חדש" (`/new`) / "מבצעים" (`/sale`) tiles. */
+export interface HomeStripTile {
+  kind: 'category' | 'new' | 'sale';
+  /** A site path: `/category/<slug>`, `/new` or `/sale`. */
+  link: string;
+  nameHe: string;
+  image: ImageRef | null;
+}
+
+/** A room card: the room photo of its first product (else that product's clean photo). */
+export interface HomeRoomCard extends HomeLink {
+  image: ImageRef | null;
+}
+
 /** A room with its top-level furniture types, as the main menu lists them (decision 44), with tile photos. */
 export interface HomeRoom extends HomeLink {
   categories: HomeCategoryTile[];
@@ -399,12 +451,18 @@ interface HomeSectionBase {
  * category tile left, no product, no live banner in a pair) are left out; a hero always shows (its fallback).
  */
 export type HomeSectionView =
-  | (HomeSectionBase & { kind: 'hero'; banner: BannerView | null; fallback: HomeHeroFallback })
+  | (HomeSectionBase & {
+      kind: 'hero';
+      /** Every live banner of the section, in list order (several rotate, D3); none → the static fallback. */
+      banners: BannerView[];
+      fallback: HomeHeroFallback;
+    })
   | (HomeSectionBase & { kind: 'trust' })
   | (HomeSectionBase & { kind: 'rooms'; rooms: HomeRoom[] })
   | (HomeSectionBase & { kind: 'categories'; categories: HomeCategoryTile[] })
   | (HomeSectionBase & {
       kind: 'products';
+      layout: HomeProductLayout;
       items: ProductCard[];
       /** "לכל המוצרים": `/category/<slug>` or `/room/<slug>` for those sources, else null. */
       link: string | null;
@@ -413,7 +471,10 @@ export type HomeSectionView =
       kind: 'banner_pair';
       /** One or two live banners (one → full width). */
       banners: BannerView[];
-    });
+    })
+  | (HomeSectionBase & { kind: 'category_strip'; tiles: HomeStripTile[] })
+  | (HomeSectionBase & { kind: 'room_cards'; rooms: HomeRoomCard[] })
+  | (HomeSectionBase & { kind: 'newsletter' });
 
 /** `GET /api/content/home`: the visible sections in order. */
 export interface HomeView {
@@ -438,8 +499,9 @@ export type AdminHomeSection = HomeSectionConfig & {
 };
 
 /**
- * `GET /api/admin/content/promotion-sources` (content.manage): the promotions a home product row may use (automatic, on
- * categories or products, not members-only). `usable`: the site shows it now (active, inside its dates, not used up).
+ * `GET /api/admin/content/promotion-sources` (content.manage): the promotions a home product row may use (automatic or
+ * sale price, on categories or products, not members-only). `usable`: the site shows it now (active, inside its dates,
+ * not used up).
  */
 export interface AdminPromotionSource {
   id: number;

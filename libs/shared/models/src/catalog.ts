@@ -26,6 +26,8 @@ export interface ImageRef {
   avifSrcset?: string;
   width?: number;
   height?: number;
+  /** Product page photos only: true on a clean product photo (CUTOUT), so the gallery can lead with it (D3). */
+  clean?: true;
 }
 
 // ---------- Navigation ----------
@@ -59,6 +61,8 @@ export interface ProductListQuery {
   maxDepth?: number;
   fulfillment?: FulfillmentMode[];
   attributes?: Record<string, string[]>;
+  /** `/sale` (D3): only variants with a displayed discount (compare-at or a live sale price). */
+  onSale?: boolean;
   sort?: ProductSort;
   page?: number;
   pageSize?: number;

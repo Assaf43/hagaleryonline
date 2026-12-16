@@ -1,6 +1,6 @@
 import type { HomeCategoryTile, ProductCard, ProductSort, ProductSource } from '@hg/models';
 import type { CatalogSnapshot, SnapshotCategory, SnapshotProduct } from '../catalog/catalog-snapshot.js';
-import { salePricer, sortUnfiltered, toCard } from '../catalog/product-query.js';
+import { onSale, salePricer, sortUnfiltered, toCard, type Pricer } from '../catalog/product-query.js';
 import { promotionEnded, type PromotionRule } from '../promotions/discount-engine.js';
 import type { SaleRule } from '../promotions/sale-price.js';
 
@@ -53,11 +53,25 @@ export function promotionUsable(promotion: LivePromotion, now: Date): boolean {
   );
 }
 
+/** Whether a promotion a source names shows now: a usable automatic one, or a live sale price (D3). */
+export function promotionLive(
+  id: number,
+  automatic: readonly LivePromotion[],
+  saleRules: readonly SaleRule[],
+  now: Date,
+): boolean {
+  if (saleRules.some((r) => r.id === id)) return true;
+  const promotion = automatic.find((p) => p.id === id);
+  return promotion !== undefined && promotionUsable(promotion, now);
+}
+
 /**
  * The cards of a source, in its order, at most `limit`: best sellers / newest like `/api/products?sort=…`; a category
  * (with its sub-categories) or a room in the default listing order ("recommended"); a promotion's target products in
- * that order, only while the promotion is usable (`promotionUsable`, else none); manual ids in the given order, ids
- * not shown on the site dropped (and repeats once). A category or room that is gone or hidden gives none.
+ * that order, only while the promotion is usable (`promotionUsable`, else none) — a `sale_price` promotion while it
+ * is among the live sale rules; `sale`: every product with a displayed discount, biggest discount first, its cards
+ * priced from the discounted variants only; manual ids in the given order, ids not shown on the site dropped (and
+ * repeats once). A category or room that is gone or hidden gives none.
  */
 export function resolveProductSource(
   snapshot: CatalogSnapshot,
@@ -75,6 +89,8 @@ export function resolveProductSource(
     case 'bestsellers':
     case 'newest':
       return ranked(snapshot.products, source.kind);
+    case 'sale':
+      return saleCards(snapshot, limit, opts.now, price);
     case 'category': {
       const category = snapshot.categoriesById.get(source.id);
       return category ? ranked(productsOfCategory(snapshot, category), 'recommended') : [];
@@ -89,6 +105,8 @@ export function resolveProductSource(
         : [];
     }
     case 'promotion': {
+      const sale = opts.saleRules.find((r) => r.id === source.id);
+      if (sale) return ranked(promotionProducts(snapshot, sale), 'recommended');
       const promotion = opts.promotions.find((p) => p.id === source.id);
       if (!promotion || !promotionUsable(promotion, opts.now)) return [];
       return ranked(promotionProducts(snapshot, promotion), 'recommended');
@@ -101,8 +119,41 @@ export function resolveProductSource(
   }
 }
 
-/** "לכל המוצרים" of a source: its listing page for a category or a room that is shown, else null (spec §9). */
+/**
+ * The `sale` source (D3): products with at least one variant at a displayed discount, the biggest percent first (ties
+ * in the default order); each card is priced from its discounted variants only, as on `/sale`.
+ */
+function saleCards(snapshot: CatalogSnapshot, limit: number, now: Date, price: Pricer): ProductCard[] {
+  const percentOf = new Map<number, number>();
+  const discounted = new Map<number, SnapshotProduct['variants']>();
+  for (const p of snapshot.products) {
+    const variants = p.variants.filter((v) => onSale(price(p, v)));
+    if (!variants.length) continue;
+    discounted.set(p.id, variants);
+    percentOf.set(p.id, Math.max(...variants.map((v) => price(p, v).percent ?? 0)));
+  }
+  const ordered = sortUnfiltered(
+    snapshot.products.filter((p) => discounted.has(p.id)),
+    'recommended',
+    now,
+    price,
+  );
+  // A stable sort keeps the default order within one percent.
+  ordered.sort((a, b) => percentOf.get(b.id)! - percentOf.get(a.id)!);
+  return ordered.slice(0, limit).map((p) => toCard(snapshot, p, discounted.get(p.id)!, now, undefined, price));
+}
+
+/** Whether the snapshot has any product with a displayed discount (the "מבצעים" tile, D3). */
+export function hasSaleProducts(snapshot: CatalogSnapshot, saleRules: readonly SaleRule[]): boolean {
+  const price = salePricer(snapshot, saleRules);
+  return snapshot.products.some((p) => p.variants.some((v) => onSale(price(p, v))));
+}
+
+/** "לכל המוצרים" of a source: its listing page for a category or a room that is shown, `/sale` and `/new` for the sale
+ * and newest sources, else null (spec §9). */
 export function productSourceLink(snapshot: CatalogSnapshot, source: ProductSource): string | null {
+  if (source.kind === 'sale') return '/sale';
+  if (source.kind === 'newest') return '/new';
   if (source.kind === 'category') {
     const category = snapshot.categoriesById.get(source.id);
     return category && productsOfCategory(snapshot, category).length > 0 ? `/category/${category.slug}` : null;
@@ -137,7 +188,10 @@ function roomById(snapshot: CatalogSnapshot, id: number) {
 }
 
 /** The products a promotion targets, as the discount engine counts them: a category includes its sub-categories. */
-function promotionProducts(snapshot: CatalogSnapshot, promotion: LivePromotion): SnapshotProduct[] {
+function promotionProducts(
+  snapshot: CatalogSnapshot,
+  promotion: Pick<LivePromotion, 'target' | 'targetIds'> | Pick<SaleRule, 'target' | 'targetIds'>,
+): SnapshotProduct[] {
   const targets = new Set(promotion.targetIds);
   if (promotion.target === 'products') return snapshot.products.filter((p) => targets.has(p.id));
   return snapshot.products.filter((p) =>

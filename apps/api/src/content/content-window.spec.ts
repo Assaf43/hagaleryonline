@@ -1,4 +1,4 @@
-import { currentAnnouncement, isLive } from './content-window.js';
+import { currentAnnouncement, isLive, liveAnnouncements } from './content-window.js';
 
 describe('window and version', () => {
   // 31.12.2026 in Israel (UTC+2 in winter): the last day ends at 21:59:59.999 UTC.
@@ -38,6 +38,19 @@ describe('window and version', () => {
       startsAt: null as Date | null,
       endsAt: null as Date | null,
       ...over,
+    });
+
+    it('liveAnnouncements: every live one in bar order, the first = currentAnnouncement (D3)', () => {
+      const rows = [
+        a(1, { sortOrder: 2 }),
+        a(2, { sortOrder: 1 }),
+        a(3, { active: false }),
+        a(4, { endsAt: new Date('2026-12-01') }),
+        a(5, { sortOrder: 1, startsAt: new Date('2026-12-10') }),
+      ];
+      expect(liveAnnouncements(rows, now).map((r) => r.id)).toEqual([5, 2, 1]);
+      expect(currentAnnouncement(rows, now)?.id).toBe(5);
+      expect(liveAnnouncements([], now)).toEqual([]);
     });
 
     it('returns null when nothing is live', () => {

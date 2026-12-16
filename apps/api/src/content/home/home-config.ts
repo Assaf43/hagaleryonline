@@ -1,5 +1,8 @@
 import {
+  CONTENT_LIMITS,
   HOME_PRODUCT_COUNTS,
+  HOME_PRODUCT_LAYOUTS,
+  type HomeProductLayout,
   HOME_SECTION_LABELS_HE,
   type HomeProductCount,
   type HomeSectionConfig,
@@ -17,6 +20,9 @@ export const KIND: Record<DbKind, HomeSectionKind> = {
   [DbKind.CATEGORIES]: 'categories',
   [DbKind.PRODUCTS]: 'products',
   [DbKind.BANNER_PAIR]: 'banner_pair',
+  [DbKind.CATEGORY_STRIP]: 'category_strip',
+  [DbKind.ROOM_CARDS]: 'room_cards',
+  [DbKind.NEWSLETTER]: 'newsletter',
 };
 export const DB_KIND = Object.fromEntries(Object.entries(KIND).map(([db, kind]) => [kind, db])) as Record<
   HomeSectionKind,
@@ -43,14 +49,28 @@ export function storedConfig(row: { kind: DbKind; config: unknown }): HomeSectio
       return { kind, bannerIds: ids(config.bannerIds) };
     case 'trust':
     case 'rooms':
+    case 'room_cards':
+    case 'newsletter':
       return { kind };
     case 'categories':
       return { kind, categoryIds: ids(config.categoryIds) };
+    case 'category_strip':
+      return {
+        kind,
+        categoryIds: [...new Set(ids(config.categoryIds))].slice(0, CONTENT_LIMITS.stripCategoriesMax),
+        // A missing flag reads as on: the fixed tiles are part of the strip unless the editor turned them off.
+        newTile: config.newTile !== false,
+        saleTile: config.saleTile !== false,
+      };
     case 'products': {
       const count = HOME_PRODUCT_COUNTS.includes(config.count as HomeProductCount)
         ? (config.count as HomeProductCount)
         : 4;
-      return { kind, source: storedSource(config.source), count };
+      // Rows saved before D3 have no layout: they stay a grid.
+      const layout = HOME_PRODUCT_LAYOUTS.includes(config.layout as HomeProductLayout)
+        ? (config.layout as HomeProductLayout)
+        : 'grid';
+      return { kind, source: storedSource(config.source), count, layout };
     }
   }
 }
@@ -61,6 +81,7 @@ export function storedSource(value: unknown): ProductSource {
   switch (source.kind) {
     case 'bestsellers':
     case 'newest':
+    case 'sale':
       return { kind: source.kind };
     case 'category':
     case 'room':
@@ -82,11 +103,15 @@ export function configJson(config: HomeSectionConfig): Prisma.InputJsonObject {
       return { bannerIds: config.bannerIds };
     case 'trust':
     case 'rooms':
+    case 'room_cards':
+    case 'newsletter':
       return {};
     case 'categories':
       return { categoryIds: config.categoryIds };
+    case 'category_strip':
+      return { categoryIds: config.categoryIds, newTile: config.newTile, saleTile: config.saleTile };
     case 'products':
-      return { source: config.source as Prisma.InputJsonObject, count: config.count };
+      return { source: config.source as Prisma.InputJsonObject, count: config.count, layout: config.layout };
   }
 }
 
@@ -107,6 +132,8 @@ export function sourceText(source: ProductSource): string {
       return 'הנמכרים ביותר';
     case 'newest':
       return 'חדש באתר';
+    case 'sale':
+      return 'כל המוצרים במבצע';
     case 'category':
       return `קטגוריה #${source.id}`;
     case 'room':
@@ -129,7 +156,16 @@ function sectionText(section: { titleHe: string | null; visible: boolean; config
   parts.push(section.visible ? 'מוצג' : 'מוסתר');
   if (config.kind === 'hero' || config.kind === 'banner_pair') parts.push(list('באנרים', config.bannerIds));
   if (config.kind === 'categories') parts.push(list('קטגוריות', config.categoryIds));
-  if (config.kind === 'products') parts.push(`מקור: ${sourceText(config.source)}`, `${config.count} מוצרים`);
+  if (config.kind === 'category_strip') {
+    parts.push(config.categoryIds.length ? list('קטגוריות', config.categoryIds) : 'קטגוריות: כל סוגי הרהיטים');
+    parts.push(`אריח "חדש": ${config.newTile ? 'כן' : 'לא'}`, `אריח "מבצעים": ${config.saleTile ? 'כן' : 'לא'}`);
+  }
+  if (config.kind === 'products')
+    parts.push(
+      `מקור: ${sourceText(config.source)}`,
+      `${config.count} מוצרים`,
+      config.layout === 'row' ? 'שורה נגללת' : 'רשת',
+    );
   return parts.join(' · ');
 }
 

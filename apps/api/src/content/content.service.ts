@@ -11,7 +11,7 @@ import {
 } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { accessibilityCoordinator } from './accessibility.js';
-import { currentAnnouncement, isLive } from './content-window.js';
+import { isLive, liveAnnouncements } from './content-window.js';
 import { notFound } from './content-errors.js';
 
 /** Content rows TTL (Phase 8 §6); every admin save also clears the `content:` prefix right away. */
@@ -71,14 +71,15 @@ export class ContentService {
     const { site, announcements, pages } = await this.rows();
     // The row is created by the migration; a missing row would be a broken database, not an empty site.
     if (!site) throw notFound();
-    const current = currentAnnouncement(announcements, now);
+    const live = liveAnnouncements(announcements, now).map(announcementView);
     return {
       supportPhone: site.supportPhone,
       supportEmail: site.supportEmail,
       whatsapp: site.whatsapp,
       shippingHtml: site.shippingHtml,
       accessibilityCoordinator: accessibilityCoordinator(site),
-      announcement: current ? announcementView(current) : null,
+      announcements: live,
+      announcement: live[0] ?? null,
       footerPages: pages
         .filter((p) => p.showInFooter)
         .map((p) => ({ slug: p.slug, labelHe: p.footerLabelHe ?? p.titleHe })),

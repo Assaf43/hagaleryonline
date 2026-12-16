@@ -177,6 +177,7 @@ describe('Content API (e2e, NAV-04, SRV-04, ADM-06, Phase 8 §4–6)', () => {
         whatsapp: seededSite.whatsapp,
         shippingHtml: seededSite.shippingHtml,
         accessibilityCoordinator: null,
+        announcements: [],
         announcement: null,
         footerPages: [
           { slug: 'shipping', labelHe: 'משלוחים' },
@@ -402,7 +403,7 @@ describe('Content API (e2e, NAV-04, SRV-04, ADM-06, Phase 8 §4–6)', () => {
       expect((await site()).announcement).toBeNull();
     });
 
-    it('shows one live announcement: lowest order, dates included, ended and future ones hidden', async () => {
+    it('lists every live announcement in bar order (D3); ended, future and inactive ones hidden', async () => {
       const day = 24 * 60 * 60_000;
       await createAnnouncement({ textHe: 'ZZ הסתיים', sortOrder: 0, endsAt: new Date(Date.now() - day).toISOString() });
       await createAnnouncement({
@@ -413,7 +414,9 @@ describe('Content API (e2e, NAV-04, SRV-04, ADM-06, Phase 8 §4–6)', () => {
       await createAnnouncement({ textHe: 'ZZ כבוי', sortOrder: 0, active: false });
       await createAnnouncement({ textHe: 'ZZ שני', sortOrder: 2 });
       const first = await createAnnouncement({ textHe: 'ZZ ראשון', sortOrder: 1 });
-      expect((await site()).announcement?.id).toBe(first.id);
+      const view = await site();
+      expect(view.announcement?.id).toBe(first.id);
+      expect(view.announcements.map((a) => a.textHe)).toEqual(['ZZ ראשון', 'ZZ שני']);
       const list = (await editor.get('/content/announcements').expect(200)).body as AdminAnnouncement[];
       expect(list.filter((a) => a.textHe.startsWith('ZZ'))).toHaveLength(5);
       await prisma.announcement.deleteMany({ where: { textHe: { startsWith: 'ZZ' } } });
