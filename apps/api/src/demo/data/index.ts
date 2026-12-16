@@ -32,8 +32,8 @@ export const DEMO: DemoData = {
   newAttributeValues: DEMO_ATTRIBUTE_VALUES,
   products,
   crossLinks: DEMO_CROSS_LINKS,
-  // The 27 dev-seed living-room products: two product-level photos each in place of the SVG placeholder (spec §4.5).
-  seedPhotos: Object.fromEntries(PRODUCTS.map((p) => [p.slug, [`${p.slug}-1`, `${p.slug}-2`]])),
+  // The 27 dev-seed living-room products: a clean photo and two room photos in place of the SVG placeholder (spec §4.5).
+  seedPhotos: Object.fromEntries(PRODUCTS.map((p) => [p.slug, [`${p.slug}-clean`, `${p.slug}-1`, `${p.slug}-2`]])),
   promotions: DEMO_PROMOTIONS,
   banners: DEMO_BANNERS,
   home: DEMO_HOME,

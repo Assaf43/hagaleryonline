@@ -22,7 +22,8 @@ export const KIDS_PRODUCTS: DemoProduct[] = [
     warrantyMonths: 24,
     requiresAssembly: true,
     careHe: CARE.kids,
-    photos: photoIds('molni-house-bed', ['white']),
+    // The clean photo is a square crop of the first room photo, which is therefore not shown twice.
+    photos: ['molni-house-bed-clean', 'molni-house-bed-2'],
   },
   {
     modelName: 'TIPPA',
@@ -60,7 +61,8 @@ export const KIDS_PRODUCTS: DemoProduct[] = [
     warrantyMonths: 24,
     requiresAssembly: true,
     careHe: CARE.kids,
-    photos: photoIds('koja-storage-kids-bed', ['white']),
+    // The clean photo is a tight crop of the first room photo, which is therefore not shown twice.
+    photos: ['koja-storage-kids-bed-clean', 'koja-storage-kids-bed-2'],
   },
   {
     modelName: 'NIDO',
@@ -137,7 +139,7 @@ export const KIDS_PRODUCTS: DemoProduct[] = [
     countryOfOrigin: 'ליטא',
     warrantyMonths: 12,
     careHe: CARE.kids,
-    photos: ['sitta-kids-chair-1'],
+    photos: ['sitta-kids-chair-clean', 'sitta-kids-chair-1'],
   },
 
   // ---- Kids storage ----
@@ -195,6 +197,7 @@ export const KIDS_PRODUCTS: DemoProduct[] = [
     warrantyMonths: 24,
     requiresAssembly: true,
     careHe: CARE.kids,
-    photos: photoIds('garda-kids-wardrobe', ['white']),
+    // The clean photo is the first room photo padded to a square, which is therefore not shown twice.
+    photos: ['garda-kids-wardrobe-clean', 'garda-kids-wardrobe-2'],
   },
 ];

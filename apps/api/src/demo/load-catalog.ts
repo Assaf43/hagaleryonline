@@ -114,14 +114,29 @@ function photoColor(manifest: Map<string, DemoPhoto>, photoId: string, slug: str
   const color = colors.find((c) => photoId === `${slug}-${c}`) ?? null;
   if ((entry.target.color ?? null) !== color)
     throw new Error(`Demo photo ${photoId}: the manifest colour does not match the photo id`);
+  if (entry.role !== 'clean' && entry.role !== 'room')
+    throw new Error(`Demo photo ${photoId}: the manifest gives it no role (clean or room)`);
   return color;
+}
+
+/** The image kind of a product photo (decision 116): the clean photo is the CUTOUT, room photos are LIFESTYLE. */
+const photoKind = (manifest: Map<string, DemoPhoto>, photoId: string) =>
+  manifest.get(photoId)?.role === 'clean' ? ImageKind.CUTOUT : ImageKind.LIFESTYLE;
+
+/** One product's photo list: every id checked, and the first one (only) is the clean product photo. */
+function checkPhotoList(manifest: Map<string, DemoPhoto>, slug: string, colors: readonly string[], ids: string[]) {
+  ids.forEach((id, index) => {
+    photoColor(manifest, id, slug, colors);
+    if ((index === 0) !== (manifest.get(id)!.role === 'clean'))
+      throw new Error(`Demo product ${slug}: the clean photo must come first, and only once (${id})`);
+  });
 }
 
 /** Checks every catalog photo against the manifest before anything is processed. */
 function checkManifest(ctx: DemoLoadContext, data: DemoData): void {
   const manifest = new Map(ctx.manifest.map((p) => [p.id, p]));
-  for (const p of data.products) for (const id of p.photos) photoColor(manifest, id, p.slug, p.colors);
-  for (const [slug, ids] of Object.entries(data.seedPhotos)) for (const id of ids) photoColor(manifest, id, slug, []);
+  for (const p of data.products) checkPhotoList(manifest, p.slug, p.colors, p.photos);
+  for (const [slug, ids] of Object.entries(data.seedPhotos)) checkPhotoList(manifest, slug, [], ids);
 }
 
 /**
@@ -380,7 +395,7 @@ export async function loadCatalog(
         width: photo.width,
         height: photo.height,
         altHe: colorValue ? `${nameHe} – ${colorValue.labelHe}` : nameHe,
-        kind: id.endsWith('-2') ? ImageKind.LIFESTYLE : ImageKind.CUTOUT,
+        kind: photoKind(manifest, id),
         sortOrder,
       };
     });

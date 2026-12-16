@@ -190,7 +190,7 @@ export const DINING_PRODUCTS: DemoProduct[] = [
     countryOfOrigin: 'סין',
     warrantyMonths: 12,
     careHe: CARE.metal,
-    photos: ['fenna-metal-chair-1'],
+    photos: ['fenna-metal-chair-clean', 'fenna-metal-chair-1'],
   },
   {
     modelName: 'LIRA',
@@ -285,7 +285,7 @@ export const DINING_PRODUCTS: DemoProduct[] = [
     warrantyMonths: 24,
     requiresAssembly: true,
     careHe: CARE.wood,
-    photos: ['glasen-display-cabinet-1'],
+    photos: ['glasen-display-cabinet-clean', 'glasen-display-cabinet-1'],
   },
   {
     modelName: 'ELVA',

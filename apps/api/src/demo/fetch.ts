@@ -37,6 +37,33 @@ export function isAllowedPhotoUrl(raw: string): boolean {
 }
 
 /**
+ * Pads a photo to a square (JPEG) instead of cropping it (manifest `squareFit: 'pad'`, D2): the product stays whole
+ * and the added bands take the colour of the photo's top-left corner (the plain wall or floor around it). Turned
+ * upright first, so the padding goes on the visible sides.
+ */
+export async function padToSquare(input: Buffer): Promise<Buffer> {
+  const upright = await sharp(input).rotate().toBuffer();
+  const { width = 0, height = 0 } = await sharp(upright).metadata();
+  const side = Math.max(width, height);
+  const corner = await sharp(upright)
+    .extract({ left: 0, top: 0, width: Math.max(1, Math.min(8, width)), height: Math.max(1, Math.min(8, height)) })
+    .stats();
+  const [r, g, b] = corner.channels.map((c) => Math.round(c.mean));
+  const left = Math.floor((side - width) / 2);
+  const top = Math.floor((side - height) / 2);
+  return sharp(upright)
+    .extend({
+      left,
+      right: side - width - left,
+      top,
+      bottom: side - height - top,
+      background: { r: r ?? 255, g: g ?? r ?? 255, b: b ?? r ?? 255 },
+    })
+    .jpeg({ quality: 90 })
+    .toBuffer();
+}
+
+/**
  * Downloads exactly the manifest into `<dir>/photos/<id>.<ext>` (extension from the response content type), skipping
  * files already there. Each file is checked to be a real image and written under a temp name, then renamed. Only
  * allow-listed hosts are contacted. No network access happens other than through `fetchImpl`.
@@ -85,12 +112,17 @@ export async function fetchPhotos(
       const type = (res.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
       const ext = EXTENSIONS[type];
       if (!ext) throw new Error(`unexpected content type ${type}`);
-      const bytes = Buffer.from(await res.arrayBuffer());
+      let bytes: Buffer = Buffer.from(await res.arrayBuffer());
       const meta = await sharp(bytes).metadata();
       if (meta.format !== FORMATS[ext] || !meta.width || !meta.height) throw new Error('not the image it claims to be');
-      tmp = join(photosDir, `${photo.id}.${ext}.part`);
+      let fileExt = ext;
+      if (photo.squareFit === 'pad') {
+        bytes = await padToSquare(bytes);
+        fileExt = 'jpg';
+      }
+      tmp = join(photosDir, `${photo.id}.${fileExt}.part`);
       await writeFile(tmp, bytes);
-      await rename(tmp, join(photosDir, `${photo.id}.${ext}`));
+      await rename(tmp, join(photosDir, `${photo.id}.${fileExt}`));
       tmp = null;
       result.downloaded++;
       result.bytes += bytes.length;

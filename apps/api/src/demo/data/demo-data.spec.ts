@@ -54,7 +54,10 @@ const countKey = (category: string) =>
       : category;
 
 /** Products where only one good photo was found (listed in the PR). */
+/** One room photo only. */
 const SINGLE_PHOTO_PRODUCTS = ['fenna-metal-chair', 'glasen-display-cabinet', 'sitta-kids-chair'];
+/** The clean photo is a crop of the first room photo, so only the second room photo is listed. */
+const CLEAN_FROM_FIRST_ROOM_PHOTO = ['molni-house-bed', 'koja-storage-kids-bed', 'garda-kids-wardrobe'];
 const NEW_ROOMS = ['bedroom', 'dining', 'home-office', 'kids'];
 const SIZED = new Set(['beds', 'dining-tables', 'desks', 'wardrobes']);
 const agorot = (shekels: number) => Math.round(shekels * 100);
@@ -215,20 +218,19 @@ describe('demo catalog data (decision 114)', () => {
     for (const p of DEMO.products) expect(p.colors.length, p.slug).toBeLessThanOrEqual(3);
   });
 
-  it('names photos by the convention: one per colour, else two product-level photos', () => {
+  it('names photos by the convention: the clean photo first, then one per colour or two product-level photos', () => {
     const all: string[] = [];
     for (const p of DEMO.products) {
-      if (p.colors.length > 1) for (const color of p.colors) expect(p.photos, p.slug).toContain(`${p.slug}-${color}`);
-      else if (SINGLE_PHOTO_PRODUCTS.includes(p.slug)) expect(p.photos, p.slug).toEqual([`${p.slug}-1`]);
-      else expect(p.photos, p.slug).toEqual([`${p.slug}-1`, `${p.slug}-2`]);
-      for (const id of p.photos)
-        expect(id === `${p.slug}-1` || id === `${p.slug}-2` || p.colors.some((c) => id === `${p.slug}-${c}`), id).toBe(
-          true,
-        );
+      expect(p.photos[0], p.slug).toBe(`${p.slug}-clean`);
+      const room = p.photos.slice(1);
+      if (p.colors.length > 1) expect(room, p.slug).toEqual(p.colors.map((color) => `${p.slug}-${color}`));
+      else if (SINGLE_PHOTO_PRODUCTS.includes(p.slug)) expect(room, p.slug).toEqual([`${p.slug}-1`]);
+      else if (CLEAN_FROM_FIRST_ROOM_PHOTO.includes(p.slug)) expect(room, p.slug).toEqual([`${p.slug}-2`]);
+      else expect(room, p.slug).toEqual([`${p.slug}-1`, `${p.slug}-2`]);
       all.push(...p.photos);
     }
     for (const [slug, ids] of Object.entries(DEMO.seedPhotos)) {
-      expect(ids, slug).toEqual([`${slug}-1`, `${slug}-2`]);
+      expect(ids, slug).toEqual([`${slug}-clean`, `${slug}-1`, `${slug}-2`]);
       all.push(...ids);
     }
     for (const banner of DEMO.banners) all.push(banner.photo, ...(banner.mobilePhoto ? [banner.mobilePhoto] : []));

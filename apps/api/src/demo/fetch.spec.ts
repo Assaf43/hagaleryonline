@@ -42,6 +42,20 @@ function respond(body: Buffer, type: string): Response {
 }
 
 describe('fetchPhotos', () => {
+  it('pads a squareFit pad photo to a square JPEG with the corner colour', async () => {
+    const wide = await sharp({ create: { width: 40, height: 20, channels: 3, background: '#e0d0c0' } })
+      .png()
+      .toBuffer();
+    const impl = (async () => respond(wide, 'image/png')) as unknown as typeof fetch;
+    const r = await fetchPhotos([{ ...photo('w', `${U}w`), squareFit: 'pad' }], dir, impl);
+    expect(r).toMatchObject({ downloaded: 1, failed: [] });
+    expect(await readdir(join(dir, 'photos'))).toEqual(['w.jpg']);
+    const out = sharp(await readFile(join(dir, 'photos', 'w.jpg')));
+    expect(await out.metadata()).toMatchObject({ format: 'jpeg', width: 40, height: 40 });
+    const { channels } = await out.extract({ left: 0, top: 0, width: 40, height: 4 }).stats();
+    expect(channels.slice(0, 3).map((c) => Math.round(c.mean / 8))).toEqual([28, 26, 24]);
+  });
+
   it('downloads allow-listed photos with the extension from the content type', async () => {
     const jpg = await image('jpeg');
     const png = await image('png');

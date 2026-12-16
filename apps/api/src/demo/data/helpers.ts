@@ -9,11 +9,15 @@ export const DEMO_PROMO_PREFIX = 'הדגמה:';
 export const DEMO_SKU_PREFIX = 'DEMO-';
 
 /**
- * Photo ids of a product by the manifest convention: one colour-linked photo per colour (`<slug>-<colour>`) when the
- * product comes in several colours, otherwise two product-level photos (`<slug>-1`, `<slug>-2`).
+ * Photo ids of a product by the manifest convention: the clean product photo first (`<slug>-clean`, decision 116),
+ * then the room photos: one colour-linked photo per colour (`<slug>-<colour>`) when the product comes in several
+ * colours, otherwise two product-level photos (`<slug>-1`, `<slug>-2`).
  */
 export function photoIds(slug: string, colors: string[]): string[] {
-  return colors.length > 1 ? colors.map((color) => `${slug}-${color}`) : [`${slug}-1`, `${slug}-2`];
+  return [
+    `${slug}-clean`,
+    ...(colors.length > 1 ? colors.map((color) => `${slug}-${color}`) : [`${slug}-1`, `${slug}-2`]),
+  ];
 }
 
 /**

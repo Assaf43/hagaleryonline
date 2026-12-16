@@ -1,5 +1,1603 @@
 [
   {
+    "id": "agam-ceramic-vase-clean",
+    "target": {
+      "kind": "product",
+      "slug": "agam-ceramic-vase"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/traditional-vases-by-white-wall-19193216/",
+    "author": "Wolf Art",
+    "authorUrl": "https://www.pexels.com/@wolfart/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/19193216/pexels-photo-19193216.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 2869,
+    "height": 3825
+  },
+  {
+    "id": "alba-corner-sofa-clean",
+    "target": {
+      "kind": "product",
+      "slug": "alba-corner-sofa"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/gray-couch-beside-white-wall-7195873/",
+    "author": "Max Vakhtbovych",
+    "authorUrl": "https://www.pexels.com/@Artbovich/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/7195873/pexels-photo-7195873.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 7128,
+    "height": 4757
+  },
+  {
+    "id": "altea-open-wardrobe-clean",
+    "target": {
+      "kind": "product",
+      "slug": "altea-open-wardrobe"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/white-and-brown-clothes-hanging-on-gray-metal-rack-9594682/",
+    "author": "Ron Lach",
+    "authorUrl": "https://www.pexels.com/@ron-lach/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/9594682/pexels-photo-9594682.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 7952,
+    "height": 5304
+  },
+  {
+    "id": "arkiv-low-cabinet-clean",
+    "target": {
+      "kind": "product",
+      "slug": "arkiv-low-cabinet"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/brown-wooden-3-layer-drawer-12277199/",
+    "author": "dada _design",
+    "authorUrl": "https://www.pexels.com/@dada-_design-240566386/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/12277199/pexels-photo-12277199.jpeg?auto=compress&cs=tinysrgb&crop=left&fit=crop&w=1600&h=1600",
+    "width": 3840,
+    "height": 2160
+  },
+  {
+    "id": "atela-corner-desk-clean",
+    "target": {
+      "kind": "product",
+      "slug": "atela-corner-desk"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/laptop-on-deck-4386356/",
+    "author": "alleksana",
+    "authorUrl": "https://www.pexels.com/@alleksana/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/4386356/pexels-photo-4386356.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 5941,
+    "height": 3961
+  },
+  {
+    "id": "balta-wooden-desk-chair-clean",
+    "target": {
+      "kind": "product",
+      "slug": "balta-wooden-desk-chair"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/a-chair-beside-a-kitchen-counter-12277486/",
+    "author": "dada _design",
+    "authorUrl": "https://www.pexels.com/@dada-_design-240566386/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/12277486/pexels-photo-12277486.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 3840,
+    "height": 2160
+  },
+  {
+    "id": "boksa-wall-shelves-clean",
+    "target": {
+      "kind": "product",
+      "slug": "boksa-wall-shelves"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/shelves-in-domestic-kitchen-10476193/",
+    "author": "Natalya Sh",
+    "authorUrl": "https://www.pexels.com/@natalya-sh-83912098/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/10476193/pexels-photo-10476193.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 1989,
+    "height": 2989
+  },
+  {
+    "id": "bollo-round-kids-table-clean",
+    "target": {
+      "kind": "product",
+      "slug": "bollo-round-kids-table"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/wooden-table-and-chairs-12277247/",
+    "author": "dada _design",
+    "authorUrl": "https://www.pexels.com/@dada-_design-240566386/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/12277247/pexels-photo-12277247.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 3840,
+    "height": 2160
+  },
+  {
+    "id": "boxa-toy-storage-clean",
+    "target": {
+      "kind": "product",
+      "slug": "boxa-toy-storage"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/retro-toys-and-globe-on-cabinet-in-nursery-room-3932929/",
+    "author": "Tatiana Syrikova",
+    "authorUrl": "https://www.pexels.com/@tatianasyrikova/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/3932929/pexels-photo-3932929.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 2527,
+    "height": 3790
+  },
+  {
+    "id": "breska-oak-bed-clean",
+    "target": {
+      "kind": "product",
+      "slug": "breska-oak-bed"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/minimalist-bedroom-interior-with-wooden-bed-frame-41243070/",
+    "author": "GALERI CREATOR",
+    "authorUrl": "https://www.pexels.com/@RAUFIK/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/41243070/pexels-photo-41243070.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 3024,
+    "height": 4032
+  },
+  {
+    "id": "corva-oval-dining-table-clean",
+    "target": {
+      "kind": "product",
+      "slug": "corva-oval-dining-table"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/empty-white-chairs-beside-table-2995012/",
+    "author": "Tiana",
+    "authorUrl": "https://www.pexels.com/@tiana-18128/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/2995012/pexels-photo-2995012.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 3456,
+    "height": 5184
+  },
+  {
+    "id": "dorsa-ergonomic-chair-clean",
+    "target": {
+      "kind": "product",
+      "slug": "dorsa-ergonomic-chair"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/black-office-rolling-chair-beside-a-framed-painting-7602601/",
+    "author": "kaboompics",
+    "authorUrl": "https://www.pexels.com/@karola-g/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/7602601/pexels-photo-7602601.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 6529,
+    "height": 4353
+  },
+  {
+    "id": "dune-jute-rug-clean",
+    "target": {
+      "kind": "product",
+      "slug": "dune-jute-rug"
+    },
+    "role": "clean",
+    "cleanSource": "packshot",
+    "pageUrl": "https://www.pexels.com/photo/close-up-of-natural-braided-jute-texture-36319625/",
+    "author": "Jonathan Borba",
+    "authorUrl": "https://www.pexels.com/@jonathanborba/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/36319625/pexels-photo-36319625.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 1997,
+    "height": 2996
+  },
+  {
+    "id": "eira-wool-throw-clean",
+    "target": {
+      "kind": "product",
+      "slug": "eira-wool-throw"
+    },
+    "role": "clean",
+    "cleanSource": "tight-crop",
+    "pageUrl": "https://www.pexels.com/photo/code-ca242-and-link-in-bio-dandelion-blanket-throw-for-sofas-27515139/",
+    "author": "SlipcoverKAS .COM",
+    "authorUrl": "https://www.pexels.com/@slipcoverkas/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/27515139/pexels-photo-27515139.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4380,
+    "height": 6570
+  },
+  {
+    "id": "elva-walnut-display-cabinet-clean",
+    "target": {
+      "kind": "product",
+      "slug": "elva-walnut-display-cabinet"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/green-plant-on-white-ceramic-pot-beside-wooden-shelf-12278559/",
+    "author": "dada _design",
+    "authorUrl": "https://www.pexels.com/@dada-_design-240566386/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/12278559/pexels-photo-12278559.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 3840,
+    "height": 2160
+  },
+  {
+    "id": "esker-rattan-nightstand-clean",
+    "target": {
+      "kind": "product",
+      "slug": "esker-rattan-nightstand"
+    },
+    "role": "clean",
+    "cleanSource": "tight-crop",
+    "pageUrl": "https://www.pexels.com/photo/a-potted-plant-on-a-rattan-side-table-8989344/",
+    "author": "Hanna Pad",
+    "authorUrl": "https://www.pexels.com/@anna-nekrashevich/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/8989344/pexels-photo-8989344.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4160,
+    "height": 6240
+  },
+  {
+    "id": "etage-tall-bookcase-clean",
+    "target": {
+      "kind": "product",
+      "slug": "etage-tall-bookcase"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/white-wooden-shelf-with-books-and-flowers-8243002/",
+    "author": "Ron Lach",
+    "authorUrl": "https://www.pexels.com/@ron-lach/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/8243002/pexels-photo-8243002.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4021,
+    "height": 6031
+  },
+  {
+    "id": "fenna-metal-chair-clean",
+    "target": {
+      "kind": "product",
+      "slug": "fenna-metal-chair"
+    },
+    "role": "clean",
+    "cleanSource": "packshot",
+    "pageUrl": "https://www.pexels.com/photo/a-black-chair-near-the-metal-frame-on-a-white-surface-6800569/",
+    "author": "Ksenia Chernaya",
+    "authorUrl": "https://www.pexels.com/@KseniaChernaya/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/6800569/pexels-photo-6800569.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 2670,
+    "height": 4000
+  },
+  {
+    "id": "fjella-wardrobe-clean",
+    "target": {
+      "kind": "product",
+      "slug": "fjella-wardrobe"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/contemporary-minimalist-wooden-wardrobe-in-bedroom-38697208/",
+    "author": "McFollis",
+    "authorUrl": "https://www.pexels.com/@thisismcfollis/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/38697208/pexels-photo-38697208.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4480,
+    "height": 6720
+  },
+  {
+    "id": "fokus-desk-lamp-clean",
+    "target": {
+      "kind": "product",
+      "slug": "fokus-desk-lamp"
+    },
+    "role": "clean",
+    "cleanSource": "packshot",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/black-desk-lamp-on-white-wall-8263858/",
+    "author": "Prem Singh Tanwar",
+    "authorUrl": "https://www.pexels.com/@premsinghtanwar/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/8263858/pexels-photo-8263858.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 6720,
+    "height": 4480
+  },
+  {
+    "id": "gal-side-table-clean",
+    "target": {
+      "kind": "product",
+      "slug": "gal-side-table"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/stylish-side-table-with-potted-plant-decor-40376015/",
+    "author": "IRINA",
+    "authorUrl": "https://www.pexels.com/@irina-2159736725/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/40376015/pexels-photo-40376015.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 2252,
+    "height": 4000
+  },
+  {
+    "id": "gilboa-sofa-bed-clean",
+    "target": {
+      "kind": "product",
+      "slug": "gilboa-sofa-bed"
+    },
+    "role": "clean",
+    "cleanSource": "packshot",
+    "pageUrl": "https://www.pexels.com/photo/empty-white-leather-couch-10912069/",
+    "author": "Леся Терехова",
+    "authorUrl": "https://www.pexels.com/@3170155/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/10912069/pexels-photo-10912069.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4000,
+    "height": 6000
+  },
+  {
+    "id": "glasen-display-cabinet-clean",
+    "target": {
+      "kind": "product",
+      "slug": "glasen-display-cabinet"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/white-wooden-cabinet-with-drawers-7195588/",
+    "author": "Max Vakhtbovych",
+    "authorUrl": "https://www.pexels.com/@Artbovich/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/7195588/pexels-photo-7195588.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 4709,
+    "height": 3712
+  },
+  {
+    "id": "halde-walnut-dresser-clean",
+    "target": {
+      "kind": "product",
+      "slug": "halde-walnut-dresser"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/modern-wooden-cabinet-with-floral-decor-34558080/",
+    "author": "HONG SON",
+    "authorUrl": "https://www.pexels.com/@Hson/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/34558080/pexels-photo-34558080.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 3706,
+    "height": 5559
+  },
+  {
+    "id": "hermon-recliner-clean",
+    "target": {
+      "kind": "product",
+      "slug": "hermon-recliner"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/an-armchair-with-a-cushion-and-two-blank-picture-frames-hanging-on-a-white-wall-7318848/",
+    "author": "Angela Roma",
+    "authorUrl": "https://www.pexels.com/@angela-roma/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/7318848/pexels-photo-7318848.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 3149,
+    "height": 4813
+  },
+  {
+    "id": "kaiva-rattan-bed-clean",
+    "target": {
+      "kind": "product",
+      "slug": "kaiva-rattan-bed"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/pillows-on-the-bed-9565725/",
+    "author": "Taryn Elliott",
+    "authorUrl": "https://www.pexels.com/@taryn-elliott/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/9565725/pexels-photo-9565725.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 6000,
+    "height": 4000
+  },
+  {
+    "id": "keshet-wool-rug-clean",
+    "target": {
+      "kind": "product",
+      "slug": "keshet-wool-rug"
+    },
+    "role": "clean",
+    "cleanSource": "packshot",
+    "pageUrl": "https://www.pexels.com/photo/surface-of-textured-wool-carpet-as-background-7717498/",
+    "author": "Marina Leonova",
+    "authorUrl": "https://www.pexels.com/@marina-zasorina/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/7717498/pexels-photo-7717498.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4000,
+    "height": 2667
+  },
+  {
+    "id": "kikar-storage-ottoman-clean",
+    "target": {
+      "kind": "product",
+      "slug": "kikar-storage-ottoman"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/minimalist-boucle-seat-with-book-27495833/",
+    "author": "Lena Eggler",
+    "authorUrl": "https://www.pexels.com/@lena-eggler-470435844/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/27495833/pexels-photo-27495833.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4672,
+    "height": 7008
+  },
+  {
+    "id": "korda-woven-seat-chair-clean",
+    "target": {
+      "kind": "product",
+      "slug": "korda-woven-seat-chair"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/brown-wooden-chair-beside-white-wall-7193706/",
+    "author": "kaboompics",
+    "authorUrl": "https://www.pexels.com/@karola-g/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/7193706/pexels-photo-7193706.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 6720,
+    "height": 4480
+  },
+  {
+    "id": "korgi-storage-baskets-clean",
+    "target": {
+      "kind": "product",
+      "slug": "korgi-storage-baskets"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/a-woven-baskets-near-the-wall-12243540/",
+    "author": "EL The Explorer",
+    "authorUrl": "https://www.pexels.com/@elikamargaretha/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/12243540/pexels-photo-12243540.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 3252,
+    "height": 4878
+  },
+  {
+    "id": "leka-kids-table-set-clean",
+    "target": {
+      "kind": "product",
+      "slug": "leka-kids-table-set"
+    },
+    "role": "clean",
+    "cleanSource": "tight-crop",
+    "pageUrl": "https://www.pexels.com/photo/wooden-table-and-cabinet-near-the-glass-window-8923989/",
+    "author": "Mikhail Nilov",
+    "authorUrl": "https://www.pexels.com/@Mikhail-Nilov/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/8923989/pexels-photo-8923989.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4000,
+    "height": 6000
+  },
+  {
+    "id": "levant-modular-sofa-clean",
+    "target": {
+      "kind": "product",
+      "slug": "levant-modular-sofa"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/white-couch-on-wooden-floor-4352247/",
+    "author": "Maksim Goncharenok",
+    "authorUrl": "https://www.pexels.com/@maksgelatin/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/4352247/pexels-photo-4352247.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 3648,
+    "height": 5472
+  },
+  {
+    "id": "levka-farmhouse-dining-table-clean",
+    "target": {
+      "kind": "product",
+      "slug": "levka-farmhouse-dining-table"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/brown-wooden-table-and-chair-3685647/",
+    "author": "Mickey Cx",
+    "authorUrl": "https://www.pexels.com/@mickey-cx-1890554/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/3685647/pexels-photo-3685647.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 2992,
+    "height": 3990
+  },
+  {
+    "id": "lino-linen-cushion-clean",
+    "target": {
+      "kind": "product",
+      "slug": "lino-linen-cushion"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/white-throw-pillow-on-the-ground-6312044/",
+    "author": "KATRIN BOLOVTSOVA",
+    "authorUrl": "https://www.pexels.com/@ekaterina-bolovtsova/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/6312044/pexels-photo-6312044.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 5760,
+    "height": 3840
+  },
+  {
+    "id": "lira-dining-armchair-clean",
+    "target": {
+      "kind": "product",
+      "slug": "lira-dining-armchair"
+    },
+    "role": "clean",
+    "cleanSource": "packshot",
+    "pageUrl": "https://www.pexels.com/photo/ant-chair-on-white-background-7803376/",
+    "author": "Надежда Мустафаева",
+    "authorUrl": "https://www.pexels.com/@54514172/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/7803376/pexels-photo-7803376.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 1667,
+    "height": 2500
+  },
+  {
+    "id": "lumo-metal-bed-clean",
+    "target": {
+      "kind": "product",
+      "slug": "lumo-metal-bed"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/morning-sunlight-casting-shadows-on-minimalist-bed-31145678/",
+    "author": "Letícia Alvares",
+    "authorUrl": "https://www.pexels.com/@leticia-alvares-1805702/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/31145678/pexels-photo-31145678.jpeg?auto=compress&cs=tinysrgb&crop=bottom&fit=crop&w=1600&h=1600",
+    "width": 3840,
+    "height": 5760
+  },
+  {
+    "id": "luna-armchair-clean",
+    "target": {
+      "kind": "product",
+      "slug": "luna-armchair"
+    },
+    "role": "clean",
+    "cleanSource": "packshot",
+    "pageUrl": "https://www.pexels.com/photo/brown-armchair-in-close-up-shot-12269764/",
+    "author": "Esteban Santiago Gonzalez",
+    "authorUrl": "https://www.pexels.com/@esteban-santiago-gonzalez-239179106/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/12269764/pexels-photo-12269764.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 2000,
+    "height": 2000
+  },
+  {
+    "id": "lustra-rattan-pendant-clean",
+    "target": {
+      "kind": "product",
+      "slug": "lustra-rattan-pendant"
+    },
+    "role": "clean",
+    "cleanSource": "packshot",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/brown-pendant-light-3554241/",
+    "author": "Content Pixie",
+    "authorUrl": "https://www.pexels.com/@content-pixie-1405717/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/3554241/pexels-photo-3554241.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 6000,
+    "height": 4000
+  },
+  {
+    "id": "manto-executive-chair-clean",
+    "target": {
+      "kind": "product",
+      "slug": "manto-executive-chair"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/chair-with-black-seat-placed-against-brick-wall-6044923/",
+    "author": "Skylar Kang",
+    "authorUrl": "https://www.pexels.com/@skylar-kang/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/6044923/pexels-photo-6044923.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 2448,
+    "height": 3696
+  },
+  {
+    "id": "marea-dining-sideboard-clean",
+    "target": {
+      "kind": "product",
+      "slug": "marea-dining-sideboard"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/elegant-sideboard-with-floral-arrangement-and-artwork-34673859/",
+    "author": "betül nur akyürek",
+    "authorUrl": "https://www.pexels.com/@cileklipalet/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/34673859/pexels-photo-34673859.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 3840,
+    "height": 5760
+  },
+  {
+    "id": "marena-marble-dining-table-clean",
+    "target": {
+      "kind": "product",
+      "slug": "marena-marble-dining-table"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/interior-of-dining-table-with-chairs-and-vase-near-picture-4846455/",
+    "author": "Rachel Claire",
+    "authorUrl": "https://www.pexels.com/@rachel-claire/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/4846455/pexels-photo-4846455.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 1800,
+    "height": 2700
+  },
+  {
+    "id": "maya-two-seater-sofa-clean",
+    "target": {
+      "kind": "product",
+      "slug": "maya-two-seater-sofa"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/gray-couch-beside-a-wooden-side-table-12277216/",
+    "author": "dada _design",
+    "authorUrl": "https://www.pexels.com/@dada-_design-240566386/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/12277216/pexels-photo-12277216.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 3840,
+    "height": 2160
+  },
+  {
+    "id": "merida-fluted-dresser-clean",
+    "target": {
+      "kind": "product",
+      "slug": "merida-fluted-dresser"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/bedroom-interior-with-commode-and-mirror-in-house-5825577/",
+    "author": "Charlotte May",
+    "authorUrl": "https://www.pexels.com/@charlotte-may/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/5825577/pexels-photo-5825577.jpeg?auto=compress&cs=tinysrgb&crop=bottom&fit=crop&w=1600&h=1600",
+    "width": 3777,
+    "height": 5665
+  },
+  {
+    "id": "moss-boucle-cushion-clean",
+    "target": {
+      "kind": "product",
+      "slug": "moss-boucle-cushion"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/a-stack-of-throw-pillows-4271729/",
+    "author": "alleksana",
+    "authorUrl": "https://www.pexels.com/@alleksana/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/4271729/pexels-photo-4271729.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4000,
+    "height": 6000
+  },
+  {
+    "id": "negev-sideboard-clean",
+    "target": {
+      "kind": "product",
+      "slug": "negev-sideboard"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/wooden-sideboard-beside-white-armchair-12277129/",
+    "author": "dada _design",
+    "authorUrl": "https://www.pexels.com/@dada-_design-240566386/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/12277129/pexels-photo-12277129.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 3840,
+    "height": 2160
+  },
+  {
+    "id": "nido-floor-bed-clean",
+    "target": {
+      "kind": "product",
+      "slug": "nido-floor-bed"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/a-mattress-and-pillows-on-the-floor-9497355/",
+    "author": "Ron Lach",
+    "authorUrl": "https://www.pexels.com/@ron-lach/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/9497355/pexels-photo-9497355.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 3993,
+    "height": 5989
+  },
+  {
+    "id": "nika-wooden-chair-clean",
+    "target": {
+      "kind": "product",
+      "slug": "nika-wooden-chair"
+    },
+    "role": "clean",
+    "cleanSource": "packshot",
+    "pageUrl": "https://www.pexels.com/photo/a-wooden-chair-with-a-cushion-seat-11112733/",
+    "author": "Ksenia Chernaya",
+    "authorUrl": "https://www.pexels.com/@KseniaChernaya/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/11112733/pexels-photo-11112733.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 3496,
+    "height": 3496
+  },
+  {
+    "id": "nora-three-seater-sofa-clean",
+    "target": {
+      "kind": "product",
+      "slug": "nora-three-seater-sofa"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/a-gray-sofa-beside-a-wooden-table-12277196/",
+    "author": "dada _design",
+    "authorUrl": "https://www.pexels.com/@dada-_design-240566386/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/12277196/pexels-photo-12277196.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 3840,
+    "height": 2160
+  },
+  {
+    "id": "nota-writing-desk-clean",
+    "target": {
+      "kind": "product",
+      "slug": "nota-writing-desk"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/a-wooden-chair-near-notebooks-on-a-wooden-table-8250983/",
+    "author": "PNW Production",
+    "authorUrl": "https://www.pexels.com/@pnw-Prod/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/8250983/pexels-photo-8250983.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 3418,
+    "height": 5127
+  },
+  {
+    "id": "novela-velvet-bed-clean",
+    "target": {
+      "kind": "product",
+      "slug": "novela-velvet-bed"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/modern-cozy-bedroom-with-elegant-decor-31472231/",
+    "author": "Arlind D",
+    "authorUrl": "https://www.pexels.com/@ArlindPhotography/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/31472231/pexels-photo-31472231.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4000,
+    "height": 6000
+  },
+  {
+    "id": "ofek-table-lamp-clean",
+    "target": {
+      "kind": "product",
+      "slug": "ofek-table-lamp"
+    },
+    "role": "clean",
+    "cleanSource": "packshot",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/light-bulb-on-white-panel-1166643/",
+    "author": "Andreea Ch",
+    "authorUrl": "https://www.pexels.com/@andreea-ch-371539/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/1166643/pexels-photo-1166643.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 3984,
+    "height": 2656
+  },
+  {
+    "id": "olivo-walnut-dining-table-clean",
+    "target": {
+      "kind": "product",
+      "slug": "olivo-walnut-dining-table"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/empty-room-with-table-and-a-chair-8143709/",
+    "author": "Max Vakhtbovych",
+    "authorUrl": "https://www.pexels.com/@Artbovich/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/8143709/pexels-photo-8143709.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 7360,
+    "height": 4912
+  },
+  {
+    "id": "oren-oval-coffee-table-clean",
+    "target": {
+      "kind": "product",
+      "slug": "oren-oval-coffee-table"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/white-minimalist-table-with-a-vase-and-a-cup-20268818/",
+    "author": "Valeria Boltneva",
+    "authorUrl": "https://www.pexels.com/@Valeriya/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/20268818/pexels-photo-20268818.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 8192,
+    "height": 5464
+  },
+  {
+    "id": "ori-swivel-armchair-clean",
+    "target": {
+      "kind": "product",
+      "slug": "ori-swivel-armchair"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/white-and-brown-armchair-beside-white-wall-6707630/",
+    "author": "Mikhail Nilov",
+    "authorUrl": "https://www.pexels.com/@Mikhail-Nilov/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/6707630/pexels-photo-6707630.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4000,
+    "height": 6000
+  },
+  {
+    "id": "orlo-standing-desk-clean",
+    "target": {
+      "kind": "product",
+      "slug": "orlo-standing-desk"
+    },
+    "role": "clean",
+    "cleanSource": "packshot",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/a-white-height-adjustable-desk-8001034/",
+    "author": "Pavel Danilyuk",
+    "authorUrl": "https://www.pexels.com/@pavel-danilyuk/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/8001034/pexels-photo-8001034.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 5192,
+    "height": 3466
+  },
+  {
+    "id": "ovalia-floor-mirror-clean",
+    "target": {
+      "kind": "product",
+      "slug": "ovalia-floor-mirror"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/bed-reflection-in-mirror-21852583/",
+    "author": "cami",
+    "authorUrl": "https://www.pexels.com/@casnafu/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/21852583/pexels-photo-21852583.jpeg?auto=compress&cs=tinysrgb&h=2000",
+    "width": 1920,
+    "height": 2880
+  },
+  {
+    "id": "piko-swivel-bar-stool-clean",
+    "target": {
+      "kind": "product",
+      "slug": "piko-swivel-bar-stool"
+    },
+    "role": "clean",
+    "cleanSource": "packshot",
+    "pageUrl": "https://www.pexels.com/photo/black-bar-stool-7897069/",
+    "author": "Ahmet Atak",
+    "authorUrl": "https://www.pexels.com/@ahmet-atak-44736573/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/7897069/pexels-photo-7897069.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 3734,
+    "height": 5600
+  },
+  {
+    "id": "pilvi-nightstand-clean",
+    "target": {
+      "kind": "product",
+      "slug": "pilvi-nightstand"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/furniture-in-bedroom-18071794/",
+    "author": "Jaycee300s",
+    "authorUrl": "https://www.pexels.com/@jaycee300s-3059779/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/18071794/pexels-photo-18071794.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4160,
+    "height": 4659
+  },
+  {
+    "id": "prikka-kids-rug-clean",
+    "target": {
+      "kind": "product",
+      "slug": "prikka-kids-rug"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/minimalist-christmas-decor-with-nutcracker-and-tree-29598872/",
+    "author": "Raymond Petrik",
+    "authorUrl": "https://www.pexels.com/@raymondpetrikk/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/29598872/pexels-photo-29598872.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 3648,
+    "height": 5472
+  },
+  {
+    "id": "puff-ottoman-clean",
+    "target": {
+      "kind": "product",
+      "slug": "puff-ottoman"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/ottoman-stool-a-sofa-and-a-potted-plant-on-a-tiled-floor-19268316/",
+    "author": "Vandana Vankhede",
+    "authorUrl": "https://www.pexels.com/@vandana-vankhede-322740014/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/19268316/pexels-photo-19268316.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 2267,
+    "height": 3388
+  },
+  {
+    "id": "ramma-metal-shelving-clean",
+    "target": {
+      "kind": "product",
+      "slug": "ramma-metal-shelving"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/books-and-speakers-on-black-wooden-shelf-683929/",
+    "author": "祝 鹤槐",
+    "authorUrl": "https://www.pexels.com/@zhuhehuai/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/683929/pexels-photo-683929.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 6000,
+    "height": 4000
+  },
+  {
+    "id": "roma-chaise-sofa-clean",
+    "target": {
+      "kind": "product",
+      "slug": "roma-chaise-sofa"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/a-cozy-living-room-near-the-kitchen-with-cabinets-7587779/",
+    "author": "Max Vakhtbovych",
+    "authorUrl": "https://www.pexels.com/@Artbovich/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/7587779/pexels-photo-7587779.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 7360,
+    "height": 4912
+  },
+  {
+    "id": "ronda-round-mirror-clean",
+    "target": {
+      "kind": "product",
+      "slug": "ronda-round-mirror"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/reflected-interior-with-world-map-art-and-vase-34636326/",
+    "author": "Franco Garcia",
+    "authorUrl": "https://www.pexels.com/@francogarciafilms/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/34636326/pexels-photo-34636326.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 5582,
+    "height": 3721
+  },
+  {
+    "id": "rova-round-nightstand-clean",
+    "target": {
+      "kind": "product",
+      "slug": "rova-round-nightstand"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/coffee-in-different-cups-on-small-table-4195598/",
+    "author": "kaboompics",
+    "authorUrl": "https://www.pexels.com/@karola-g/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/4195598/pexels-photo-4195598.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4306,
+    "height": 6459
+  },
+  {
+    "id": "sela-marble-coffee-table-clean",
+    "target": {
+      "kind": "product",
+      "slug": "sela-marble-coffee-table"
+    },
+    "role": "clean",
+    "cleanSource": "tight-crop",
+    "pageUrl": "https://www.pexels.com/photo/cookies-and-cup-of-coffee-on-marble-table-placed-near-sofa-in-elegant-apartment-6283839/",
+    "author": "Max Vakhtbovych",
+    "authorUrl": "https://www.pexels.com/@Artbovich/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/6283839/pexels-photo-6283839.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 3455,
+    "height": 4725
+  },
+  {
+    "id": "sevo-upholstered-office-chair-clean",
+    "target": {
+      "kind": "product",
+      "slug": "sevo-upholstered-office-chair"
+    },
+    "role": "clean",
+    "cleanSource": "packshot",
+    "pageUrl": "https://www.pexels.com/photo/bouquet-on-chair-7303462/",
+    "author": "Cup of Couple",
+    "authorUrl": "https://www.pexels.com/@cup-of-couple/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/7303462/pexels-photo-7303462.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4331,
+    "height": 6496
+  },
+  {
+    "id": "shaked-three-seater-sofa-clean",
+    "target": {
+      "kind": "product",
+      "slug": "shaked-three-seater-sofa"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/a-white-sofa-beside-a-side-table-12285890/",
+    "author": "dada _design",
+    "authorUrl": "https://www.pexels.com/@dada-_design-240566386/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/12285890/pexels-photo-12285890.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 3840,
+    "height": 2160
+  },
+  {
+    "id": "shir-floor-lamp-clean",
+    "target": {
+      "kind": "product",
+      "slug": "shir-floor-lamp"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/white-and-brown-table-lamp-6633445/",
+    "author": "Cup of Couple",
+    "authorUrl": "https://www.pexels.com/@cup-of-couple/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/6633445/pexels-photo-6633445.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4480,
+    "height": 6720
+  },
+  {
+    "id": "sirka-rattan-mirror-clean",
+    "target": {
+      "kind": "product",
+      "slug": "sirka-rattan-mirror"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/white-furniture-and-a-round-mirror-in-a-room-18955829/",
+    "author": "Dominika Poláková",
+    "authorUrl": "https://www.pexels.com/@dominika-polakova-719696518/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/18955829/pexels-photo-18955829.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4480,
+    "height": 6720
+  },
+  {
+    "id": "sitta-kids-chair-clean",
+    "target": {
+      "kind": "product",
+      "slug": "sitta-kids-chair"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/white-wooden-chair-in-grayscale-photography-11770741/",
+    "author": "Alin Luna",
+    "authorUrl": "https://www.pexels.com/@alinluna/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/11770741/pexels-photo-11770741.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 3456,
+    "height": 5184
+  },
+  {
+    "id": "skala-backless-stool-clean",
+    "target": {
+      "kind": "product",
+      "slug": "skala-backless-stool"
+    },
+    "role": "clean",
+    "cleanSource": "packshot",
+    "pageUrl": "https://www.pexels.com/photo/minimalist-photography-of-a-single-stool-36344673/",
+    "author": "Bruno Casttro",
+    "authorUrl": "https://www.pexels.com/@brunounreal/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/36344673/pexels-photo-36344673.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4000,
+    "height": 6000
+  },
+  {
+    "id": "skora-sliding-wardrobe-clean",
+    "target": {
+      "kind": "product",
+      "slug": "skora-sliding-wardrobe"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/potted-codiaeum-variegatum-plant-placed-near-wardrobe-in-room-6508343/",
+    "author": "Max Vakhtbovych",
+    "authorUrl": "https://www.pexels.com/@Artbovich/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/6508343/pexels-photo-6508343.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4396,
+    "height": 6018
+  },
+  {
+    "id": "skriva-oak-desk-clean",
+    "target": {
+      "kind": "product",
+      "slug": "skriva-oak-desk"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/gray-laptop-on-white-table-8004074/",
+    "author": "Darina Belonogova",
+    "authorUrl": "https://www.pexels.com/@darina-belonogova/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/8004074/pexels-photo-8004074.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 2333,
+    "height": 3500
+  },
+  {
+    "id": "solven-upholstered-bed-clean",
+    "target": {
+      "kind": "product",
+      "slug": "solven-upholstered-bed"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/modern-minimalist-bedroom-with-cozy-decor-31472230/",
+    "author": "Arlind D",
+    "authorUrl": "https://www.pexels.com/@ArlindPhotography/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/31472230/pexels-photo-31472230.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4000,
+    "height": 6000
+  },
+  {
+    "id": "stola-dining-table-clean",
+    "target": {
+      "kind": "product",
+      "slug": "stola-dining-table"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/two-padded-chairs-and-a-table-14917598/",
+    "author": "Iryna Varanovich",
+    "authorUrl": "https://www.pexels.com/@Luchik/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/14917598/pexels-photo-14917598.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 2183,
+    "height": 2911
+  },
+  {
+    "id": "tal-sideboard-clean",
+    "target": {
+      "kind": "product",
+      "slug": "tal-sideboard"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/brown-wooden-sideboard-beside-a-white-chair-12277013/",
+    "author": "dada _design",
+    "authorUrl": "https://www.pexels.com/@dada-_design-240566386/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/12277013/pexels-photo-12277013.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 3840,
+    "height": 2160
+  },
+  {
+    "id": "tavor-corner-sofa-clean",
+    "target": {
+      "kind": "product",
+      "slug": "tavor-corner-sofa"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/a-sofa-in-a-living-room-11833895/",
+    "author": "Engin Akyurt",
+    "authorUrl": "https://www.pexels.com/@enginakyurt/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/11833895/pexels-photo-11833895.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 8944,
+    "height": 6708
+  },
+  {
+    "id": "tidlo-wall-nightstand-clean",
+    "target": {
+      "kind": "product",
+      "slug": "tidlo-wall-nightstand"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "pageUrl": "https://www.pexels.com/photo/white-table-lamp-on-top-of-nightstand-2082092/",
+    "author": "Dmitry Zvolskiy",
+    "authorUrl": "https://www.pexels.com/@zvolskiy/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/2082092/pexels-photo-2082092.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4912,
+    "height": 7360
+  },
+  {
+    "id": "tippa-bunk-bed-clean",
+    "target": {
+      "kind": "product",
+      "slug": "tippa-bunk-bed"
+    },
+    "role": "clean",
+    "cleanSource": "tight-crop",
+    "pageUrl": "https://www.pexels.com/photo/close-up-of-bunk-bed-5137981/",
+    "author": "cottonbro studio",
+    "authorUrl": "https://www.pexels.com/@cottonbro/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/5137981/pexels-photo-5137981.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4125,
+    "height": 6187
+  },
+  {
+    "id": "tova-bar-stool-clean",
+    "target": {
+      "kind": "product",
+      "slug": "tova-bar-stool"
+    },
+    "role": "clean",
+    "cleanSource": "tight-crop",
+    "pageUrl": "https://www.pexels.com/photo/cozy-interior-with-wooden-bar-stools-34244678/",
+    "author": "Usman AbdulrasheedGambo",
+    "authorUrl": "https://www.pexels.com/@theonlyabdulla/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/34244678/pexels-photo-34244678.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 5464,
+    "height": 8192
+  },
+  {
+    "id": "valma-wool-rug-clean",
+    "target": {
+      "kind": "product",
+      "slug": "valma-wool-rug"
+    },
+    "role": "clean",
+    "cleanSource": "packshot",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/a-white-wall-with-circles-on-it-28379858/",
+    "author": "Beyzanur K.",
+    "authorUrl": "https://www.pexels.com/@thefullonmonet/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/28379858/pexels-photo-28379858.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 7000,
+    "height": 4667
+  },
+  {
+    "id": "varda-six-drawer-dresser-clean",
+    "target": {
+      "kind": "product",
+      "slug": "varda-six-drawer-dresser"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/a-green-plant-over-a-drawer-4185556/",
+    "author": "Damian Apanasowicz",
+    "authorUrl": "https://www.pexels.com/@damianapanasowicz/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/4185556/pexels-photo-4185556.jpeg?auto=compress&cs=tinysrgb&h=2000",
+    "width": 3648,
+    "height": 5472
+  },
+  {
+    "id": "vello-upholstered-chair-clean",
+    "target": {
+      "kind": "product",
+      "slug": "vello-upholstered-chair"
+    },
+    "role": "clean",
+    "cleanSource": "tight-crop",
+    "pageUrl": "https://www.pexels.com/photo/elegant-wooden-dining-chair-in-modern-interior-36718705/",
+    "author": "Waqas ilyas",
+    "authorUrl": "https://www.pexels.com/@waqas-ilyas-81841622/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/36718705/pexels-photo-36718705.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=1600&h=1600",
+    "width": 4000,
+    "height": 6000
+  },
+  {
+    "id": "zayit-side-table-clean",
+    "target": {
+      "kind": "product",
+      "slug": "zayit-side-table"
+    },
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "pageUrl": "https://www.pexels.com/photo/a-wooden-side-table-with-a-glass-of-water-8251682/",
+    "author": "PNW Production",
+    "authorUrl": "https://www.pexels.com/@pnw-Prod/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/photos/8251682/pexels-photo-8251682.jpeg?auto=compress&cs=tinysrgb&w=2000",
+    "width": 4000,
+    "height": 2667
+  },
+  {
+    "id": "molni-house-bed-clean",
+    "target": {
+      "kind": "product",
+      "slug": "molni-house-bed"
+    },
+    "pageUrl": "https://unsplash.com/photos/brown-wooden-door-near-white-wall-liEmt5SChxY",
+    "author": "Collov Home Design",
+    "authorUrl": "https://unsplash.com/@collovhome",
+    "source": "unsplash",
+    "licenseName": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license",
+    "downloadUrl": "https://images.unsplash.com/photo-1600214859516-98999dba7cf1?fm=jpg&q=80&fit=crop&w=1600&h=1600",
+    "width": 4000,
+    "height": 3000,
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "description": "White house-shaped loft bed in a kids room"
+  },
+  {
+    "id": "koja-storage-kids-bed-clean",
+    "target": {
+      "kind": "product",
+      "slug": "koja-storage-kids-bed"
+    },
+    "pageUrl": "https://unsplash.com/photos/a-room-with-a-bed-and-a-desk-in-it-ceswg6SnIaM",
+    "author": "Lisa Anna",
+    "authorUrl": "https://unsplash.com/@lisaanna195",
+    "source": "unsplash",
+    "licenseName": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license",
+    "downloadUrl": "https://images.unsplash.com/photo-1734965158364-eb3391ffa0d6?fm=jpg&q=80&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.6&fp-z=1.5&w=1600&h=1600",
+    "width": 6000,
+    "height": 4000,
+    "role": "clean",
+    "cleanSource": "tight-crop",
+    "description": "White daybed with drawers in a kids room"
+  },
+  {
+    "id": "garda-kids-wardrobe-clean",
+    "target": {
+      "kind": "product",
+      "slug": "garda-kids-wardrobe"
+    },
+    "pageUrl": "https://unsplash.com/photos/modern-entryway-with-white-closet-and-green-stool-qBViGIC3oYs",
+    "author": "Aleksandra Dementeva",
+    "authorUrl": "https://unsplash.com/@alexphotogram",
+    "source": "unsplash",
+    "licenseName": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license",
+    "downloadUrl": "https://images.unsplash.com/photo-1758975715211-3f56eb1056ab?fm=jpg&q=80&fit=max&w=2000&h=2000",
+    "width": 4160,
+    "height": 6240,
+    "role": "clean",
+    "cleanSource": "plain-background",
+    "squareFit": "pad",
+    "description": "White two-door wardrobe with black knobs beside a stool"
+  },
+  {
     "id": "solven-upholstered-bed-gray",
     "target": {
       "kind": "product",
@@ -15,7 +1613,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1722349670328-1fdd226e6eeb?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6000,
     "height": 3999,
-    "description": "Gray upholstered bed with white bedding and nightstands"
+    "description": "Gray upholstered bed with white bedding and nightstands",
+    "role": "room"
   },
   {
     "id": "solven-upholstered-bed-beige",
@@ -33,7 +1632,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1634719612137-970e8a7077d5?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2739,
     "height": 3391,
-    "description": "Beige upholstered headboard bed in a calm bedroom"
+    "description": "Beige upholstered headboard bed in a calm bedroom",
+    "role": "room"
   },
   {
     "id": "breska-oak-bed-natural-oak",
@@ -51,7 +1651,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1663337049364-5c6ba8ba1e78?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5000,
     "height": 3333,
-    "description": "Light natural oak wood bed with linen bedding"
+    "description": "Light natural oak wood bed with linen bedding",
+    "role": "room"
   },
   {
     "id": "breska-oak-bed-walnut",
@@ -69,7 +1670,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1658595148963-13b7da6dcd6d?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5962,
     "height": 3975,
-    "description": "Dark brown solid wood beds with white bedding"
+    "description": "Dark brown solid wood beds with white bedding",
+    "role": "room"
   },
   {
     "id": "lumo-metal-bed-black",
@@ -87,7 +1689,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1679257809469-821ab5a8a037?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4032,
     "height": 3024,
-    "description": "Black metal frame bed in a bright bedroom"
+    "description": "Black metal frame bed in a bright bedroom",
+    "role": "room"
   },
   {
     "id": "lumo-metal-bed-white",
@@ -105,7 +1708,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1623111771662-43bc41429d82?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5472,
     "height": 3648,
-    "description": "White metal frame bed with white linen"
+    "description": "White metal frame bed with white linen",
+    "role": "room"
   },
   {
     "id": "kaiva-rattan-bed-1",
@@ -122,7 +1726,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1655146293237-7a8404e0fc6b?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5898,
     "height": 4160,
-    "description": "Round rattan headboard on a bed, natural tones"
+    "description": "Round rattan headboard on a bed, natural tones",
+    "role": "room"
   },
   {
     "id": "kaiva-rattan-bed-2",
@@ -139,7 +1744,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1647870988181-5298e3b9036e?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3024,
     "height": 3121,
-    "description": "Rattan headboard bed with nightstand and lamp"
+    "description": "Rattan headboard bed with nightstand and lamp",
+    "role": "room"
   },
   {
     "id": "novela-velvet-bed-1",
@@ -156,7 +1762,8 @@
     "downloadUrl": "https://images.unsplash.com/flagged/photo-1575517111839-3a3843ee7f5d?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6000,
     "height": 4000,
-    "description": "Teal velvet tufted headboard with white bedding"
+    "description": "Teal velvet tufted headboard with white bedding",
+    "role": "room"
   },
   {
     "id": "novela-velvet-bed-2",
@@ -173,7 +1780,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1742319096912-7bb94fdfeb03?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5922,
     "height": 3948,
-    "description": "Gray velvet upholstered bed in a modern bedroom"
+    "description": "Gray velvet upholstered bed in a modern bedroom",
+    "role": "room"
   },
   {
     "id": "pilvi-nightstand-white",
@@ -191,7 +1799,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1779239358770-0057b76bdef0?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4000,
     "height": 6000,
-    "description": "White nightstand with lamp beside a gray wall bed"
+    "description": "White nightstand with lamp beside a gray wall bed",
+    "role": "room"
   },
   {
     "id": "pilvi-nightstand-natural-oak",
@@ -209,7 +1818,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1780672823770-dc40e2181cdf?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3943,
     "height": 5915,
-    "description": "Light oak nightstand with white lamp beside a bed"
+    "description": "Light oak nightstand with white lamp beside a bed",
+    "role": "room"
   },
   {
     "id": "tidlo-wall-nightstand-1",
@@ -226,7 +1836,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1771287490579-afd6e8d3c09a?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2832,
     "height": 4240,
-    "description": "Wall-mounted walnut drawer nightstand with framed art"
+    "description": "Wall-mounted walnut drawer nightstand with framed art",
+    "role": "room"
   },
   {
     "id": "tidlo-wall-nightstand-2",
@@ -243,7 +1854,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1589816627974-0b199e9464b7?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4517,
     "height": 3000,
-    "description": "Floating wooden shelf with books beside a bed"
+    "description": "Floating wooden shelf with books beside a bed",
+    "role": "room"
   },
   {
     "id": "rova-round-nightstand-1",
@@ -260,7 +1872,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1740595105116-416c47f6b220?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4128,
     "height": 6192,
-    "description": "White round pedestal table with flowers and candles"
+    "description": "White round pedestal table with flowers and candles",
+    "role": "room"
   },
   {
     "id": "rova-round-nightstand-2",
@@ -277,7 +1890,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1499933374294-4584851497cc?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2448,
     "height": 3264,
-    "description": "White round bedside table with alarm clock by a bed"
+    "description": "White round bedside table with alarm clock by a bed",
+    "role": "room"
   },
   {
     "id": "esker-rattan-nightstand-1",
@@ -294,7 +1908,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1642591564038-025c49e12ad3?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2268,
     "height": 4032,
-    "description": "Rattan front wooden cabinet nightstand with a plant"
+    "description": "Rattan front wooden cabinet nightstand with a plant",
+    "role": "room"
   },
   {
     "id": "esker-rattan-nightstand-2",
@@ -311,7 +1926,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1721743141819-c20bbc1ad5b3?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4000,
     "height": 6000,
-    "description": "Rattan nightstand with candles beside a white bed"
+    "description": "Rattan nightstand with candles beside a white bed",
+    "role": "room"
   },
   {
     "id": "varda-six-drawer-dresser-white",
@@ -329,7 +1945,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1690310588492-fc8f92bff323?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3976,
     "height": 2651,
-    "description": "Pale gray-white six drawer dresser under a framed picture"
+    "description": "Pale gray-white six drawer dresser under a framed picture",
+    "role": "room"
   },
   {
     "id": "fjella-wardrobe-white",
@@ -347,7 +1964,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1769690398694-9c5d5ca4b4ea?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4160,
     "height": 6240,
-    "description": "Large white wardrobe with flat doors in a bedroom"
+    "description": "Large white wardrobe with flat doors in a bedroom",
+    "role": "room"
   },
   {
     "id": "varda-six-drawer-dresser-natural-oak",
@@ -365,7 +1983,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1771039753521-fad683e5e091?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5352,
     "height": 9520,
-    "description": "Light natural oak chest of drawers"
+    "description": "Light natural oak chest of drawers",
+    "role": "room"
   },
   {
     "id": "halde-walnut-dresser-1",
@@ -382,7 +2001,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1579656381254-1a60dc1ee3f4?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3597,
     "height": 5395,
-    "description": "Dark walnut wood dresser with brass handles"
+    "description": "Dark walnut wood dresser with brass handles",
+    "role": "room"
   },
   {
     "id": "halde-walnut-dresser-2",
@@ -399,7 +2019,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1579283111509-855c7eea1c49?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3296,
     "height": 4863,
-    "description": "Walnut dresser in a room with plants"
+    "description": "Walnut dresser in a room with plants",
+    "role": "room"
   },
   {
     "id": "merida-fluted-dresser-1",
@@ -416,7 +2037,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1724920190056-8746b87686b3?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3264,
     "height": 4928,
-    "description": "Light wood fluted slat cabinet front, natural tone"
+    "description": "Light wood fluted slat cabinet front, natural tone",
+    "role": "room"
   },
   {
     "id": "merida-fluted-dresser-2",
@@ -433,7 +2055,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1637873208775-65190a1662a3?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4331,
     "height": 2772,
-    "description": "Light wood fluted cabinet top with an open book"
+    "description": "Light wood fluted cabinet top with an open book",
+    "role": "room"
   },
   {
     "id": "fjella-wardrobe-natural-oak",
@@ -451,7 +2074,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1784651858840-0f077fad4e1e?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4480,
     "height": 6720,
-    "description": "Large light oak wardrobe with black handles"
+    "description": "Large light oak wardrobe with black handles",
+    "role": "room"
   },
   {
     "id": "altea-open-wardrobe-1",
@@ -468,7 +2092,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1791140842017-ff731195de5c?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2800,
     "height": 4200,
-    "description": "Open walk-in wardrobe with wooden shelves and hanging clothes"
+    "description": "Open walk-in wardrobe with wooden shelves and hanging clothes",
+    "role": "room"
   },
   {
     "id": "altea-open-wardrobe-2",
@@ -485,7 +2110,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1791357601282-aadb52b7d42c?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 7008,
     "height": 4672,
-    "description": "Open light wood closet with clothes on hangers"
+    "description": "Open light wood closet with clothes on hangers",
+    "role": "room"
   },
   {
     "id": "skora-sliding-wardrobe-1",
@@ -502,7 +2128,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1721901944646-8b7da57bea7e?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6000,
     "height": 4000,
-    "description": "White sliding door wardrobe with open section"
+    "description": "White sliding door wardrobe with open section",
+    "role": "room"
   },
   {
     "id": "skora-sliding-wardrobe-2",
@@ -519,7 +2146,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1721738857271-fd23c67e7425?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4000,
     "height": 6000,
-    "description": "White sliding wardrobe doors in a bedroom"
+    "description": "White sliding wardrobe doors in a bedroom",
+    "role": "room"
   },
   {
     "id": "ovalia-floor-mirror-1",
@@ -536,7 +2164,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1706720744572-a8bbba336cb6?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4178,
     "height": 5570,
-    "description": "Tall oval mirror with plants in a white room"
+    "description": "Tall oval mirror with plants in a white room",
+    "role": "room"
   },
   {
     "id": "ovalia-floor-mirror-2",
@@ -553,7 +2182,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1774427666971-59249b21cbbc?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4160,
     "height": 6240,
-    "description": "Slim tall oval mirror in a minimalist bedroom"
+    "description": "Slim tall oval mirror in a minimalist bedroom",
+    "role": "room"
   },
   {
     "id": "ronda-round-mirror-1",
@@ -570,7 +2200,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1617228206053-477863025d9c?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6463,
     "height": 4402,
-    "description": "Round black framed wall mirror beside a plant"
+    "description": "Round black framed wall mirror beside a plant",
+    "role": "room"
   },
   {
     "id": "ronda-round-mirror-2",
@@ -587,7 +2218,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1618220252344-8ec99ec624b1?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 7680,
     "height": 7680,
-    "description": "Round wood framed mirror in a bright hallway"
+    "description": "Round wood framed mirror in a bright hallway",
+    "role": "room"
   },
   {
     "id": "sirka-rattan-mirror-1",
@@ -604,7 +2236,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1597300342907-67796cee077a?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4256,
     "height": 6458,
-    "description": "Round rattan sunburst wall mirror, natural"
+    "description": "Round rattan sunburst wall mirror, natural",
+    "role": "room"
   },
   {
     "id": "sirka-rattan-mirror-2",
@@ -621,24 +2254,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1769501203603-bedccb3e5c8e?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3240,
     "height": 4050,
-    "description": "Rattan mirrors on a wall above a dining table"
-  },
-  {
-    "id": "molni-house-bed-1",
-    "target": {
-      "kind": "product",
-      "slug": "molni-house-bed"
-    },
-    "pageUrl": "https://unsplash.com/photos/brown-wooden-door-near-white-wall-liEmt5SChxY",
-    "author": "Collov Home Design",
-    "authorUrl": "https://unsplash.com/@collovhome",
-    "source": "unsplash",
-    "licenseName": "Unsplash License",
-    "licenseUrl": "https://unsplash.com/license",
-    "downloadUrl": "https://images.unsplash.com/photo-1600214859516-98999dba7cf1?fm=jpg&q=80&fit=max&w=2000&h=2000",
-    "width": 4000,
-    "height": 3000,
-    "description": "White house-shaped loft bed in a kids room"
+    "description": "Rattan mirrors on a wall above a dining table",
+    "role": "room"
   },
   {
     "id": "molni-house-bed-2",
@@ -655,7 +2272,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1691751941402-f17f029c1b7f?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 7952,
     "height": 5304,
-    "description": "Light kids bed with a plush bear in a white room"
+    "description": "Light kids bed with a plush bear in a white room",
+    "role": "room"
   },
   {
     "id": "tippa-bunk-bed-1",
@@ -672,7 +2290,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1723258343563-7d71a55d6dfa?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6000,
     "height": 4002,
-    "description": "White bunk bed in a bedroom with a couch"
+    "description": "White bunk bed in a bedroom with a couch",
+    "role": "room"
   },
   {
     "id": "tippa-bunk-bed-2",
@@ -689,7 +2308,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1721743169043-dda0212ce3d4?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6000,
     "height": 4000,
-    "description": "Black metal bunk bed in a bedroom with a rug"
+    "description": "Black metal bunk bed in a bedroom with a rug",
+    "role": "room"
   },
   {
     "id": "nido-floor-bed-1",
@@ -706,7 +2326,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1556265617-02021d9b0fa5?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5184,
     "height": 3456,
-    "description": "Low white toddler bed with a canopy, pink room"
+    "description": "Low white toddler bed with a canopy, pink room",
+    "role": "room"
   },
   {
     "id": "nido-floor-bed-2",
@@ -723,24 +2344,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1744187170989-0da1811af435?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6048,
     "height": 4024,
-    "description": "Two low beds with light wood headboards in an empty room"
-  },
-  {
-    "id": "koja-storage-kids-bed-1",
-    "target": {
-      "kind": "product",
-      "slug": "koja-storage-kids-bed"
-    },
-    "pageUrl": "https://unsplash.com/photos/a-room-with-a-bed-and-a-desk-in-it-ceswg6SnIaM",
-    "author": "Lisa Anna",
-    "authorUrl": "https://unsplash.com/@lisaanna195",
-    "source": "unsplash",
-    "licenseName": "Unsplash License",
-    "licenseUrl": "https://unsplash.com/license",
-    "downloadUrl": "https://images.unsplash.com/photo-1734965158364-eb3391ffa0d6?fm=jpg&q=80&fit=max&w=2000&h=2000",
-    "width": 6000,
-    "height": 4000,
-    "description": "White daybed with drawers in a kids room"
+    "description": "Two low beds with light wood headboards in an empty room",
+    "role": "room"
   },
   {
     "id": "koja-storage-kids-bed-2",
@@ -757,7 +2362,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1721739225998-99999ac73238?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6000,
     "height": 4000,
-    "description": "Small bed with white drawer chest in a gray room"
+    "description": "Small bed with white drawer chest in a gray room",
+    "role": "room"
   },
   {
     "id": "sitta-kids-chair-1",
@@ -774,7 +2380,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1553032321-a4f93d3b5099?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3694,
     "height": 5743,
-    "description": "Small wooden child chair, close up"
+    "description": "Small wooden child chair, close up",
+    "role": "room"
   },
   {
     "id": "leka-kids-table-set-2",
@@ -791,7 +2398,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1763310225230-6e15b125935a?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5994,
     "height": 3994,
-    "description": "Empty playroom with small white tables and chairs"
+    "description": "Empty playroom with small white tables and chairs",
+    "role": "room"
   },
   {
     "id": "leka-kids-table-set-1",
@@ -808,7 +2416,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1632210510762-743f33b1c854?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5333,
     "height": 3000,
-    "description": "Wooden round table with pink chairs, bright room"
+    "description": "Wooden round table with pink chairs, bright room",
+    "role": "room"
   },
   {
     "id": "bollo-round-kids-table-1",
@@ -825,7 +2434,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1605239435870-67df4c54a0b3?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5814,
     "height": 3876,
-    "description": "Small round wooden table with a vase and white chairs"
+    "description": "Small round wooden table with a vase and white chairs",
+    "role": "room"
   },
   {
     "id": "bollo-round-kids-table-2",
@@ -842,7 +2452,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1659629150656-b6f87bd86954?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4454,
     "height": 5567,
-    "description": "Small round yellow kids stool with plastic cups"
+    "description": "Small round yellow kids stool with plastic cups",
+    "role": "room"
   },
   {
     "id": "boxa-toy-storage-1",
@@ -859,7 +2470,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1769690398992-dfafcba3d41b?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4160,
     "height": 6240,
-    "description": "White shelving unit with drawers in a kids room"
+    "description": "White shelving unit with drawers in a kids room",
+    "role": "room"
   },
   {
     "id": "boxa-toy-storage-2",
@@ -876,7 +2488,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1769690398735-88d840c9228c?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6240,
     "height": 4160,
-    "description": "White built-in shelves in a kids room, wide view"
+    "description": "White built-in shelves in a kids room, wide view",
+    "role": "room"
   },
   {
     "id": "korgi-storage-baskets-1",
@@ -893,7 +2506,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1455669175216-9017c9b02fc6?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4847,
     "height": 3625,
-    "description": "Set of brown woven wicker baskets, flat lay"
+    "description": "Set of brown woven wicker baskets, flat lay",
+    "role": "room"
   },
   {
     "id": "korgi-storage-baskets-2",
@@ -910,24 +2524,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1789503801960-39cdf13c95d3?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6468,
     "height": 4312,
-    "description": "Three woven baskets on a wooden shelf, white wall"
-  },
-  {
-    "id": "garda-kids-wardrobe-1",
-    "target": {
-      "kind": "product",
-      "slug": "garda-kids-wardrobe"
-    },
-    "pageUrl": "https://unsplash.com/photos/modern-entryway-with-white-closet-and-green-stool-qBViGIC3oYs",
-    "author": "Aleksandra Dementeva",
-    "authorUrl": "https://unsplash.com/@alexphotogram",
-    "source": "unsplash",
-    "licenseName": "Unsplash License",
-    "licenseUrl": "https://unsplash.com/license",
-    "downloadUrl": "https://images.unsplash.com/photo-1758975715211-3f56eb1056ab?fm=jpg&q=80&fit=max&w=2000&h=2000",
-    "width": 4160,
-    "height": 6240,
-    "description": "White two-door wardrobe with black knobs beside a stool"
+    "description": "Three woven baskets on a wooden shelf, white wall",
+    "role": "room"
   },
   {
     "id": "garda-kids-wardrobe-2",
@@ -944,7 +2542,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1630905058097-9750282f20f6?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5845,
     "height": 3897,
-    "description": "White wardrobe with kids clothes on an open rail"
+    "description": "White wardrobe with kids clothes on an open rail",
+    "role": "room"
   },
   {
     "id": "banner-hero",
@@ -1088,7 +2687,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1769690399034-5b8e0fc7da9a?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6666,
     "height": 8640,
-    "description": "Oval wood dining table with light chairs in dining room"
+    "description": "Oval wood dining table with light chairs in dining room",
+    "role": "room"
   },
   {
     "id": "corva-oval-dining-table-walnut",
@@ -1106,7 +2706,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1732575966442-b2d665c080d2?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3538,
     "height": 5307,
-    "description": "Round walnut dining table with sculptural base"
+    "description": "Round walnut dining table with sculptural base",
+    "role": "room"
   },
   {
     "id": "marena-marble-dining-table-1",
@@ -1123,7 +2724,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1772567732922-4d2067656502?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4608,
     "height": 3072,
-    "description": "White marble round table with gray banquette"
+    "description": "White marble round table with gray banquette",
+    "role": "room"
   },
   {
     "id": "marena-marble-dining-table-2",
@@ -1140,7 +2742,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1778936317520-bbe256219d3a?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6000,
     "height": 4000,
-    "description": "Round white table with four chairs in bright room"
+    "description": "Round white table with four chairs in bright room",
+    "role": "room"
   },
   {
     "id": "levka-farmhouse-dining-table-1",
@@ -1157,7 +2760,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1785059938231-6ff13482c994?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4160,
     "height": 6240,
-    "description": "Rustic wooden farmhouse dining table from above"
+    "description": "Rustic wooden farmhouse dining table from above",
+    "role": "room"
   },
   {
     "id": "levka-farmhouse-dining-table-2",
@@ -1174,7 +2778,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1766590119649-ccc1026f20aa?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3400,
     "height": 2267,
-    "description": "Farmhouse kitchen with wooden dining table"
+    "description": "Farmhouse kitchen with wooden dining table",
+    "role": "room"
   },
   {
     "id": "olivo-walnut-dining-table-1",
@@ -1191,7 +2796,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1672678437993-8e14a6ccd38e?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4480,
     "height": 6720,
-    "description": "Walnut dining table in empty bright room"
+    "description": "Walnut dining table in empty bright room",
+    "role": "room"
   },
   {
     "id": "olivo-walnut-dining-table-2",
@@ -1208,7 +2814,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1615066390971-03e4e1c36ddf?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3010,
     "height": 3468,
-    "description": "Dark walnut dining table with gray chairs in room"
+    "description": "Dark walnut dining table with gray chairs in room",
+    "role": "room"
   },
   {
     "id": "stola-dining-table-black",
@@ -1226,7 +2833,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1723750290151-164cb19ebab7?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3200,
     "height": 2133,
-    "description": "Black dining table with black chairs in bright room"
+    "description": "Black dining table with black chairs in bright room",
+    "role": "room"
   },
   {
     "id": "stola-dining-table-white",
@@ -1244,7 +2852,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1620954799930-76530e07ea5b?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4024,
     "height": 5997,
-    "description": "White square dining table with white chairs"
+    "description": "White square dining table with white chairs",
+    "role": "room"
   },
   {
     "id": "nika-wooden-chair-natural-oak",
@@ -1262,7 +2871,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1699588772787-1eed3b726e0a?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 8000,
     "height": 4500,
-    "description": "Light oak wooden chair on white background"
+    "description": "Light oak wooden chair on white background",
+    "role": "room"
   },
   {
     "id": "nika-wooden-chair-black",
@@ -1280,7 +2890,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1606066168002-7cebcd7aecd0?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4016,
     "height": 6016,
-    "description": "Black wooden chair beside beige curtain"
+    "description": "Black wooden chair beside beige curtain",
+    "role": "room"
   },
   {
     "id": "fenna-metal-chair-1",
@@ -1297,7 +2908,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1637265599999-e6dc7f87d0c4?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5706,
     "height": 9244,
-    "description": "Black metal chair with wooden seat on plain background"
+    "description": "Black metal chair with wooden seat on plain background",
+    "role": "room"
   },
   {
     "id": "nika-wooden-chair-white",
@@ -1315,7 +2927,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1505843490538-5133c6c7d0e1?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5760,
     "height": 2745,
-    "description": "White shell chair with wooden legs plain background"
+    "description": "White shell chair with wooden legs plain background",
+    "role": "room"
   },
   {
     "id": "lira-dining-armchair-1",
@@ -1332,7 +2945,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1603204077067-65ee7573cf3f?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5472,
     "height": 3648,
-    "description": "Wooden armchair with white cushioned seat"
+    "description": "Wooden armchair with white cushioned seat",
+    "role": "room"
   },
   {
     "id": "vello-upholstered-chair-gray",
@@ -1350,7 +2964,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1598300042247-d088f8ab3a91?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3569,
     "height": 4461,
-    "description": "Gray upholstered chair with wooden legs"
+    "description": "Gray upholstered chair with wooden legs",
+    "role": "room"
   },
   {
     "id": "vello-upholstered-chair-beige",
@@ -1368,7 +2983,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1758977403424-d7ee0c26814d?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2500,
     "height": 3200,
-    "description": "Beige upholstered chairs at wooden dining table"
+    "description": "Beige upholstered chairs at wooden dining table",
+    "role": "room"
   },
   {
     "id": "korda-woven-seat-chair-1",
@@ -1385,7 +3001,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1758486561455-ebd0d3ba7423?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3338,
     "height": 5007,
-    "description": "Woven rattan chair with metal legs"
+    "description": "Woven rattan chair with metal legs",
+    "role": "room"
   },
   {
     "id": "korda-woven-seat-chair-2",
@@ -1402,7 +3019,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1581970696275-253e75ecf269?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6553,
     "height": 4205,
-    "description": "Woven chairs at wooden dining table"
+    "description": "Woven chairs at wooden dining table",
+    "role": "room"
   },
   {
     "id": "lira-dining-armchair-2",
@@ -1419,7 +3037,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1787861966913-3308e06c8332?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3000,
     "height": 1727,
-    "description": "Wooden armchairs with dark seats, studio render"
+    "description": "Wooden armchairs with dark seats, studio render",
+    "role": "room"
   },
   {
     "id": "tova-bar-stool-natural-oak",
@@ -1437,7 +3056,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1634798245965-03669c757183?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2542,
     "height": 4520,
-    "description": "Natural oak bar stool on plain background"
+    "description": "Natural oak bar stool on plain background",
+    "role": "room"
   },
   {
     "id": "skala-backless-stool-1",
@@ -1454,7 +3074,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1779278547541-370129cc09f7?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2449,
     "height": 3673,
-    "description": "Light wooden backless stool on plain background"
+    "description": "Light wooden backless stool on plain background",
+    "role": "room"
   },
   {
     "id": "skala-backless-stool-2",
@@ -1471,7 +3092,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1537468243621-d21861d29fe3?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5050,
     "height": 3367,
-    "description": "Backless wooden bar stool on white backdrop"
+    "description": "Backless wooden bar stool on white backdrop",
+    "role": "room"
   },
   {
     "id": "tova-bar-stool-black",
@@ -1489,7 +3111,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1581539250439-c96689b516dd?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2586,
     "height": 3232,
-    "description": "Black bar stool with wooden legs on light background"
+    "description": "Black bar stool with wooden legs on light background",
+    "role": "room"
   },
   {
     "id": "piko-swivel-bar-stool-1",
@@ -1506,7 +3129,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1551459456-12c91f20a130?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4572,
     "height": 3263,
-    "description": "White swivel bar stool on gray background"
+    "description": "White swivel bar stool on gray background",
+    "role": "room"
   },
   {
     "id": "piko-swivel-bar-stool-2",
@@ -1523,7 +3147,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1581520296575-ca5edc4274dd?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4074,
     "height": 6111,
-    "description": "White swivel bar stool against dark brick wall"
+    "description": "White swivel bar stool against dark brick wall",
+    "role": "room"
   },
   {
     "id": "glasen-display-cabinet-1",
@@ -1540,7 +3165,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1788823524706-a52672007dfe?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3791,
     "height": 5687,
-    "description": "Black arched glass-door display cabinet with decor"
+    "description": "Black arched glass-door display cabinet with decor",
+    "role": "room"
   },
   {
     "id": "elva-walnut-display-cabinet-1",
@@ -1557,7 +3183,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1712765974517-d502e9dec8ed?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4160,
     "height": 6240,
-    "description": "Dark wood glass display cabinet with tableware"
+    "description": "Dark wood glass display cabinet with tableware",
+    "role": "room"
   },
   {
     "id": "elva-walnut-display-cabinet-2",
@@ -1574,7 +3201,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1773606382007-afddea672b0e?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6336,
     "height": 9504,
-    "description": "Dark wood glass-door cabinet with books"
+    "description": "Dark wood glass-door cabinet with books",
+    "role": "room"
   },
   {
     "id": "marea-dining-sideboard-1",
@@ -1591,7 +3219,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1767963758785-b9def36c13e3?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3780,
     "height": 4724,
-    "description": "Oak slatted sideboard with decor and lamp"
+    "description": "Oak slatted sideboard with decor and lamp",
+    "role": "room"
   },
   {
     "id": "marea-dining-sideboard-2",
@@ -1608,7 +3237,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1653971858625-9cb23d0dca80?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3840,
     "height": 2160,
-    "description": "Light oak sideboard with dining chairs"
+    "description": "Light oak sideboard with dining chairs",
+    "role": "room"
   },
   {
     "id": "skriva-oak-desk-natural-oak",
@@ -1626,7 +3256,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1683582411325-b87240c5b530?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6000,
     "height": 4000,
-    "description": "Oak desk with monitor in home office"
+    "description": "Oak desk with monitor in home office",
+    "role": "room"
   },
   {
     "id": "nota-writing-desk-1",
@@ -1643,7 +3274,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1752833102314-e1f245398d78?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3842,
     "height": 5653,
-    "description": "Small wooden writing desk against plain wall"
+    "description": "Small wooden writing desk against plain wall",
+    "role": "room"
   },
   {
     "id": "skriva-oak-desk-white",
@@ -1661,7 +3293,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1449247709967-d4461a6a6103?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3500,
     "height": 2333,
-    "description": "Minimal white desk with chair"
+    "description": "Minimal white desk with chair",
+    "role": "room"
   },
   {
     "id": "orlo-standing-desk-1",
@@ -1678,7 +3311,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1622126755582-16754165dce8?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5100,
     "height": 3400,
-    "description": "White standing desk in bright home office"
+    "description": "White standing desk in bright home office",
+    "role": "room"
   },
   {
     "id": "orlo-standing-desk-2",
@@ -1695,7 +3329,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1622126756000-9fb7f6ed9f06?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5100,
     "height": 3400,
-    "description": "Standing desk with laptop in gray room"
+    "description": "Standing desk with laptop in gray room",
+    "role": "room"
   },
   {
     "id": "nota-writing-desk-2",
@@ -1712,7 +3347,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1697807665472-908cfe732b8e?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3000,
     "height": 2000,
-    "description": "Wooden writing desk with chair and bookshelf in room"
+    "description": "Wooden writing desk with chair and bookshelf in room",
+    "role": "room"
   },
   {
     "id": "atela-corner-desk-1",
@@ -1729,7 +3365,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1740005098592-1c1ed8cc7828?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2500,
     "height": 2500,
-    "description": "Light wood L-shaped corner desk by window with plants"
+    "description": "Light wood L-shaped corner desk by window with plants",
+    "role": "room"
   },
   {
     "id": "atela-corner-desk-2",
@@ -1746,7 +3383,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1761323612470-b8de857169e1?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3400,
     "height": 2267,
-    "description": "Desk and chair by window in corner"
+    "description": "Desk and chair by window in corner",
+    "role": "room"
   },
   {
     "id": "dorsa-ergonomic-chair-gray",
@@ -1764,7 +3402,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1688578735352-9a6f2ac3b70a?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4480,
     "height": 6720,
-    "description": "Gray mesh ergonomic office chair at wooden desk"
+    "description": "Gray mesh ergonomic office chair at wooden desk",
+    "role": "room"
   },
   {
     "id": "dorsa-ergonomic-chair-black",
@@ -1782,7 +3421,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1658046157320-36577125b29b?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6000,
     "height": 4000,
-    "description": "Black ergonomic office chair in dim room"
+    "description": "Black ergonomic office chair in dim room",
+    "role": "room"
   },
   {
     "id": "sevo-upholstered-office-chair-1",
@@ -1799,7 +3439,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1580480055273-228ff5388ef8?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2000,
     "height": 3000,
-    "description": "Beige upholstered swivel chair on plain background"
+    "description": "Beige upholstered swivel chair on plain background",
+    "role": "room"
   },
   {
     "id": "sevo-upholstered-office-chair-2",
@@ -1816,7 +3457,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1580480095047-4aa43ab3bd1d?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2000,
     "height": 3000,
-    "description": "Beige upholstered office chair at desk"
+    "description": "Beige upholstered office chair at desk",
+    "role": "room"
   },
   {
     "id": "balta-wooden-desk-chair-1",
@@ -1833,7 +3475,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1650476524564-f94dc9669067?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2867,
     "height": 4300,
-    "description": "Wooden desk chair on plain gray background"
+    "description": "Wooden desk chair on plain gray background",
+    "role": "room"
   },
   {
     "id": "balta-wooden-desk-chair-2",
@@ -1850,7 +3493,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1611269154421-4e27233ac5c7?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2831,
     "height": 3534,
-    "description": "Wooden chair at writing desk in room"
+    "description": "Wooden chair at writing desk in room",
+    "role": "room"
   },
   {
     "id": "manto-executive-chair-1",
@@ -1867,7 +3511,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1612372606404-0ab33e7187ee?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3625,
     "height": 5568,
-    "description": "Brown leather executive swivel chair by window"
+    "description": "Brown leather executive swivel chair by window",
+    "role": "room"
   },
   {
     "id": "manto-executive-chair-2",
@@ -1884,7 +3529,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1637762646936-29b68cd6670d?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3712,
     "height": 5568,
-    "description": "Brown leather chair at desk with monitor"
+    "description": "Brown leather chair at desk with monitor",
+    "role": "room"
   },
   {
     "id": "etage-tall-bookcase-natural-oak",
@@ -1902,7 +3548,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1782072930826-5e0f54b6202d?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2560,
     "height": 3840,
-    "description": "Tall light wood bookcase with ladder and books"
+    "description": "Tall light wood bookcase with ladder and books",
+    "role": "room"
   },
   {
     "id": "etage-tall-bookcase-white",
@@ -1920,7 +3567,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1684146571479-818a8ce8996f?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3648,
     "height": 5472,
-    "description": "Tall white bookcase filled with books"
+    "description": "Tall white bookcase filled with books",
+    "role": "room"
   },
   {
     "id": "boksa-wall-shelves-1",
@@ -1937,7 +3585,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1593814013328-6041acc27094?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5181,
     "height": 3409,
-    "description": "White floating wall shelf with books and plants"
+    "description": "White floating wall shelf with books and plants",
+    "role": "room"
   },
   {
     "id": "ramma-metal-shelving-1",
@@ -1954,7 +3603,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1587717415723-8c89fe42c76c?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2289,
     "height": 3433,
-    "description": "Black metal ladder shelf with plants"
+    "description": "Black metal ladder shelf with plants",
+    "role": "room"
   },
   {
     "id": "ramma-metal-shelving-2",
@@ -1971,7 +3621,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1650614967039-1cb97737df86?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4126,
     "height": 5157,
-    "description": "Black metal shelf with plants"
+    "description": "Black metal shelf with plants",
+    "role": "room"
   },
   {
     "id": "boksa-wall-shelves-2",
@@ -1988,7 +3639,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1766047125602-38a468895ffc?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2500,
     "height": 2500,
-    "description": "Black wall shelf with decor and spotlight"
+    "description": "Black wall shelf with decor and spotlight",
+    "role": "room"
   },
   {
     "id": "arkiv-low-cabinet-1",
@@ -2005,7 +3657,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1663456843988-664478ea0930?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3024,
     "height": 4032,
-    "description": "Cream low cabinet with doors and decor"
+    "description": "Cream low cabinet with doors and decor",
+    "role": "room"
   },
   {
     "id": "arkiv-low-cabinet-2",
@@ -2022,7 +3675,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1593067607070-95193763e3ab?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6720,
     "height": 4480,
-    "description": "Cream low cabinet with doors in living room"
+    "description": "Cream low cabinet with doors in living room",
+    "role": "room"
   },
   {
     "id": "lustra-rattan-pendant-1",
@@ -2039,7 +3693,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1578678809569-1a8ead9cb802?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6000,
     "height": 4000,
-    "description": "Round woven rattan pendant lamp on plain light background"
+    "description": "Round woven rattan pendant lamp on plain light background",
+    "role": "room"
   },
   {
     "id": "lustra-rattan-pendant-2",
@@ -2056,7 +3711,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1781262382772-a6f7047fa642?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4000,
     "height": 2229,
-    "description": "Dining room with wooden table, woven chairs and rattan pendants"
+    "description": "Dining room with wooden table, woven chairs and rattan pendants",
+    "role": "room"
   },
   {
     "id": "fokus-desk-lamp-1",
@@ -2073,7 +3729,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1570974802254-4b0ad1a755f5?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5184,
     "height": 3456,
-    "description": "White curved-neck desk lamp on light background"
+    "description": "White curved-neck desk lamp on light background",
+    "role": "room"
   },
   {
     "id": "fokus-desk-lamp-2",
@@ -2090,7 +3747,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1526040652367-ac003a0475fe?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5184,
     "height": 3456,
-    "description": "Black articulated desk lamp on a white desk (laptop on screen)"
+    "description": "Black articulated desk lamp on a white desk (laptop on screen)",
+    "role": "room"
   },
   {
     "id": "ofek-table-lamp-1",
@@ -2107,7 +3765,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1753932847231-7949af383b98?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5700,
     "height": 3207,
-    "description": "White mushroom table lamp beside vase and books"
+    "description": "White mushroom table lamp beside vase and books",
+    "role": "room"
   },
   {
     "id": "ofek-table-lamp-2",
@@ -2124,7 +3783,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1774578342062-cb222a06404b?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4000,
     "height": 6000,
-    "description": "White-shade table lamp with plant on wooden chest"
+    "description": "White-shade table lamp with plant on wooden chest",
+    "role": "room"
   },
   {
     "id": "shir-floor-lamp-1",
@@ -2141,7 +3801,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1691036562015-56ebf6648f8c?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2000,
     "height": 2500,
-    "description": "Cream-shade tripod floor lamp in a living room corner"
+    "description": "Cream-shade tripod floor lamp in a living room corner",
+    "role": "room"
   },
   {
     "id": "shir-floor-lamp-2",
@@ -2158,7 +3819,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1759722667550-81316a23d723?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2500,
     "height": 2800,
-    "description": "Gray armchair with throw blanket and black-shade floor lamp"
+    "description": "Gray armchair with throw blanket and black-shade floor lamp",
+    "role": "room"
   },
   {
     "id": "dune-jute-rug-1",
@@ -2175,7 +3837,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1762758889413-64d717f81b0d?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3000,
     "height": 2000,
-    "description": "Half-rolled round jute rug with scalloped edge on wood floor"
+    "description": "Half-rolled round jute rug with scalloped edge on wood floor",
+    "role": "room"
   },
   {
     "id": "dune-jute-rug-2",
@@ -2192,7 +3855,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1762280237553-e58441808e0c?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6000,
     "height": 4000,
-    "description": "Round natural jute rug under an armchair and stool"
+    "description": "Round natural jute rug under an armchair and stool",
+    "role": "room"
   },
   {
     "id": "valma-wool-rug-1",
@@ -2209,7 +3873,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1765454359095-ed30cd9eb6ea?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3000,
     "height": 2000,
-    "description": "Dark blue patterned fringed rug on wooden floor"
+    "description": "Dark blue patterned fringed rug on wooden floor",
+    "role": "room"
   },
   {
     "id": "valma-wool-rug-2",
@@ -2226,7 +3891,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1788217023349-ad7763845844?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3400,
     "height": 2267,
-    "description": "Bright bedroom with wooden bed and rug on the floor"
+    "description": "Bright bedroom with wooden bed and rug on the floor",
+    "role": "room"
   },
   {
     "id": "keshet-wool-rug-1",
@@ -2243,7 +3909,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1791692052698-72e55c12eb78?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4500,
     "height": 5625,
-    "description": "Living room render with rug, coffee table and armchairs"
+    "description": "Living room render with rug, coffee table and armchairs",
+    "role": "room"
   },
   {
     "id": "keshet-wool-rug-2",
@@ -2260,7 +3927,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1778936317684-291cfdbad2b5?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6000,
     "height": 4000,
-    "description": "Cozy living room with white sofa and beige rug"
+    "description": "Cozy living room with white sofa and beige rug",
+    "role": "room"
   },
   {
     "id": "prikka-kids-rug-1",
@@ -2277,7 +3945,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1792541630583-8e1272a84dfb?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5819,
     "height": 4000,
-    "description": "Cream nursery with crib, dresser and soft rug"
+    "description": "Cream nursery with crib, dresser and soft rug",
+    "role": "room"
   },
   {
     "id": "prikka-kids-rug-2",
@@ -2294,7 +3963,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1613685301918-59b1039422cc?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3840,
     "height": 2160,
-    "description": "Bright nursery with white chair, crib and rug"
+    "description": "Bright nursery with white chair, crib and rug",
+    "role": "room"
   },
   {
     "id": "alba-corner-sofa-1",
@@ -2311,7 +3981,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1759722665610-e13e59aa117b?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5820,
     "height": 3880,
-    "description": "Beige corner sectional sofa with pillows on white background"
+    "description": "Beige corner sectional sofa with pillows on white background",
+    "role": "room"
   },
   {
     "id": "alba-corner-sofa-2",
@@ -2328,7 +3999,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1609081144289-eacc3108cd03?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4480,
     "height": 6720,
-    "description": "Cream sectional sofa in a bright living room"
+    "description": "Cream sectional sofa in a bright living room",
+    "role": "room"
   },
   {
     "id": "gilboa-sofa-bed-1",
@@ -2345,7 +4017,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1759722665935-0967b4e0da93?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2500,
     "height": 3200,
-    "description": "Gray sectional sofa in a minimalist white room"
+    "description": "Gray sectional sofa in a minimalist white room",
+    "role": "room"
   },
   {
     "id": "gilboa-sofa-bed-2",
@@ -2362,7 +4035,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1786886357716-9a6e0defb748?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4152,
     "height": 5536,
-    "description": "Gray sectional sofa with pillows in a living room"
+    "description": "Gray sectional sofa with pillows in a living room",
+    "role": "room"
   },
   {
     "id": "tavor-corner-sofa-1",
@@ -2379,7 +4053,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1550581190-9c1c48d21d6c?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4025,
     "height": 2886,
-    "description": "Black sectional sofa with round coffee table"
+    "description": "Black sectional sofa with round coffee table",
+    "role": "room"
   },
   {
     "id": "tavor-corner-sofa-2",
@@ -2396,7 +4071,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1768511731493-d3c2aa483bb5?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3360,
     "height": 2241,
-    "description": "Dark brown sectional sofa in a cozy living room"
+    "description": "Dark brown sectional sofa in a cozy living room",
+    "role": "room"
   },
   {
     "id": "levant-modular-sofa-1",
@@ -2413,7 +4089,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1759722665614-265fdf133b37?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5820,
     "height": 3880,
-    "description": "Off-white sectional sofa with pillows and blanket"
+    "description": "Off-white sectional sofa with pillows and blanket",
+    "role": "room"
   },
   {
     "id": "levant-modular-sofa-2",
@@ -2430,7 +4107,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1729811985748-9e248b1517d8?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5735,
     "height": 3438,
-    "description": "Cream sectional sofa in a living room with large window"
+    "description": "Cream sectional sofa in a living room with large window",
+    "role": "room"
   },
   {
     "id": "nora-three-seater-sofa-1",
@@ -2447,7 +4125,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1759722668385-90006d9c7aa7?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2500,
     "height": 3200,
-    "description": "Gray three-seat sofa against a white wall"
+    "description": "Gray three-seat sofa against a white wall",
+    "role": "room"
   },
   {
     "id": "nora-three-seater-sofa-2",
@@ -2464,7 +4143,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1759722665660-c6ce8cd19ae3?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2500,
     "height": 3200,
-    "description": "Gray sofa with wooden coffee table in a living room"
+    "description": "Gray sofa with wooden coffee table in a living room",
+    "role": "room"
   },
   {
     "id": "roma-chaise-sofa-1",
@@ -2481,7 +4161,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1759722668253-1767030ad9b2?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2500,
     "height": 3200,
-    "description": "Gray L-shaped chaise sofa in an empty white room"
+    "description": "Gray L-shaped chaise sofa in an empty white room",
+    "role": "room"
   },
   {
     "id": "roma-chaise-sofa-2",
@@ -2498,7 +4179,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1724582586580-8b52c02e99dd?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2000,
     "height": 2500,
-    "description": "Gray chaise sofa in a living room with glass doors"
+    "description": "Gray chaise sofa in a living room with glass doors",
+    "role": "room"
   },
   {
     "id": "maya-two-seater-sofa-1",
@@ -2515,7 +4197,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5760,
     "height": 3840,
-    "description": "Teal green velvet two-seat sofa with wooden legs"
+    "description": "Teal green velvet two-seat sofa with wooden legs",
+    "role": "room"
   },
   {
     "id": "maya-two-seater-sofa-2",
@@ -2532,7 +4215,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1567016376408-0226e4d0c1ea?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 10924,
     "height": 16384,
-    "description": "Dark sofa in a minimal beige room with side table"
+    "description": "Dark sofa in a minimal beige room with side table",
+    "role": "room"
   },
   {
     "id": "shaked-three-seater-sofa-1",
@@ -2549,7 +4233,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1606425288528-4cebbfc69de7?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4000,
     "height": 6000,
-    "description": "Terracotta leather sofa beside framed art in a room"
+    "description": "Terracotta leather sofa beside framed art in a room",
+    "role": "room"
   },
   {
     "id": "shaked-three-seater-sofa-2",
@@ -2566,7 +4251,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1784653548946-e7444b1d12d7?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6720,
     "height": 4480,
-    "description": "Cream sofas in an elegant living room"
+    "description": "Cream sofas in an elegant living room",
+    "role": "room"
   },
   {
     "id": "luna-armchair-1",
@@ -2583,7 +4269,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1757969704802-4d0050f038d7?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2500,
     "height": 2800,
-    "description": "Beige armchair with white blanket draped over it"
+    "description": "Beige armchair with white blanket draped over it",
+    "role": "room"
   },
   {
     "id": "luna-armchair-2",
@@ -2600,7 +4287,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1763279934323-edb3735f6a6e?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3068,
     "height": 4602,
-    "description": "Light beige lounge armchair with cushion on wood floor"
+    "description": "Light beige lounge armchair with cushion on wood floor",
+    "role": "room"
   },
   {
     "id": "ori-swivel-armchair-1",
@@ -2617,7 +4305,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1759722667456-71e7bfd118b2?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2500,
     "height": 3200,
-    "description": "Round cream upholstered swivel armchair with pillows"
+    "description": "Round cream upholstered swivel armchair with pillows",
+    "role": "room"
   },
   {
     "id": "ori-swivel-armchair-2",
@@ -2634,7 +4323,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1759722667485-95244a63fbb2?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2500,
     "height": 3200,
-    "description": "Round light gray armchair with two pillows"
+    "description": "Round light gray armchair with two pillows",
+    "role": "room"
   },
   {
     "id": "hermon-recliner-1",
@@ -2651,7 +4341,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1579656381229-15bdb188da49?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3648,
     "height": 5472,
-    "description": "Brown leather armchair with white pillow"
+    "description": "Brown leather armchair with white pillow",
+    "role": "room"
   },
   {
     "id": "hermon-recliner-2",
@@ -2668,7 +4359,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1757969687802-82493a29047a?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2500,
     "height": 3200,
-    "description": "Beige recliner chair with small side table"
+    "description": "Beige recliner chair with small side table",
+    "role": "room"
   },
   {
     "id": "oren-oval-coffee-table-1",
@@ -2685,7 +4377,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1758565811033-84d1365000c6?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4128,
     "height": 5612,
-    "description": "Oval natural wood coffee table with books and decor"
+    "description": "Oval natural wood coffee table with books and decor",
+    "role": "room"
   },
   {
     "id": "oren-oval-coffee-table-2",
@@ -2702,7 +4395,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1581428982868-e410dd047a90?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3383,
     "height": 5075,
-    "description": "Wooden coffee table in front of a white sofa"
+    "description": "Wooden coffee table in front of a white sofa",
+    "role": "room"
   },
   {
     "id": "sela-marble-coffee-table-1",
@@ -2719,7 +4413,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1534201569625-ed4662d8be97?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2974,
     "height": 4205,
-    "description": "Round white stone-top table with laptop and glass cup"
+    "description": "Round white stone-top table with laptop and glass cup",
+    "role": "room"
   },
   {
     "id": "sela-marble-coffee-table-2",
@@ -2736,7 +4431,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1643558544531-bff73bbffc28?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3386,
     "height": 1905,
-    "description": "Pair of round white marble nesting tables with gold legs"
+    "description": "Pair of round white marble nesting tables with gold legs",
+    "role": "room"
   },
   {
     "id": "zayit-side-table-1",
@@ -2753,7 +4449,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1611486212355-d276af4581c0?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6000,
     "height": 4000,
-    "description": "Nesting wooden side tables on white background"
+    "description": "Nesting wooden side tables on white background",
+    "role": "room"
   },
   {
     "id": "zayit-side-table-2",
@@ -2770,7 +4467,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1611486212557-88be5ff6f941?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 6000,
     "height": 4000,
-    "description": "Oak C-shaped side table with books on grey background"
+    "description": "Oak C-shaped side table with books on grey background",
+    "role": "room"
   },
   {
     "id": "gal-side-table-1",
@@ -2787,7 +4485,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1765766638341-0beb9eb9926c?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3761,
     "height": 5642,
-    "description": "Black glossy side table with a wine glass"
+    "description": "Black glossy side table with a wine glass",
+    "role": "room"
   },
   {
     "id": "gal-side-table-2",
@@ -2804,7 +4503,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1759262151001-3f8841d02ce1?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3713,
     "height": 5656,
-    "description": "Small dark side table next to a cozy armchair"
+    "description": "Small dark side table next to a cozy armchair",
+    "role": "room"
   },
   {
     "id": "tal-sideboard-1",
@@ -2821,7 +4521,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1721385675060-9982ec72385e?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3651,
     "height": 5477,
-    "description": "Walnut sideboard with art and plant against white wall"
+    "description": "Walnut sideboard with art and plant against white wall",
+    "role": "room"
   },
   {
     "id": "tal-sideboard-2",
@@ -2838,7 +4539,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1718524767499-7fe3a6ab4f8c?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3651,
     "height": 5477,
-    "description": "Walnut sideboard with flowers and art, white room"
+    "description": "Walnut sideboard with flowers and art, white room",
+    "role": "room"
   },
   {
     "id": "negev-sideboard-1",
@@ -2855,7 +4557,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1612908317776-a3afde8232fa?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4242,
     "height": 2828,
-    "description": "Warm wood sideboard with drawers and a painting"
+    "description": "Warm wood sideboard with drawers and a painting",
+    "role": "room"
   },
   {
     "id": "negev-sideboard-2",
@@ -2872,7 +4575,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1628152371231-936cf45eb8f3?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4000,
     "height": 6000,
-    "description": "Light wood sideboard with plants and vases"
+    "description": "Light wood sideboard with plants and vases",
+    "role": "room"
   },
   {
     "id": "puff-ottoman-1",
@@ -2889,7 +4593,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1764349109513-437ffb751893?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 5472,
     "height": 3648,
-    "description": "Round terracotta-brown ottoman with small side table"
+    "description": "Round terracotta-brown ottoman with small side table",
+    "role": "room"
   },
   {
     "id": "puff-ottoman-2",
@@ -2906,7 +4611,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1560448204-603b3fc33ddc?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3486,
     "height": 2324,
-    "description": "Living room with white fluffy pouf stools and coffee table"
+    "description": "Living room with white fluffy pouf stools and coffee table",
+    "role": "room"
   },
   {
     "id": "kikar-storage-ottoman-1",
@@ -2923,7 +4629,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1786886367478-f52490582b0e?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4160,
     "height": 5547,
-    "description": "Beige upholstered stool/ottoman in a hallway"
+    "description": "Beige upholstered stool/ottoman in a hallway",
+    "role": "room"
   },
   {
     "id": "kikar-storage-ottoman-2",
@@ -2940,7 +4647,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1581536042559-7534a2912396?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4000,
     "height": 6000,
-    "description": "Gray armchair with throw next to a leather ottoman"
+    "description": "Gray armchair with throw next to a leather ottoman",
+    "role": "room"
   },
   {
     "id": "moss-boucle-cushion-1",
@@ -2957,7 +4665,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1686510347470-0e36eb055a30?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2560,
     "height": 3199,
-    "description": "Close-up of cream boucle fabric"
+    "description": "Close-up of cream boucle fabric",
+    "role": "room"
   },
   {
     "id": "moss-boucle-cushion-2",
@@ -2974,7 +4683,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1785535573662-417e82193598?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4000,
     "height": 6000,
-    "description": "Cream cushion on white armchair beside lamp"
+    "description": "Cream cushion on white armchair beside lamp",
+    "role": "room"
   },
   {
     "id": "lino-linen-cushion-1",
@@ -2991,7 +4701,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1611489704164-6f73c62bd810?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3456,
     "height": 4608,
-    "description": "Off-white linen cushion stacked on a terracotta cushion"
+    "description": "Off-white linen cushion stacked on a terracotta cushion",
+    "role": "room"
   },
   {
     "id": "lino-linen-cushion-2",
@@ -3008,7 +4719,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1761330439252-325f2091e88d?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3721,
     "height": 5473,
-    "description": "Neutral beige sofa with linen cushion and textured vase"
+    "description": "Neutral beige sofa with linen cushion and textured vase",
+    "role": "room"
   },
   {
     "id": "eira-wool-throw-1",
@@ -3025,7 +4737,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1766727923658-ae4d4d837239?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4000,
     "height": 3200,
-    "description": "Cream knitted throw draped over a chair"
+    "description": "Cream knitted throw draped over a chair",
+    "role": "room"
   },
   {
     "id": "eira-wool-throw-2",
@@ -3042,7 +4755,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1608158222851-af032106bca9?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 3024,
     "height": 4032,
-    "description": "Gray wool throw with fringe, folded"
+    "description": "Gray wool throw with fringe, folded",
+    "role": "room"
   },
   {
     "id": "agam-ceramic-vase-1",
@@ -3059,7 +4773,8 @@
     "downloadUrl": "https://images.unsplash.com/photo-1631125915902-d8abe9225ff2?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 4160,
     "height": 6240,
-    "description": "Three sand-colored ceramic vases on a light surface"
+    "description": "Three sand-colored ceramic vases on a light surface",
+    "role": "room"
   },
   {
     "id": "agam-ceramic-vase-2",
@@ -3076,6 +4791,7 @@
     "downloadUrl": "https://images.unsplash.com/photo-1612196808214-b8e1d6145a8c?fm=jpg&q=80&fit=max&w=2000&h=2000",
     "width": 2515,
     "height": 3772,
-    "description": "White ceramic vase with greenery on wooden table"
+    "description": "White ceramic vase with greenery on wooden table",
+    "role": "room"
   }
 ]

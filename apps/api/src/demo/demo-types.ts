@@ -45,13 +45,23 @@ export interface DemoProduct extends Omit<ProductSeed, 'image' | 'sizes'> {
   sizes: DemoSize[];
   careHe?: string;
   /**
-   * Photo ids from the manifest, in display order; the first is the main photo. `<slug>-<colour>` is linked to that
-   * colour, `<slug>-1`, `<slug>-2` are product-level.
+   * Photo ids from the manifest, in display order. The first is the clean product photo (`<slug>-clean`, role `clean`,
+   * kind CUTOUT, decision 116); the rest are room photos (role `room`, kind LIFESTYLE): `<slug>-<colour>` is linked to
+   * that colour, `<slug>-1`, `<slug>-2` are product-level.
    */
   photos: string[];
 }
 
 export type DemoPhotoSource = 'unsplash' | 'pexels';
+
+/** What a product photo is for (decision 116): `clean` = the card / slot-1 photo (CUTOUT), `room` = LIFESTYLE. */
+export type DemoPhotoRole = 'clean' | 'room';
+
+/**
+ * How a clean photo was found (D2 fallback order): a real `packshot`, a photo already on a `plain-background` cropped
+ * square, or a room photo cropped tightly on the product (`tight-crop`).
+ */
+export type DemoCleanSource = 'packshot' | 'plain-background' | 'tight-crop';
 
 /** Where a manifest photo goes: a product (optionally one colour), or a banner / the landing page by key. */
 export type DemoPhotoTarget =
@@ -65,6 +75,15 @@ export interface DemoPhoto {
   description?: string;
   id: string;
   target: DemoPhotoTarget;
+  /** Product photos only: decides the image kind. */
+  role?: DemoPhotoRole;
+  /** Clean photos only. */
+  cleanSource?: DemoCleanSource;
+  /**
+   * `pad`: the downloaded photo is not square and must not be cropped; `fetch` pads it to a square with the colour of
+   * its corner. Absent = the download address already gives the final crop.
+   */
+  squareFit?: 'pad';
   /** Page of the photo on the source site. */
   pageUrl: string;
   author: string;

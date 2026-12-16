@@ -248,6 +248,7 @@ describe('Demo catalog load (e2e)', () => {
     manifest = [...ids, ...contentPhotoIds()].map((id) => ({
       id,
       target: target.get(id)!,
+      ...(target.get(id)!.kind === 'product' ? { role: id.endsWith('-clean') ? 'clean' : 'room' } : {}),
       pageUrl: `https://unsplash.com/photos/${id}`,
       author: 'Fixture Author',
       authorUrl: 'https://unsplash.com/@fixture',
