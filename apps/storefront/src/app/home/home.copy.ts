@@ -11,10 +11,6 @@ export const HERO_COPY = {
 export const HOME_COPY = {
   allProducts: 'לכל המוצרים',
   stripLabel: 'סוגי רהיטים',
-  newTile: 'חדש באתר',
-  saleTile: 'מבצעים',
-  roomCardsTitle: 'קנייה לפי חדר',
   newsletterTitle: 'הצטרפו לרשימת הדיוור',
   newsletterText: 'מבצעים, דגמים חדשים והשראה לבית, ישירות למייל.',
-  pageTitle: 'דף הבית',
 } as const;

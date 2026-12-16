@@ -92,11 +92,15 @@ describe('Demo catalog load (e2e)', () => {
     const code = await runLoad(ctx(), { replace: false });
     await app.get(CacheStore).invalidate('catalog:');
     await app.get(CacheStore).invalidate('content:');
+    // Sale rules (60 s): the home sale row and the landing page follow the demo sale since D3.
+    await app.get(CacheStore).invalidate('promotions:');
     return code;
   };
   const invalidate = async () => {
     await app.get(CacheStore).invalidate('catalog:');
     await app.get(CacheStore).invalidate('content:');
+    // Sale rules (60 s): the home sale row and the landing page follow the demo sale since D3.
+    await app.get(CacheStore).invalidate('promotions:');
   };
   const removeCtx = (): DemoRemoveContext => ({ prisma, storage: app.get(StorageProvider), sourceDir });
   const remove = async (deleteDemoOrders = false) => {
@@ -213,6 +217,8 @@ describe('Demo catalog load (e2e)', () => {
     await rm(statePath(sourceDir), { recursive: true, force: true });
     await app.get(CacheStore).invalidate('catalog:');
     await app.get(CacheStore).invalidate('content:');
+    // Sale rules (60 s): the home sale row and the landing page follow the demo sale since D3.
+    await app.get(CacheStore).invalidate('promotions:');
   };
 
   beforeAll(async () => {
