@@ -31,6 +31,27 @@ export interface DemoCategory {
   rooms: string[];
 }
 
+/**
+ * A category / room page header the demo fills (D4): intro text and, optionally, one of the demo's content photos (a
+ * banner or landing photo already stored by `load`, so no extra download). `slug` may name a dev-seed row too.
+ */
+export interface DemoHeader {
+  table: 'room' | 'category';
+  slug: string;
+  introHe: string;
+  /** A content photo id (`contentPhotoIds`), or none for an intro-only header. */
+  photo?: string;
+}
+
+/** A header `load` wrote (D4): the row's values before and as written, so `remove` can put back exactly the first. */
+export interface DemoHeaderChange {
+  table: 'room' | 'category';
+  id: number;
+  slug: string;
+  before: { introHe: string | null; headerImageId: number | null };
+  after: { introHe: string | null; headerImageId: number | null };
+}
+
 /** A closed-list value the demo may need to create (e.g. `rattan`), with its Hebrew label. */
 export interface DemoAttributeValue {
   attribute: string;
@@ -263,6 +284,8 @@ export interface DemoState {
    * they are still marked). Absent in older files.
    */
   markedBestsellerSlugs?: string[];
+  /** Category / room headers `load` wrote (D4). Absent in older files. */
+  headers?: DemoHeaderChange[];
 }
 
 export type { ProductSource };
@@ -296,4 +319,6 @@ export interface DemoData {
   videos: DemoVideo[];
   home: DemoHome;
   landing: DemoLanding;
+  /** Category / room page headers (D4). */
+  headers: DemoHeader[];
 }

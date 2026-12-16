@@ -1341,6 +1341,46 @@ describe('Demo catalog load (e2e)', () => {
     }
   }, 240_000);
 
+  it('page headers (D4): load shows them, remove puts back the owner values and keeps one edited after load', async () => {
+    try {
+      // An owner intro on the living room before the load comes back after remove.
+      await prisma.room.update({ where: { slug: 'living-room' }, data: { introHe: 'טקסט של הבעלים' } });
+      expect(await load()).toBe(0);
+      const state = (await readState(sourceDir)) as DemoState;
+      expect(state.headers!.map((h) => `${h.table}:${h.slug}`)).toEqual(
+        DEMO.headers.map((h) => `${h.table}:${h.slug}`),
+      );
+
+      const bedroom = await site('/api/products?room=bedroom').expect(200);
+      expect(bedroom.body.header.introHe).toBe(DEMO.headers.find((h) => h.slug === 'bedroom')!.introHe);
+      expect(bedroom.body.header.image.url).toMatch(/\/media\/demo\//);
+      const sofas = await site('/api/products?category=sofas').expect(200);
+      expect(sofas.body.header).toEqual({
+        introHe: DEMO.headers.find((h) => h.slug === 'sofas')!.introHe,
+        image: null,
+      });
+      const menu = await site('/api/rooms').expect(200);
+      expect(menu.body.find((r: { slug: string }) => r.slug === 'dining').image).not.toBeNull();
+      expect(await demoStatus(removeCtx())).toContain(`page headers with the demo text: ${DEMO.headers.length}`);
+
+      // The owner changes the sofas intro after the load: remove keeps it and says so.
+      await prisma.category.update({ where: { slug: 'sofas' }, data: { introHe: 'הבעלים שינו' } });
+      const { result, out } = await captured(() => remove());
+      expect(result, out).toBe(0);
+      expect(out).toContain('kept: category sofas header (changed after load)');
+      expect(await prisma.room.findUniqueOrThrow({ where: { slug: 'living-room' } })).toMatchObject({
+        introHe: 'טקסט של הבעלים',
+        headerImageId: null,
+      });
+      expect((await prisma.category.findUniqueOrThrow({ where: { slug: 'sofas' } })).introHe).toBe('הבעלים שינו');
+      expect(await prisma.contentImage.count({ where: { storageKey: { startsWith: 'demo/' } } })).toBe(0);
+    } finally {
+      await prisma.room.update({ where: { slug: 'living-room' }, data: { introHe: null, headerImageId: null } });
+      await prisma.category.update({ where: { slug: 'sofas' }, data: { introHe: null, headerImageId: null } });
+      await restoreSeed();
+    }
+  }, 240_000);
+
   it('load --replace removes the demo and loads it again', async () => {
     const before = await snapshot();
     try {

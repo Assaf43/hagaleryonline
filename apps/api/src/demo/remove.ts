@@ -18,6 +18,7 @@ import { placeholderImages } from '../seed/seed-catalog.js';
 import { DEMO, DEMO_PROMO_PREFIX, DEMO_SKU_PREFIX, DEMO_TRAILING_SEED_CATEGORIES } from './data/index.js';
 import { defaultHomeSections } from './default-home.js';
 import type { DemoData, DemoFlags, DemoMovedCategory, DemoPreviousHomeSection, DemoState } from './demo-types.js';
+import { removeHeaders } from './headers.js';
 import { verifiedState } from './state-ids.js';
 import { DEMO_LOCK, databaseFingerprint, readState, statePath } from './state.js';
 
@@ -203,17 +204,29 @@ export async function removeDemo(
           })
         ).count,
       );
+      // ---- Category / room headers (D4), before their photos go ----
+      count('page headers', await removeHeaders(tx, data, state, result.kept));
+
       const contentImages = await tx.contentImage.findMany({
         where: {
           OR: [{ storageKey: { startsWith: 'demo/' } }, { id: { in: state?.created.contentImages ?? [] } }],
         },
         include: {
-          _count: { select: { banners: true, mobileBanners: true, landingPages: true, mobileLandingPages: true } },
+          _count: {
+            select: {
+              banners: true,
+              mobileBanners: true,
+              landingPages: true,
+              mobileLandingPages: true,
+              categoryHeaders: true,
+              roomHeaders: true,
+            },
+          },
         },
       });
       const freeImages = contentImages.filter((c) => Object.values(c._count).every((n) => n === 0));
       for (const c of contentImages.filter((x) => !freeImages.includes(x)))
-        result.kept.push(`content image ${c.storageKey} (used by a non-demo banner or landing page)`);
+        result.kept.push(`content image ${c.storageKey} (used by a non-demo banner, landing page or page header)`);
       await tx.contentImage.deleteMany({ where: { id: { in: freeImages.map((c) => c.id) } } });
       count('content images', freeImages.length);
       for (const c of freeImages) files.push(...imageFiles(c));

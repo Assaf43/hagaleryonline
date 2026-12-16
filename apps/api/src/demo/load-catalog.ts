@@ -215,6 +215,7 @@ export async function loadDemo(
         movedCategories: catalog.movedCategories,
         replacedPlaceholderSlugs: catalog.replacedPlaceholderSlugs,
         markedBestsellerSlugs: catalog.markedBestsellerSlugs,
+        headers: content.headers,
       };
     }, TX_OPTIONS);
   } catch (e) {
