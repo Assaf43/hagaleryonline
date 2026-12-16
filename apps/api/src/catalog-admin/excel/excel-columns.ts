@@ -112,6 +112,14 @@ export function buildColumns(lookups: ExcelLookups): Column[] {
     { key: 'countryOfOrigin', header: 'ארץ ייצור', level: 'product', kind: 'text', help: 'לא חובה.', width: 12 },
     { key: 'warrantyMonths', header: 'אחריות (חודשים)', level: 'product', kind: 'int', help: 'מספר שלם.', width: 12 },
     { key: 'requiresAssembly', header: 'דורש הרכבה', level: 'product', kind: 'yes_no', help: 'כן או לא.', width: 11 },
+    {
+      key: 'bestseller',
+      header: 'רב מכר',
+      level: 'product',
+      kind: 'yes_no',
+      help: "כן או לא. 'כן' מציג תגית 'רב מכר' על כרטיס המוצר. ריק: ללא שינוי.",
+      width: 9,
+    },
     { key: 'careHe', header: 'הוראות טיפול', level: 'product', kind: 'text', help: 'לא חובה.', width: 24 },
     {
       key: 'sku',

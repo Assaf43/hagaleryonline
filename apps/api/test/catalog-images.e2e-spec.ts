@@ -9,6 +9,7 @@ import {
   type AdminImage,
   type AdminProduct,
   type AdminProductInput,
+  type AdminProductPage,
   type AuditPage,
   type OneTimeLink,
   type ProductDetail,
@@ -161,6 +162,9 @@ describe('Catalog images (e2e)', () => {
   });
 
   it('shows a product only with a photo; each color gets its own photos', async () => {
+    // A room photo alone does not make a product showable (decision 116).
+    const noClean = await activate(true);
+    expect([noClean.status, noClean.body]).toEqual([400, expect.objectContaining({ reasons: ['no_clean_photo'] })]);
     generalPhoto = (await upload(editor, await jpeg(1000, 1000)).expect(201)).body as AdminImage;
     expect(generalPhoto).toMatchObject({ colorCode: null, kind: 'cutout', altHe: 'ספה פוטו' });
     expect((await activate(true)).status).toBe(200);
@@ -177,8 +181,37 @@ describe('Catalog images (e2e)', () => {
     ]);
     expect(beige.images[0].avifSrcset).toMatch(/-480\.avif 480w/);
     expect(gray.images).toEqual([]);
-    // The first photo is the main one in lists.
-    expect((await listImage())?.url).toBe(beigePhoto.url);
+    // Lists show the clean product photo, with the room photo for mouse-over (decisions 115-116).
+    const card = ((await site('/api/products?q=zzphoto').expect(200)).body as ProductListResponse).items[0];
+    expect([card.image?.url, card.hoverImage?.url]).toEqual([generalPhoto.url, beigePhoto.url]);
+  });
+
+  it('keeps the last clean photo of a shown product: no delete, no change to a room photo (Review B3)', async () => {
+    const del = await editor.delete(`${base()}/images/${generalPhoto.id}`).expect(400);
+    expect(del.body).toMatchObject({ code: 'incomplete', reasons: ['no_clean_photo'] });
+    const patch = await editor
+      .patch(`${base()}/images/${generalPhoto.id}`, { colorCode: null, kind: 'lifestyle', altHe: 'ספה פוטו' })
+      .expect(400);
+    expect(patch.body).toMatchObject({ code: 'incomplete', reasons: ['no_clean_photo'] });
+
+    // The admin list marks what is missing, and filters by it.
+    const rows = async (photos: string) =>
+      ((await editor.get(`/catalog/products?q=zzphoto&photos=${photos}`).expect(200)).body as AdminProductPage).items;
+    expect((await rows('all'))[0]).toMatchObject({ cleanPhoto: true, roomPhoto: true });
+    expect(await rows('no_clean')).toEqual([]);
+    expect(await rows('no_room')).toEqual([]);
+
+    // Hidden, the same changes are allowed.
+    expect((await activate(false)).status).toBe(200);
+    await editor
+      .patch(`${base()}/images/${generalPhoto.id}`, { colorCode: null, kind: 'lifestyle', altHe: 'ספה פוטו' })
+      .expect(200);
+    expect((await rows('no_clean')).map((r) => r.modelName)).toEqual(['ZZPHOTO']);
+    expect((await rows('no_clean'))[0]).toMatchObject({ cleanPhoto: false, roomPhoto: true });
+    await editor
+      .patch(`${base()}/images/${generalPhoto.id}`, { colorCode: null, kind: 'cutout', altHe: 'ספה פוטו' })
+      .expect(200);
+    expect((await activate(true)).status).toBe(200);
   });
 
   it('lists the product with the photo of the filtered color', async () => {
@@ -187,13 +220,15 @@ describe('Catalog images (e2e)', () => {
       return (res.body as ProductListResponse).items[0].image?.url;
     };
     const before = await cardImage('');
-    expect(before).toBe(beigePhoto.url);
+    expect(before).toBe(generalPhoto.url);
+    // Beige has only a room photo: the card falls back to the product's clean photo (decision 116).
+    expect(await cardImage('&attr.color=beige')).toBe(generalPhoto.url);
 
     const grayPhoto = (await upload(editor, await jpeg(900, 900), { colorCode: 'gray' }).expect(201))
       .body as AdminImage;
     try {
       expect(await cardImage('&attr.color=gray')).toBe(grayPhoto.url);
-      expect(await cardImage('&attr.color=beige')).toBe(beigePhoto.url);
+      expect(await cardImage('&attr.color=beige')).toBe(generalPhoto.url);
       expect(await cardImage('&attr.color=gray,beige')).toBe(grayPhoto.url);
       expect(await cardImage('')).toBe(before);
     } finally {

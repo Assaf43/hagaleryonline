@@ -28,6 +28,29 @@
   --swatch-ring: 2px;
   --swatch-border: var(--color-swatch-border);
 
+  // Tags (BRAND v2.2 §9): discount on the photo corner, merch ("רב מכר" / "חדש") on the other corner, savings and
+  // delivery pills under the price. Text at least 12px; every fg / bg pair is AA in both themes (tokens spec).
+  --tag-height: 24px;
+  --tag-padding-inline: 8px;
+  --tag-radius: var(--radius-sm);
+  --tag-font-size: var(--font-caption);
+  --tag-discount-bg: var(--color-text);
+  --tag-discount-fg: var(--color-bg);
+  --tag-merch-bg: var(--color-surface);
+  --tag-merch-fg: var(--color-text);
+  --tag-merch-border: var(--color-border);
+  --tag-savings-bg: var(--color-sale-soft);
+  --tag-savings-fg: var(--color-sale);
+  --tag-delivery-bg: var(--color-success-soft);
+  --tag-delivery-fg: var(--color-success);
+
+  // Button over the bottom of a card photo ("לבחירת אפשרויות"), devices with a mouse only.
+  --photo-button-height: var(--control-height-compact);
+  --photo-button-padding-inline: var(--space-4);
+  --photo-button-radius: var(--radius-md);
+  --photo-button-bg: var(--color-surface);
+  --photo-button-fg: var(--color-text);
+
   --card-radius: var(--radius-md);
   --media-radius: var(--radius-md);
   --button-padding-inline: var(--space-5);

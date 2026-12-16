@@ -23,6 +23,7 @@ import type {
   AdminSynonym,
   CatalogStructure,
   ImportReport,
+  ProductPhotoFilter,
   ProductStatusFilter,
 } from '@hg/models';
 import type { RequestMeta } from '../auth/auth.service.js';
@@ -52,6 +53,7 @@ import { ProductsAdminService } from './products-admin.service.js';
 import { StructureAdminService } from './structure-admin.service.js';
 
 const STATUSES: readonly ProductStatusFilter[] = ['all', 'active', 'hidden'];
+const PHOTO_FILTERS: readonly ProductPhotoFilter[] = ['all', 'no_clean', 'no_room'];
 const meta = (admin: AdminContext, client: RequestMeta) => ({ actorId: admin.user.id, ip: client.ip });
 
 /** Products, prices and stock (ADM-02, ADM-12). Viewing needs catalog.view, saving catalog.edit. */
@@ -66,12 +68,14 @@ export class ProductsAdminController {
     @Query('q') q?: string,
     @Query('categoryId') categoryId?: string,
     @Query('status') status?: string,
+    @Query('photos') photos?: string,
     @Query('page') page?: string,
   ): Promise<AdminProductPage> {
     return this.products.list({
       q: q?.trim().slice(0, 100) || undefined,
       categoryId: categoryId ? id(categoryId) : undefined,
       status: STATUSES.includes(status as ProductStatusFilter) ? (status as ProductStatusFilter) : 'all',
+      photos: PHOTO_FILTERS.includes(photos as ProductPhotoFilter) ? (photos as ProductPhotoFilter) : 'all',
       page: Math.max(1, Number.parseInt(page ?? '1', 10) || 1),
     });
   }

@@ -35,6 +35,7 @@ import { deleteMarketingContacts } from './test-marketing.js';
 import { deleteOrders } from './test-orders.js';
 import { uniqueIds } from './unique-ids.js';
 import { listenSafe } from './listen-safe.js';
+import { CLEAN_PHOTO } from './clean-photo.js';
 
 const ORIGIN = 'http://localhost:4200';
 const DOMAIN = '@mkt.e2e.test';
@@ -174,6 +175,7 @@ describe('Marketing consent (e2e, CLB-02, CLB-08, ACC-05)', () => {
     });
     const product = await prisma.product.create({
       data: {
+        ...CLEAN_PHOTO,
         slug: 'zz-mkt-lamp',
         modelName: 'ZZMKT',
         nameHe: 'מנורת דיוור',

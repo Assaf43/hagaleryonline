@@ -8,6 +8,7 @@ import type { ImageRef } from '@hg/models';
 @Component({
   selector: 'hg-responsive-image',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.fit-cover]': "fit() === 'cover'" },
   template: `
     @let img = image();
     <picture>
@@ -19,7 +20,8 @@ import type { ImageRef } from '@hg/models';
       }
       <img
         [src]="img.url"
-        [alt]="img.altHe"
+        [alt]="decorative() ? '' : img.altHe"
+        [class.cover]="fit() === 'cover'"
         [attr.width]="img.width ?? null"
         [attr.height]="img.height ?? null"
         [attr.loading]="priority() ? 'eager' : 'lazy'"
@@ -39,6 +41,16 @@ import type { ImageRef } from '@hg/models';
       block-size: 100%;
       object-fit: contain;
     }
+
+    img.cover {
+      object-fit: cover;
+    }
+
+    // A cover photo fills its host's height too (the host is sized by the card's square frame).
+    :host(.fit-cover),
+    :host(.fit-cover) picture {
+      block-size: 100%;
+    }
   `,
 })
 export class ResponsiveImage {
@@ -46,4 +58,8 @@ export class ResponsiveImage {
   /** The `sizes` attribute: how wide the photo is shown. */
   readonly sizes = input('100vw');
   readonly priority = input(false);
+  /** `cover` fills the frame (product cards, decision 115); `contain` shows the whole photo. */
+  readonly fit = input<'contain' | 'cover'>('contain');
+  /** A decorative duplicate (the card's mouse-over photo): empty alt text. */
+  readonly decorative = input(false);
 }

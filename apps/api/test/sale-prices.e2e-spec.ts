@@ -28,6 +28,7 @@ import { orderLinkToken } from './order-token.js';
 import { deleteOrders } from './test-orders.js';
 import { uniqueIds } from './unique-ids.js';
 import { listenSafe } from './listen-safe.js';
+import { CLEAN_PHOTO } from './clean-photo.js';
 
 const ORIGIN = 'http://localhost:4200';
 /** תל אביב - יפו: in no zone. */
@@ -185,7 +186,7 @@ describe('Sale prices in the cart, checkout and store sale (e2e, decisions 118, 
     ) =>
       (
         await prisma.product.create({
-          data: { slug, modelName, nameHe: 'מוצר מבצע', categoryId, variants: { create: [variant] } },
+          data: { ...CLEAN_PHOTO, slug, modelName, nameHe: 'מוצר מבצע', categoryId, variants: { create: [variant] } },
           include: { variants: true },
         })
       ).variants[0].id;

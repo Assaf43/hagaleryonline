@@ -514,6 +514,7 @@ function emptyDraft(): Draft {
     warrantyMonths: 12,
     careHe: null,
     requiresAssembly: false,
+    bestseller: false,
     active: false,
     sortOrder: 0,
   };

@@ -49,8 +49,13 @@ function product(
     picks: { goesWith: [], similar: [] },
     attributes: new Map(),
     variants,
-    image: null,
+    image: { url: `/p/${id}.webp`, altHe: `מוצר ${id}` } as SnapshotProduct['image'],
     colorImages: new Map(),
+    bestseller: false,
+    imageColor: null,
+    roomImage: null,
+    colorRoomImages: new Map(),
+    anyRoomImage: null,
     ...extra,
   };
 }
@@ -221,7 +226,7 @@ describe('queryProducts', () => {
     ]);
     const [card] = run(buildSnapshot([sale, nora]), { category: 'armchairs' }).items;
     expect(card.discountPercent).toBe(20);
-    expect(card.compareAtFrom).toBe(100_000);
+    expect(card.struckFrom).toBe(100_000);
     expect([card.fulfillment, card.leadTimeDays]).toEqual(['in_stock', 7]);
     expect(run(buildSnapshot([nora]), {}).items[0].isNew).toBe(true);
   });
@@ -319,6 +324,13 @@ describe('queryProducts', () => {
     it('unfiltered listing keeps the general photo', () => {
       expect(imageOf()).toBe(A);
     });
+    it('carries the room photo for mouse-over and the merchandising tags (decision 115, spec §6.4)', () => {
+      const room = { ...A, url: '/room.webp' };
+      const tagged = product(8, 3, [variant(100_000, 60, { color: 'gray' })], { bestseller: true, roomImage: room });
+      const [card] = run(buildSnapshot([tagged]), {}).items;
+      expect(card.hoverImage).toBe(room);
+      expect(card.badges).toEqual(['bestseller']);
+    });
   });
   // D1a (decisions 118-119, 123, spec §6.1): the card shows the price the cart charges.
   describe('sale prices', () => {
@@ -333,7 +345,6 @@ describe('queryProducts', () => {
         struckFrom: 150_000,
         savingsFrom: 22_500,
         discountPercent: 15,
-        compareAtFrom: 150_000,
       });
     });
 

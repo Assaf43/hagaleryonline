@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import type { Dimensions, FulfillmentMode, ImageRef, OptionAxis, ProductDetail } from '@hg/models';
+import type { Dimensions, FulfillmentMode, OptionAxis, ProductDetail } from '@hg/models';
 import { AttributeScope, FulfillmentMode as DbFulfillment, Prisma, RelationKind } from '../generated/prisma/client.js';
 import { toImageRef as imageRef } from '../media/image-urls.js';
 import { StorageProvider } from '../media/storage.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { salePrice, type SaleRule } from '../promotions/sale-price.js';
+import { productPhotos } from './card-images.js';
 import type { CatalogSnapshot, SnapshotAttribute, SnapshotCategory, SnapshotProduct } from './catalog-snapshot.js';
 import { insertSizeAxis, SIZE_AXIS, sizeAxis } from './size-axis.js';
 
@@ -19,17 +20,14 @@ export const FULFILLMENT: Record<DbFulfillment, FulfillmentMode> = {
 /** The admin orders the photos; the first one is the product's main photo (decision 62). */
 const imageOrder: Prisma.ImageOrderByWithRelationInput[] = [{ sortOrder: 'asc' }, { id: 'asc' }];
 
-/** Color value code → first photo (in image order) linked to that color. */
-function firstImagePerColor(
+/** The card photos of a product (decisions 115-116), from its photos in image order. */
+function photosOf(
   storage: StorageProvider,
   images: Array<Parameters<typeof imageRef>[1] & { colorValue: { code: string } | null }>,
-): Map<string, ImageRef> {
-  const result = new Map<string, ImageRef>();
-  for (const image of images) {
-    const code = image.colorValue?.code;
-    if (code && !result.has(code)) result.set(code, imageRef(storage, image));
-  }
-  return result;
+) {
+  return productPhotos(
+    images.map((i) => ({ kind: i.kind, colorCode: i.colorValue?.code ?? null, ref: imageRef(storage, i) })),
+  );
 }
 
 @Injectable()
@@ -84,9 +82,11 @@ export class CatalogRepository {
       ]),
     );
 
+    // Shown only with an active variant, a visible category and a clean product photo (decisions 60, 116).
     const snapshotProducts: SnapshotProduct[] = products
-      .filter((p) => p.variants.length > 0 && categoriesById.has(p.categoryId))
-      .map((p) => {
+      .map((p) => ({ p, photos: photosOf(this.storage, p.images) }))
+      .filter(({ p, photos }) => p.variants.length > 0 && categoriesById.has(p.categoryId) && photos.image !== null)
+      .map(({ p, photos }) => {
         const productAttributes = new Map<string, Set<string>>();
         for (const { attributeValue } of p.attributeValues) {
           const code = attributeValue.attribute.code;
@@ -124,8 +124,9 @@ export class CatalogRepository {
             depthCm: v.depthCm.toNumber(),
             options: new Map(v.attributeValues.map(({ attributeValue: av }) => [av.attribute.code, av.code])),
           })),
-          image: p.images[0] ? imageRef(this.storage, p.images[0]) : null,
-          colorImages: firstImagePerColor(this.storage, p.images),
+          bestseller: p.bestseller,
+          ...photos,
+          image: photos.image!,
         };
       });
 
@@ -163,7 +164,8 @@ export class CatalogRepository {
       },
     });
     const category = p && snapshot.categoriesById.get(p.categoryId);
-    if (!p || !category || p.variants.length === 0) return null;
+    // Same rule as the listings: no clean product photo, no product page (decision 116).
+    if (!p || !category || p.variants.length === 0 || !p.images.some((i) => i.kind === 'CUTOUT')) return null;
 
     // Product-level attributes, grouped for the spec table.
     const specs = new Map<string, { code: string; nameHe: string; sortOrder: number; valuesHe: string[] }>();

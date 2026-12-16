@@ -19,6 +19,7 @@ import { issuePersonalCode } from './../src/promotions/personal-codes.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { acceptAndSignIn, resetAdminData, signInOwnerAnd, type AdminBrowser } from './admin-session.js';
 import { deleteOrders } from './test-orders.js';
+import { CLEAN_PHOTO } from './clean-photo.js';
 
 const STOREFRONT = 'http://localhost:4200';
 const HOUR_MS = 60 * 60_000;
@@ -69,6 +70,7 @@ describe('Store cart (e2e, ADM-18)', () => {
     const size = { widthCm: 280, depthCm: 95, heightCm: 85 };
     const product = await prisma.product.create({
       data: {
+        ...CLEAN_PHOTO,
         slug: 'zz-store-cart-sofa',
         modelName: 'ZZSTORE',
         nameHe: 'ספת בדיקה',

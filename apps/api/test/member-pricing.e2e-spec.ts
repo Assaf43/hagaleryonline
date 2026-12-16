@@ -29,6 +29,7 @@ import { resetAdminData, signInOwnerAnd, type AdminBrowser } from './admin-sessi
 import { deleteOrders } from './test-orders.js';
 import { uniqueIds } from './unique-ids.js';
 import { listenSafe } from './listen-safe.js';
+import { CLEAN_PHOTO } from './clean-photo.js';
 
 const ORIGIN = 'http://localhost:4200';
 /** תל אביב - יפו: in no zone. */
@@ -192,6 +193,7 @@ describe('Member pricing (e2e, CLB-03, CLB-05, decisions 91–92, 94)', () => {
     const size = { widthCm: 200, depthCm: 90, heightCm: 80, leadTimeDays: 7 };
     const product = await prisma.product.create({
       data: {
+        ...CLEAN_PHOTO,
         slug: 'zz-mbr-sofa',
         modelName: 'ZZMBR',
         nameHe: 'ספת מועדון',

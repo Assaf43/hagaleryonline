@@ -263,3 +263,38 @@ html {
 html:has(body.has-sticky-buy-bar) {
   scroll-padding-block-end: calc(var(--sticky-bar-height) + env(safe-area-inset-bottom) + var(--space-2));
 }
+
+// Tags (BRAND v2.2 §9.5): discount and merch on the card photo, savings and delivery pills under the price.
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-block-size: var(--tag-height);
+  padding-inline: var(--tag-padding-inline);
+  border-radius: var(--tag-radius);
+  font-size: var(--tag-font-size);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.tag-discount {
+  background: var(--tag-discount-bg);
+  color: var(--tag-discount-fg);
+}
+
+.tag-merch {
+  background: var(--tag-merch-bg);
+  color: var(--tag-merch-fg);
+  border: var(--border-width) solid var(--tag-merch-border);
+}
+
+.tag-savings {
+  background: var(--tag-savings-bg);
+  color: var(--tag-savings-fg);
+}
+
+.tag-delivery {
+  background: var(--tag-delivery-bg);
+  color: var(--tag-delivery-fg);
+}

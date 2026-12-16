@@ -114,6 +114,24 @@ describe('design tokens', () => {
         ).toBeGreaterThanOrEqual(3);
   });
 
+  // BRAND v2.2 (design round D1b): the wine sale colour and every tag pair stay AA in both themes.
+  it('sale colour and tags reach 4.5:1 in both themes', async () => {
+    const t = await resolveAll();
+    expect([t.light['--color-sale'], t.dark['--color-sale']]).toEqual(['#9b2335', '#f08a98']);
+    for (const theme of ['light', 'dark'] as const) {
+      const v = t[theme];
+      for (const surface of ['--color-bg', '--color-surface', '--color-surface-alt', '--color-sale-soft'])
+        expect(contrast(v['--color-sale'], v[surface]), `${theme} sale on ${surface}`).toBeGreaterThanOrEqual(4.5);
+      for (const tag of ['discount', 'merch', 'savings', 'delivery'])
+        expect(contrast(v[`--tag-${tag}-fg`], v[`--tag-${tag}-bg`]), `${theme} tag ${tag}`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(v['--photo-button-fg'], v['--photo-button-bg']), `${theme} photo button`).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    }
+    expect(t.light['--font-section']).toBe('28px');
+    expect(t['light@1024']['--font-section']).toBe('40px');
+  });
+
   it('semantic file has no raw colors', () => {
     const text = readFileSync(new URL('../_tokens.scss', import.meta.url), 'utf8');
     expect(text).not.toMatch(/#[0-9a-f]{3,8}\b/i);

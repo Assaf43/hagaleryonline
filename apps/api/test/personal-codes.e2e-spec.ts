@@ -41,6 +41,7 @@ import { orderLinkToken } from './order-token.js';
 import { deleteOrders } from './test-orders.js';
 import { uniqueIds } from './unique-ids.js';
 import { listenSafe } from './listen-safe.js';
+import { CLEAN_PHOTO } from './clean-photo.js';
 
 const ORIGIN = 'http://localhost:4200';
 /** תל אביב - יפו: in no zone. */
@@ -261,6 +262,7 @@ describe('Personal codes (e2e, CLB-04, CLB-05, decisions 93–94)', () => {
     });
     const product = await prisma.product.create({
       data: {
+        ...CLEAN_PHOTO,
         slug: 'zz-codes-lamp',
         modelName: 'ZZCODES',
         nameHe: 'מנורת קודים',

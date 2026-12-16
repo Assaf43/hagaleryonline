@@ -96,7 +96,6 @@ const card = (id: number): ProductCard => ({
   modelName: `MODEL${id}`,
   nameHe: `מוצר ${id}`,
   priceFrom: 100000,
-  compareAtFrom: null,
   struckFrom: null,
   savingsFrom: null,
   discountPercent: null,
@@ -108,6 +107,8 @@ const card = (id: number): ProductCard => ({
   fulfillment: 'in_stock',
   leadTimeDays: 14,
   isNew: false,
+  hoverImage: null,
+  badges: [],
 });
 
 const beige240 = variant('B240', { color: 'beige', size: '240' }, 300000);

@@ -23,7 +23,6 @@ const card = (id: number, priceFrom: number) =>
     image: img,
     swatches: [],
     priceFrom,
-    compareAtFrom: null,
     discountPercent: null,
     memberPriceFrom: null,
     memberPriceFromRegular: null,
@@ -31,6 +30,8 @@ const card = (id: number, priceFrom: number) =>
     fulfillment: 'in_stock',
     leadTimeDays: 0,
     isNew: false,
+    hoverImage: null,
+    badges: [],
   }) as unknown as ProductCard;
 
 const view = (over: Partial<LandingPageView> = {}): LandingPageView => ({

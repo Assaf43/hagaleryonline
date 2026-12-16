@@ -9,7 +9,7 @@
 
 @mixin light {
   // Clean, neutral and photo-first (decision 63): white page, black text and actions,
-  // light-gray photo backgrounds, red only for sale prices.
+  // light-gray photo backgrounds, the wine sale colour only for sales (BRAND v2.2).
   --color-bg: var(--gray-0);
   --color-surface: var(--gray-0);
   --color-surface-alt: var(--warm-50);
@@ -27,8 +27,8 @@
   --color-on-accent: var(--gray-0);
   --color-accent-soft: var(--warm-75);
   --color-on-accent-soft: var(--gray-950);
-  --color-sale: var(--red-600);
-  --color-sale-soft: var(--red-50);
+  --color-sale: var(--wine-700);
+  --color-sale-soft: var(--wine-50);
   --color-success: var(--green-700);
   --color-success-soft: var(--green-50);
   --color-warning: var(--amber-700);
@@ -62,8 +62,8 @@
   --color-on-accent: var(--gray-950);
   --color-accent-soft: var(--gray-850);
   --color-on-accent-soft: var(--gray-50);
-  --color-sale: var(--red-300);
-  --color-sale-soft: var(--red-950);
+  --color-sale: var(--wine-300);
+  --color-sale-soft: var(--wine-950);
   --color-success: var(--green-300);
   --color-success-soft: var(--green-950);
   --color-warning: var(--amber-300);
@@ -95,6 +95,10 @@
   --font-caption: var(--text-12);
   --font-price: var(--text-20);
 
+  // Home / listing section titles (BRAND v2.2): larger and lighter than h2.
+  --font-section: var(--text-28);
+  --font-section-weight: 500;
+
   --space-1: var(--size-4);
   --space-2: var(--size-8);
   --space-3: var(--size-12);
@@ -115,6 +119,9 @@
   --duration-fast: var(--ms-120);
   --duration-base: var(--ms-200);
   --duration-slow: var(--ms-320);
+
+  // The card's photo swap on mouse-over (decision 115).
+  --duration-media: var(--ms-350);
   --ease: var(--curve-standard);
 
   @include component-tokens.component-tokens;
@@ -139,5 +146,6 @@
     --font-h2: var(--text-28);
     --font-h3: var(--text-20);
     --font-price: var(--text-24);
+    --font-section: var(--text-40);
   }
 }

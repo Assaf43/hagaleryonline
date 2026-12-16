@@ -136,6 +136,7 @@ export class ExcelService {
       leadTimeDays: 14,
       active: YES,
       requiresAssembly: NO,
+      bestseller: NO,
       warrantyMonths: 12,
       widthCm: 220,
       depthCm: 95,
@@ -167,6 +168,7 @@ export class ExcelService {
         countryOfOrigin: p.countryOfOrigin,
         warrantyMonths: p.warrantyMonths,
         requiresAssembly: p.requiresAssembly ? YES : NO,
+        bestseller: p.bestseller ? YES : NO,
         careHe: p.careHe,
       };
       for (const [attribute, values] of Object.entries(p.attributes))
@@ -537,6 +539,7 @@ async function buildInput(
   set('countryOfOrigin', 'countryOfOrigin');
   set('warrantyMonths', 'warrantyMonths');
   set('requiresAssembly', 'requiresAssembly');
+  set('bestseller', 'bestseller');
   set('careHe', 'careHe');
   if (category) input.categoryId = category.id;
   const rooms = pick('rooms') as string[] | undefined;
@@ -633,7 +636,12 @@ function rejected(
   rowOfVariant: (number | null)[],
   header: Map<string, string>,
 ): ImportIssue {
-  const body = e.getResponse() as { code: ImportIssue['catalogCode']; field?: string; value?: string };
+  const body = e.getResponse() as {
+    code: ImportIssue['catalogCode'];
+    field?: string;
+    value?: string;
+    reasons?: ImportIssue['reasons'];
+  };
   const field = body.field ?? '';
   const variant = /^variants\.(\d+)\.(\w+)$/.exec(field);
   const skuRow = body.value ? rows.find((r) => r.cells.get('sku') === body.value)?.row : undefined;
@@ -644,6 +652,7 @@ function rejected(
     code: 'rejected',
     catalogCode: body.code,
     value: body.value,
+    ...(body.reasons ? { reasons: body.reasons } : {}),
   };
 }
 

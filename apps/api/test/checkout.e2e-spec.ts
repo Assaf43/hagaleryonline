@@ -33,6 +33,7 @@ import { acceptAndSignIn, resetAdminData, type AdminBrowser } from './admin-sess
 import { orderLinkToken, testOrderTokens } from './order-token.js';
 import { deleteOrders } from './test-orders.js';
 import { listenSafe } from './listen-safe.js';
+import { CLEAN_PHOTO } from './clean-photo.js';
 
 const ORIGIN = 'http://localhost:4200';
 /** תל אביב - יפו: in no zone. */
@@ -211,6 +212,7 @@ describe('Checkout, orders and payment (e2e, CHK-01–04, CHK-06, CHK-09, CHK-10
     const size = { widthCm: 200, depthCm: 90, heightCm: 80, leadTimeDays: 7 };
     const product = await prisma.product.create({
       data: {
+        ...CLEAN_PHOTO,
         slug: 'zz-chk-sofa',
         modelName: 'ZZCHK',
         nameHe: 'ספת קופה',
@@ -705,6 +707,7 @@ describe('Checkout, orders and payment (e2e, CHK-01–04, CHK-06, CHK-09, CHK-10
     });
     const product = await prisma.product.create({
       data: {
+        ...CLEAN_PHOTO,
         slug: 'zz-chk-free-pouf',
         modelName: 'ZZCHKFREE',
         nameHe: 'פוף חינם',

@@ -11,6 +11,7 @@ import { CartService } from './../src/cart/cart.service.js';
 import { configureApp } from './../src/configure-app.js';
 import { FulfillmentMode } from './../src/generated/prisma/client.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
+import { CLEAN_PHOTO } from './clean-photo.js';
 
 const ORIGIN = 'http://localhost:4200';
 const ADMIN_ORIGIN = 'http://localhost:4300';
@@ -57,6 +58,7 @@ describe('Cart API (e2e, CRT-02, CRT-04)', () => {
     const size = { widthCm: 280, depthCm: 95, heightCm: 85 };
     const product = await prisma.product.create({
       data: {
+        ...CLEAN_PHOTO,
         slug: 'zz-cart-sofa',
         modelName: 'ZZCART',
         nameHe: 'ספת בדיקה',

@@ -92,6 +92,7 @@ export const IMAGE_PROBLEMS: Record<ImageUploadProblem, string> = {
 const ACTIVATION: Record<ActivationProblem, string> = {
   no_variants: 'צריך לפחות וריאנט פעיל אחד',
   no_images: 'צריך לפחות תמונה אחת',
+  no_clean_photo: 'צריך תמונת מוצר נקייה (מקום 1 בתמונות)',
   category_hidden: 'הקטגוריה מוסתרת',
 };
 
@@ -248,7 +249,9 @@ function shippingMessage(body: { code?: ShippingAdminErrorCode; localityNameHe?:
 }
 
 /** Why a row of an Excel import was refused by the product checks (short, for the issues table). */
-export function catalogIssueText(code: CatalogErrorCode): string {
+export function catalogIssueText(code: CatalogErrorCode, reasons: ActivationProblem[] = []): string {
+  if (code === 'incomplete' && reasons.length)
+    return `חסר מידע כדי להציג את המוצר: ${reasons.map((r) => ACTIVATION[r]).join(', ')}`;
   const text: Record<CatalogErrorCode, string> = {
     invalid: 'הערך לא תקין (למשל מחיר לפני הנחה שלא גבוה מהמחיר)',
     member_price_not_lower: 'מחיר המועדון חייב להיות נמוך מהמחיר',

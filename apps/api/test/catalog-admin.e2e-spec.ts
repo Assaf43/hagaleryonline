@@ -190,6 +190,23 @@ describe('Catalog admin (e2e)', () => {
     expect(productAudit.items.map((e) => e.action)).toEqual(['product.update', 'product.update', 'product.create']);
   });
 
+  it('saves the "רב מכר" mark, keeps it when the save leaves it out, and logs it (spec §6.4)', async () => {
+    const current = (await editor.get(`/catalog/products/${productId}`).expect(200)).body as AdminProduct;
+    expect(current.bestseller).toBe(false);
+    const saved = (
+      await editor.put(`/catalog/products/${productId}`, forSave(current, { bestseller: true })).expect(200)
+    ).body as AdminProduct;
+    expect(saved.bestseller).toBe(true);
+    const { bestseller: _b, ...without } = forSave(saved);
+    expect(
+      ((await editor.put(`/catalog/products/${productId}`, without).expect(200)).body as AdminProduct).bestseller,
+    ).toBe(true);
+    const audit = (await owner.get(`/audit?entityType=product&entityId=${productId}`).expect(200)).body as AuditPage;
+    expect(audit.items[0]).toMatchObject({ before: { bestseller: false }, after: { bestseller: true } });
+    const latest = (await editor.get(`/catalog/products/${productId}`).expect(200)).body as AdminProduct;
+    await editor.put(`/catalog/products/${productId}`, forSave(latest, { bestseller: false })).expect(200);
+  });
+
   it('rejects a SKU another product already uses, and a duplicate option and size combination', async () => {
     const seedSku = (await prisma.variant.findFirst({ orderBy: { id: 'asc' } }))!.sku;
     const current = (await editor.get(`/catalog/products/${productId}`).expect(200)).body as AdminProduct;
