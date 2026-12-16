@@ -79,6 +79,31 @@ describe('ListingPage load failure', () => {
     await harness.fixture.whenStable();
   }
 
+  it("shows the admin's header and width chips, and uses the intro as the description (D4)", async () => {
+    const harness = await RouterTestingHarness.create();
+    const nav = harness.navigateByUrl('/category/sofas?minWidth=180&maxWidth=219');
+    (await request('/api/rooms')).flush([]);
+    (await request('/api/categories')).flush([sofas]);
+    (await request('/api/products')).flush({
+      ...list(1, 2, 2),
+      header: { introHe: 'ספות נוחות לכל סלון', image: null },
+      widthBuckets: [
+        { minWidth: null, maxWidth: 179, count: 1 },
+        { minWidth: 180, maxWidth: 219, count: 1 },
+      ],
+    });
+    await nav;
+    await harness.fixture.whenStable();
+    const el = harness.routeNativeElement as HTMLElement;
+    expect(el.querySelector('hg-listing-header p.intro')!.textContent!.trim()).toBe('ספות נוחות לכל סלון');
+    const chips = [...el.querySelectorAll<HTMLAnchorElement>('hg-width-chips a')];
+    expect(chips.map((a) => a.getAttribute('aria-current'))).toEqual([null, 'true']);
+    expect(chips[1].getAttribute('href')).toBe('/category/sofas');
+    expect(chips[0].getAttribute('href')).toBe('/category/sofas?maxWidth=179');
+    const description = document.head.querySelector('meta[name="description"]')?.getAttribute('content');
+    expect(description).toBe('ספות נוחות לכל סלון');
+  });
+
   it('a failed first load answers 503, noindex and no ld+json', async () => {
     const harness = await RouterTestingHarness.create();
     const nav = harness.navigateByUrl('/category/sofas');

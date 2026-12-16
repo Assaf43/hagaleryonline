@@ -23,12 +23,11 @@
           }
         </ol>
       </nav>
-      <div class="page-title">
-        <h1>{{ h.title }}</h1>
-        @if (response()) {
-          <span class="muted small">{{ count(total()) }}</span>
-        }
-      </div>
+      <hg-listing-header
+        [title]="h.title"
+        [count]="response() ? count(total()) : null"
+        [header]="response()?.header ?? null"
+      />
       @if (h.links.length) {
         <nav class="types" [attr.aria-label]="kind === 'room' ? 'סוגי רהיטים' : 'סוגים'">
           <ul>
@@ -47,6 +46,7 @@
           </ul>
         </nav>
       }
+      <hg-width-chips [chips]="widthChipLinks()" />
     }
 
     <div class="layout">

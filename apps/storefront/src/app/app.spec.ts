@@ -30,7 +30,7 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const http = TestBed.inject(HttpTestingController);
     const rooms: RoomMenuItem[] = [
-      { slug: 'living-room', nameHe: 'סלון', categories: [{ slug: 'sofas', nameHe: 'ספות' }] },
+      { slug: 'living-room', nameHe: 'סלון', categories: [{ slug: 'sofas', nameHe: 'ספות' }], image: null },
     ];
     const categories: CategoryNode[] = [{ slug: 'sofas', nameHe: 'ספות', children: [] }];
     http.expectOne('/api/rooms').flush(rooms);
