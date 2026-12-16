@@ -44,6 +44,27 @@ export interface RoomMenuItem {
   slug: string;
   nameHe: string;
   categories: { slug: string; nameHe: string }[];
+  /** The room's header photo (D4), for the promo tile in its mega-menu; null when the admin set none. */
+  image: ImageRef | null;
+}
+
+/** Longest intro text of a category or room header (D4), in characters. */
+export const LISTING_INTRO_MAX = 300;
+
+/**
+ * Header of a category or room page (D4, spec §6.7): the admin's intro text and decorative header photo. Null on the
+ * response when neither is set, so the page keeps its compact header.
+ */
+export interface ListingHeaderView {
+  introHe: string | null;
+  image: ImageRef | null;
+}
+
+/** One width chip (D4): `minWidth` null = "up to", `maxWidth` null = "and up"; bounds in cm, inclusive. */
+export interface WidthBucket {
+  minWidth: number | null;
+  maxWidth: number | null;
+  count: number;
 }
 
 // ---------- Product list ----------
@@ -157,6 +178,10 @@ export interface ProductListResponse {
   fulfillment: { mode: FulfillmentMode; count: number; selected: boolean }[];
   /** Bounds for the range sliders (CAT-04); null when nothing matches. */
   ranges: { price: NumericRange | null; width: NumericRange | null; depth: NumericRange | null };
+  /** Category / room pages only (D4): the header set in the admin; null elsewhere or when nothing is set. */
+  header: ListingHeaderView | null;
+  /** Category / room pages only (D4): quick width ranges with counts; empty when fewer than two have products. */
+  widthBuckets: WidthBucket[];
 }
 
 // ---------- Product page ----------

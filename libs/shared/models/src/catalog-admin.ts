@@ -3,6 +3,7 @@
  * Money is in agorot (VAT included); the admin shows and accepts shekels. Dimensions in cm.
  */
 import type { Dimensions, FulfillmentMode } from './catalog.js';
+import type { AdminContentImage } from './content.js';
 
 // ---------- Structure: categories, rooms, closed value lists, synonyms ----------
 
@@ -15,6 +16,10 @@ export interface AdminCategory {
   active: boolean;
   /** Attributes this category filters by and offers as variant options, in order. */
   attributeCodes: string[];
+  /** Page header (D4): intro text shown under the title, null = none. */
+  introHe: string | null;
+  /** Page header photo (D4, a content image), null = none. */
+  headerImage: AdminContentImage | null;
   productCount: number;
 }
 
@@ -25,6 +30,9 @@ export interface AdminCategoryInput {
   sortOrder: number;
   active: boolean;
   attributeCodes: string[];
+  introHe: string | null;
+  /** A content image id (upload with POST /api/admin/catalog/header-images), null = none. */
+  headerImageId: number | null;
 }
 
 export interface AdminRoom {
@@ -33,10 +41,14 @@ export interface AdminRoom {
   nameHe: string;
   sortOrder: number;
   active: boolean;
+  /** Page header (D4): intro text shown under the title, null = none. */
+  introHe: string | null;
+  /** Page header photo (D4, a content image), null = none. */
+  headerImage: AdminContentImage | null;
   productCount: number;
 }
 
-export type AdminRoomInput = Omit<AdminRoom, 'id' | 'productCount'>;
+export type AdminRoomInput = Omit<AdminRoom, 'id' | 'productCount' | 'headerImage'> & { headerImageId: number | null };
 
 export type AttributeScope = 'product' | 'variant';
 

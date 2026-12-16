@@ -45,12 +45,16 @@ enum ImageKind {
 
 /// Furniture-type tree (sofas → corner sofas). A product belongs to exactly one category.
 model Category {
-  id        Int     @id @default(autoincrement())
-  slug      String  @unique
-  nameHe    String  @map("name_he")
-  parentId  Int?    @map("parent_id")
-  sortOrder Int     @default(0) @map("sort_order")
-  active    Boolean @default(true)
+  id            Int           @id @default(autoincrement())
+  slug          String        @unique
+  nameHe        String        @map("name_he")
+  parentId      Int?          @map("parent_id")
+  sortOrder     Int           @default(0) @map("sort_order")
+  active        Boolean       @default(true)
+  /// Page header (D4): intro text under the title (plain text, at most 300 characters) and a header photo.
+  introHe       String?       @map("intro_he")
+  headerImageId Int?          @map("header_image_id")
+  headerImage   ContentImage? @relation("CategoryHeaderImage", fields: [headerImageId], references: [id], onDelete: SetNull)
 
   parent       Category?           @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
   children     Category[]          @relation("CategoryTree")
@@ -60,19 +64,25 @@ model Category {
   shippingRate ShippingRate?
 
   @@index([parentId])
+  @@index([headerImageId])
   @@map("categories")
 }
 
 /// Room for the main menu (decision 44). A product can appear in many rooms.
 model Room {
-  id        Int     @id @default(autoincrement())
-  slug      String  @unique
-  nameHe    String  @map("name_he")
-  sortOrder Int     @default(0) @map("sort_order")
-  active    Boolean @default(true)
+  id            Int           @id @default(autoincrement())
+  slug          String        @unique
+  nameHe        String        @map("name_he")
+  sortOrder     Int           @default(0) @map("sort_order")
+  active        Boolean       @default(true)
+  /// Page header (D4): intro text and photo, as on Category; the photo is also the room's mega-menu promo.
+  introHe       String?       @map("intro_he")
+  headerImageId Int?          @map("header_image_id")
+  headerImage   ContentImage? @relation("RoomHeaderImage", fields: [headerImageId], references: [id], onDelete: SetNull)
 
   products ProductRoom[]
 
+  @@index([headerImageId])
   @@map("rooms")
 }
 
@@ -1504,6 +1514,8 @@ model ContentImage {
   mobileBanners      Banner[]      @relation("BannerMobileImage")
   landingPages       LandingPage[] @relation("LandingImage")
   mobileLandingPages LandingPage[] @relation("LandingMobileImage")
+  categoryHeaders    Category[]    @relation("CategoryHeaderImage")
+  roomHeaders        Room[]        @relation("RoomHeaderImage")
 
   @@map("content_images")
 }
