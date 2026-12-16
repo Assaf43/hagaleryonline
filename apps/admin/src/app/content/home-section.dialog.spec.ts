@@ -9,6 +9,8 @@ const cat = (id: number, nameHe: string, parentId: number | null, sortOrder: num
   sortOrder,
   active,
   attributeCodes: [],
+  introHe: null,
+  headerImage: null,
   productCount: 0,
 });
 

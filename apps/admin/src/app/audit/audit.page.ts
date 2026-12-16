@@ -82,6 +82,8 @@ const FIELDS: Record<string, string> = {
   options: 'אפשרויות',
   parentId: 'קטגוריית אב',
   attributeCodes: 'מסננים',
+  introHe: 'טקסט פתיחה',
+  headerImageId: 'תמונת כותרת',
   labelHe: 'שם בעברית',
   swatchHex: 'צבע דוגמית',
   filterable: 'לסינון',

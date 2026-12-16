@@ -28,6 +28,7 @@ import {
   type Heading,
   type ListingKind,
   type ListingScope,
+  introDescription,
   listingDefaultSort,
   listingHeading,
   listingPath,
@@ -48,8 +49,10 @@ import {
   toUrlParams,
   type ListingState,
 } from './listing-state';
+import { ListingHeader } from './listing-header';
 import { ProductCard } from './product-card';
 import { ResponsiveImage } from './responsive-image';
+import { WidthChips, widthChips } from './width-chips';
 
 /**
  * Category, room and search-results pages (CAT-01, CAT-03..CAT-10, NAV-03): product grid,
@@ -62,8 +65,10 @@ import { ResponsiveImage } from './responsive-image';
     CdkTrapFocus,
     RouterLink,
     FiltersPanel,
+    ListingHeader,
     ProductCard,
     ResponsiveImage,
+    WidthChips,
     LucideChevronLeft,
     LucideSlidersHorizontal,
     LucideX,
@@ -111,6 +116,13 @@ export class ListingPage {
     toUrlParams({ ...this.state(), page: this.state().page + 1 }, this.defaultSort),
   );
   protected readonly count = productCount;
+  /** Quick width chips (D4): links to each width range with the other filters kept. */
+  protected readonly widthChipLinks = computed(() =>
+    widthChips(this.state(), this.response()?.widthBuckets ?? [], this.defaultSort).map((c) => ({
+      ...c,
+      params: this.withQuery(c.params),
+    })),
+  );
 
   /** Scope + filters + sort (no page): when it changes the list starts over. */
   private listKey = '';
@@ -213,10 +225,11 @@ export class ListingPage {
     const s = this.state();
     const path = listingPath(this.kind, this.scope);
     // Same crumbs as the page shows; the current one (no link) is this page. Search has none.
+    const intro = this.response()?.header?.introHe;
     const jsonLd = this.kind === 'search' ? undefined : breadcrumbJsonLd(crumbItems(heading.crumbs, path, this.origin));
     this.meta.set({
       title: heading.title,
-      description: heading.description,
+      description: intro ? introDescription(intro) : heading.description,
       path,
       jsonLd,
       image: this.items()[0]?.image?.url,

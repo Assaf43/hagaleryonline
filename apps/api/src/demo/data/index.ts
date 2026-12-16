@@ -6,6 +6,7 @@ import { PRODUCTS } from '../../seed/seed-data.js';
 import { DEMO_ATTRIBUTE_VALUES, DEMO_CATEGORIES } from './categories.js';
 import { DEMO_BANNERS, DEMO_VIDEOS, DEMO_HOME, DEMO_LANDING } from './content.js';
 import { DEMO_CROSS_LINKS } from './cross-links.js';
+import { DEMO_HEADERS } from './headers.js';
 import { ACCESSORY_PRODUCTS } from './products-accessories.js';
 import { BEDROOM_PRODUCTS } from './products-bedroom.js';
 import { DINING_PRODUCTS } from './products-dining.js';
@@ -42,4 +43,5 @@ export const DEMO: DemoData = {
   videos: DEMO_VIDEOS,
   home: DEMO_HOME,
   landing: DEMO_LANDING,
+  headers: DEMO_HEADERS,
 };

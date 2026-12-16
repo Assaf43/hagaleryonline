@@ -47,6 +47,7 @@
 | GET | /api/admin/catalog/excel/export | SameOriginGuard, AdminAuthGuard | catalog.import |
 | POST | /api/admin/catalog/excel/import | SameOriginGuard, AdminAuthGuard | catalog.import |
 | GET | /api/admin/catalog/excel/template | SameOriginGuard, AdminAuthGuard | catalog.import |
+| POST | /api/admin/catalog/header-images | SameOriginGuard, AdminAuthGuard | catalog.structure |
 | GET | /api/admin/catalog/products | SameOriginGuard, AdminAuthGuard | catalog.view |
 | POST | /api/admin/catalog/products | SameOriginGuard, AdminAuthGuard | catalog.edit |
 | DELETE | /api/admin/catalog/products/:id | SameOriginGuard, AdminAuthGuard | super admin |

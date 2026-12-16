@@ -129,9 +129,31 @@ describe('SiteHeader account icon', () => {
   });
 });
 
-// Audit F-03.3 (WCAG 2.4.3): Escape inside the mega-menu closed it and dropped the focus to <body>.
-describe('SiteHeader mega-menu', () => {
-  it('Escape inside the menu closes it and returns the focus to "לפי חדרים"', async () => {
+// Design round D4 (spec §6.6): one menu item per room, each with its own mega-menu, then "מבצעים" and "חדש".
+// Audit F-03.3 (WCAG 2.4.3): Escape inside a mega-menu closes it and returns the focus to that room's button.
+describe('SiteHeader room menu', () => {
+  const ROOMS = [
+    {
+      slug: 'living-room',
+      nameHe: 'סלון',
+      categories: [
+        { slug: 'sofas', nameHe: 'ספות' },
+        { slug: 'armchairs', nameHe: 'כורסאות' },
+      ],
+      image: { url: '/media/content/room-960.webp', altHe: '' },
+    },
+    { slug: 'bedroom', nameHe: 'חדר שינה', categories: [{ slug: 'beds', nameHe: 'מיטות' }], image: null },
+  ] satisfies RoomMenuItem[];
+
+  let wide: HTMLStyleElement;
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    wide?.remove();
+    document.body.querySelectorAll('hg-site-header, div[ng-version]').forEach((n) => n.remove());
+  });
+
+  async function setup(rooms: RoomMenuItem[] = ROOMS, hover = false) {
     TestBed.configureTestingModule({
       providers: [
         { provide: PLATFORM_ID, useValue: 'browser' },
@@ -141,32 +163,132 @@ describe('SiteHeader mega-menu', () => {
       ],
     });
     const http = TestBed.inject(HttpTestingController);
-    TestBed.inject(MenuData).rooms.set([
-      { slug: 'living-room', nameHe: 'סלון', categories: [{ slug: 'sofas', nameHe: 'ספות' }] },
-    ] as unknown as RoomMenuItem[]);
+    TestBed.inject(MenuData).rooms.set(rooms);
+    TestBed.inject(MenuData).categories.set([{ slug: 'sofas', nameHe: 'ספות', children: [] }]);
     const fixture = TestBed.createComponent(SiteHeader);
     document.body.append(fixture.nativeElement);
     // The test window is narrower than the desktop breakpoint, where the desktop nav is not displayed (not focusable).
-    const wide = document.head.appendChild(document.createElement('style'));
+    wide = document.head.appendChild(document.createElement('style'));
     wide.textContent = '.nav-desktop { display: block !important; }';
+    vi.stubGlobal('matchMedia', () => ({ matches: hover }));
     fixture.detectChanges();
     await fixture.whenStable();
     http.match(() => true).forEach((r) => r.flush(null, { status: 204, statusText: 'No Content' }));
     const el = fixture.nativeElement as HTMLElement;
-    const trigger = el.querySelector<HTMLButtonElement>('button.nav-rooms')!;
-    vi.stubGlobal('matchMedia', () => ({ matches: false }));
-    trigger.click();
+    const nav = el.querySelector<HTMLElement>('nav.nav-desktop')!;
+    const button = (slug: string) => el.querySelector<HTMLButtonElement>(`#nav-room-${slug}`)!;
+    const panel = (slug: string) => el.querySelector<HTMLElement>(`#mega-${slug}`)!;
+    return { fixture, el, nav, button, panel };
+  }
+
+  it('shows one button per room in order, then "מבצעים" and "חדש", and no furniture-type links', async () => {
+    const { nav } = await setup();
+    const buttons = [...nav.querySelectorAll<HTMLButtonElement>('button.nav-room')];
+    expect(buttons.map((b) => b.textContent!.trim())).toEqual(['סלון', 'חדר שינה']);
+    expect(buttons.map((b) => b.getAttribute('aria-controls'))).toEqual(['mega-living-room', 'mega-bedroom']);
+    const links = [...nav.querySelectorAll<HTMLAnchorElement>('.nav-row > a.nav-link')];
+    expect(links.map((a) => [a.textContent!.trim(), a.getAttribute('href')])).toEqual([
+      ['מבצעים', '/sale'],
+      ['חדש', '/new'],
+    ]);
+    expect(nav.querySelector('button.nav-rooms')).toBeNull();
+  });
+
+  it('with no rooms shows only "מבצעים" and "חדש"', async () => {
+    const { nav } = await setup([]);
+    expect(nav.querySelectorAll('button.nav-room')).toHaveLength(0);
+    expect(nav.querySelectorAll('.nav-row > a.nav-link')).toHaveLength(2);
+  });
+
+  it('lists the room\'s furniture types, the "all" link and, with a photo only, the promo tile', async () => {
+    const { panel } = await setup();
+    const living = panel('living-room');
+    expect([...living.querySelectorAll('.mega-types li a')].map((a) => a.getAttribute('href'))).toEqual([
+      '/category/sofas',
+      '/category/armchairs',
+    ]);
+    expect(living.querySelector('a.mega-all')!.textContent!.trim()).toBe('לכל המוצרים לסלון');
+    const promo = living.querySelector<HTMLAnchorElement>('a.mega-promo')!;
+    expect(promo.getAttribute('href')).toBe('/room/living-room');
+    expect(promo.querySelector('img')!.getAttribute('alt')).toBe('');
+    expect(promo.querySelector('img')!.getAttribute('loading')).toBe('lazy');
+    expect(promo.textContent!.trim()).toBe('סלון');
+    expect(panel('bedroom').querySelector('a.mega-promo')).toBeNull();
+  });
+
+  it("a click opens the room's panel; opening another room closes the first", async () => {
+    const { fixture, button, panel } = await setup();
+    button('living-room').click();
     fixture.detectChanges();
-    expect(trigger.getAttribute('aria-expanded')).toBe('true');
-    const link = el.querySelector<HTMLElement>('#mega a')!;
+    expect(button('living-room').getAttribute('aria-expanded')).toBe('true');
+    expect(panel('living-room').classList).toContain('open');
+    button('bedroom').click();
+    fixture.detectChanges();
+    expect(button('living-room').getAttribute('aria-expanded')).toBe('false');
+    expect(panel('living-room').classList).not.toContain('open');
+    expect(button('bedroom').getAttribute('aria-expanded')).toBe('true');
+    button('bedroom').click();
+    fixture.detectChanges();
+    expect(button('bedroom').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it("Escape inside a panel closes it and returns the focus to that room's button (F-03)", async () => {
+    const { fixture, button, panel } = await setup();
+    button('bedroom').click();
+    fixture.detectChanges();
+    const link = panel('bedroom').querySelector<HTMLElement>('a')!;
     link.focus();
     link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();
-    expect(trigger.getAttribute('aria-expanded')).toBe('false');
-    expect(document.activeElement).toBe(trigger);
-    vi.unstubAllGlobals();
-    wide.remove();
-    fixture.nativeElement.remove();
+    expect(button('bedroom').getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(button('bedroom'));
+  });
+
+  it("closes when the focus leaves the room's item", async () => {
+    const { fixture, el, button } = await setup();
+    button('living-room').click();
+    fixture.detectChanges();
+    const item = button('living-room').closest('.nav-item')!;
+    item.dispatchEvent(new FocusEvent('focusout', { relatedTarget: button('bedroom'), bubbles: true }));
+    fixture.detectChanges();
+    expect(button('living-room').getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('.mega.open')).toBeNull();
+  });
+
+  it('opens on hover after a short delay, cancelled when the pointer leaves first; leaving closes at once', async () => {
+    const { fixture, button } = await setup(ROOMS, true);
+    vi.useFakeTimers();
+    const item = (slug: string) => button(slug).closest('.nav-item')!;
+    item('living-room').dispatchEvent(new MouseEvent('mouseenter'));
+    item('living-room').dispatchEvent(new MouseEvent('mouseleave'));
+    vi.advanceTimersByTime(300);
+    fixture.detectChanges();
+    expect(button('living-room').getAttribute('aria-expanded')).toBe('false');
+
+    item('bedroom').dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(100);
+    fixture.detectChanges();
+    expect(button('bedroom').getAttribute('aria-expanded')).toBe('false');
+    vi.advanceTimersByTime(100);
+    fixture.detectChanges();
+    expect(button('bedroom').getAttribute('aria-expanded')).toBe('true');
+    // A mouse click on a hover device keeps the hovered panel open.
+    button('bedroom').dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }));
+    fixture.detectChanges();
+    expect(button('bedroom').getAttribute('aria-expanded')).toBe('true');
+    item('bedroom').dispatchEvent(new MouseEvent('mouseleave'));
+    fixture.detectChanges();
+    expect(button('bedroom').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('starts the phone drawer with "מבצעים" and "חדש"', async () => {
+    const { el } = await setup();
+    const links = [...el.querySelectorAll<HTMLAnchorElement>('dialog.drawer .drawer-body a')].slice(0, 2);
+    expect(links.map((a) => [a.textContent!.trim(), a.getAttribute('href')])).toEqual([
+      ['מבצעים', '/sale'],
+      ['חדש', '/new'],
+    ]);
+    expect(el.querySelector('dialog.drawer')!.textContent).toContain('לפי סוג רהיט');
   });
 });
 

@@ -6,19 +6,23 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import type {
-  AdminAttribute,
-  AdminAttributeValue,
-  AdminCategory,
-  AdminRoom,
-  AdminSynonym,
-  AttributeScope,
+import {
+  LISTING_INTRO_MAX,
+  type AdminAttribute,
+  type AdminAttributeValue,
+  type AdminCategory,
+  type AdminContentImage,
+  type AdminRoom,
+  type AdminSynonym,
+  type AttributeScope,
 } from '@hg/models';
 import { CatalogApi } from '../core/catalog.api';
 import { errorMessage } from '../core/errors';
-import { categoryOptions, toSlug } from './catalog-format';
+import { ContentImageField } from '../content/content-image-field';
+import { categoryOptions, headerInput, toSlug } from './catalog-format';
 
 const DIALOG_IMPORTS = [
+  ContentImageField,
   FormsModule,
   MatButtonModule,
   MatCheckboxModule,
@@ -58,6 +62,25 @@ const ACTIONS = `
     <button matButton type="button" mat-dialog-close>ביטול</button>
     <button matButton="filled" type="submit" [disabled]="busy()">שמירה</button>
   </mat-dialog-actions>
+`;
+
+/** Upload route of a category / room header photo (content-image pipeline, `catalog.structure`). */
+export const HEADER_IMAGE_UPLOAD_URL = '/api/admin/catalog/header-images';
+
+/** Page header fields of a category or room (D4, spec §6.7): intro text and header photo, both optional. */
+const HEADER_FIELDS = `
+  <mat-form-field>
+    <mat-label>טקסט פתיחה</mat-label>
+    <textarea matInput name="introHe" rows="3" [maxlength]="introMax" [(ngModel)]="introHe"></textarea>
+    <mat-hint>מוצג מתחת לכותרת בדף הקטגוריה. לא חובה.</mat-hint>
+    <mat-hint align="end">{{ introHe.length }}/{{ introMax }}</mat-hint>
+  </mat-form-field>
+  <hga-content-image-field
+    label="תמונת כותרת"
+    hint="תמונה רחבה, לפחות 1200 פיקסלים. מוצגת בראש הדף."
+    [uploadUrl]="headerUploadUrl"
+    [(value)]="headerImage"
+  />
 `;
 
 const SLUG_FIELD = `
@@ -112,6 +135,7 @@ export interface CategoryDialogData {
           <mat-label>סדר</mat-label>
           <input matInput type="number" min="0" name="sortOrder" [(ngModel)]="sortOrder" />
         </mat-form-field>
+        ${HEADER_FIELDS}
         <mat-checkbox name="active" [(ngModel)]="active">מוצגת באתר</mat-checkbox>
         @if (data.category && !active && data.category.productCount) {
           <p class="dialog-note">הסתרה תוריד מהאתר גם את {{ data.category.productCount }} המוצרים שבה.</p>
@@ -130,6 +154,10 @@ export class CategoryDialog extends SaveDialog {
   protected attributeCodes = [...(this.c?.attributeCodes ?? [])];
   protected sortOrder = this.c?.sortOrder ?? this.data.categories.length;
   protected active = this.c?.active ?? true;
+  protected introHe = this.c?.introHe ?? '';
+  protected headerImage: AdminContentImage | null = this.c?.headerImage ?? null;
+  protected readonly introMax = LISTING_INTRO_MAX;
+  protected readonly headerUploadUrl = HEADER_IMAGE_UPLOAD_URL;
   /** A category cannot move under itself; the API also refuses its own sub-categories. */
   protected readonly parents = categoryOptions(this.data.categories).filter((o) => o.id !== this.c?.id);
 
@@ -142,6 +170,7 @@ export class CategoryDialog extends SaveDialog {
       attributeCodes: this.data.attributes.map((a) => a.code).filter((code) => this.attributeCodes.includes(code)),
       sortOrder: this.sortOrder,
       active: this.active,
+      ...headerInput(this.introHe, this.headerImage),
     };
     return this.run(() => this.api.saveCategory(this.c?.id ?? null, input));
   }
@@ -167,6 +196,7 @@ export class CategoryDialog extends SaveDialog {
           <mat-label>סדר בתפריט</mat-label>
           <input matInput type="number" min="0" name="sortOrder" [(ngModel)]="sortOrder" />
         </mat-form-field>
+        ${HEADER_FIELDS}
         <mat-checkbox name="active" [(ngModel)]="active">פעיל</mat-checkbox>
         <p class="dialog-note">חדר מופיע בתפריט האתר רק כשיש בו מוצרים מוצגים.</p>
         ${ACTIONS}
@@ -180,9 +210,19 @@ export class RoomDialog extends SaveDialog {
   protected slug = this.room?.slug ?? '';
   protected sortOrder = this.room?.sortOrder ?? 0;
   protected active = this.room?.active ?? true;
+  protected introHe = this.room?.introHe ?? '';
+  protected headerImage: AdminContentImage | null = this.room?.headerImage ?? null;
+  protected readonly introMax = LISTING_INTRO_MAX;
+  protected readonly headerUploadUrl = HEADER_IMAGE_UPLOAD_URL;
 
   save() {
-    const input = { nameHe: this.nameHe, slug: toSlug(this.slug), sortOrder: this.sortOrder, active: this.active };
+    const input = {
+      nameHe: this.nameHe,
+      slug: toSlug(this.slug),
+      sortOrder: this.sortOrder,
+      active: this.active,
+      ...headerInput(this.introHe, this.headerImage),
+    };
     return this.run(() => this.api.saveRoom(this.room?.id ?? null, input));
   }
 }

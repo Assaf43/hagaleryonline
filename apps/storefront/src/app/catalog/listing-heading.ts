@@ -117,3 +117,14 @@ export function listingHeading(
     links,
   };
 }
+
+/** Longest meta description taken from an intro (D4). */
+const DESCRIPTION_MAX = 160;
+
+/** The page's meta description from the admin's intro (D4): whole when short, else cut on a word boundary with "…". */
+export function introDescription(intro: string): string {
+  if (intro.length <= DESCRIPTION_MAX) return intro;
+  const head = intro.slice(0, DESCRIPTION_MAX - 1);
+  const space = head.lastIndexOf(' ');
+  return `${(space > 0 ? head.slice(0, space) : head).trimEnd()}…`;
+}

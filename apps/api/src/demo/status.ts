@@ -81,6 +81,26 @@ export async function demoStatus(ctx: DemoRemoveContext): Promise<string> {
       `seed categories moved behind the demo ones: ${moved.length}${moved.length ? ` (${moved.map((m) => m.slug).join(', ')}; remove puts them back)` : ''}`,
     );
   }
+  const headerRows = [
+    ...(
+      await db.room.findMany({
+        where: { slug: { in: data.headers.filter((h) => h.table === 'room').map((h) => h.slug) } },
+        select: { slug: true, introHe: true },
+      })
+    ).map((r) => ({ table: 'room', ...r })),
+    ...(
+      await db.category.findMany({
+        where: { slug: { in: data.headers.filter((h) => h.table === 'category').map((h) => h.slug) } },
+        select: { slug: true, introHe: true },
+      })
+    ).map((r) => ({ table: 'category', ...r })),
+  ];
+  const demoHeaders = headerRows.filter((r) =>
+    data.headers.some((h) => h.table === r.table && h.slug === r.slug && h.introHe === r.introHe),
+  );
+  lines.push(
+    `page headers with the demo text: ${demoHeaders.length}${demoHeaders.length ? ` (${demoHeaders.map((r) => `${r.table} ${r.slug}`).join(', ')})` : ''}`,
+  );
   lines.push(`product photos: ${await db.image.count({ where: { storageKey: { startsWith: 'demo/' } } })}`);
   lines.push(`content images: ${await db.contentImage.count({ where: { storageKey: { startsWith: 'demo/' } } })}`);
   const photosDir = join(ctx.sourceDir, 'photos');

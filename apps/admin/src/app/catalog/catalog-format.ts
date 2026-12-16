@@ -1,4 +1,4 @@
-import { FULFILLMENT_LABELS_HE, type AdminCategory, type FulfillmentMode } from '@hg/models';
+import { FULFILLMENT_LABELS_HE, type AdminCategory, type AdminContentImage, type FulfillmentMode } from '@hg/models';
 
 /** Prices are agorot in the API and shekels on screen (decision: typed in ₪, VAT included). */
 export function toShekels(agorot: number | null): number | null {
@@ -55,4 +55,17 @@ export function categoryOptions(categories: AdminCategory[]): { id: number; labe
   };
   walk(null, '');
   return result;
+}
+
+/** The page-header part of a category / room save (D4): intro trimmed ('' → null), the photo's id or null. */
+export function headerInput(
+  introHe: string,
+  image: AdminContentImage | null,
+): { introHe: string | null; headerImageId: number | null } {
+  return { introHe: introHe.trim() || null, headerImageId: image?.id ?? null };
+}
+
+/** Whether a category / room has a page header (D4), for the "כותרת" mark in the structure lists. */
+export function hasHeader(row: { introHe: string | null; headerImage: AdminContentImage | null }): boolean {
+  return !!row.introHe || row.headerImage !== null;
 }

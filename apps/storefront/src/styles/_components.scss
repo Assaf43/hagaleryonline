@@ -100,7 +100,8 @@
   text-decoration: none;
 
   &.active,
-  &[aria-current='page'] {
+  &[aria-current='page'],
+  &[aria-current='true'] {
     border-color: var(--color-text);
     background: var(--color-surface);
   }

@@ -79,7 +79,7 @@ export class CatalogService {
           .map((id) => snapshot.categoriesById.get(id)!)
           .sort(bySortOrder)
           .map((c) => ({ slug: c.slug, nameHe: c.nameHe }));
-        return { slug: room.slug, nameHe: room.nameHe, categories };
+        return { slug: room.slug, nameHe: room.nameHe, categories, image: room.header?.image ?? null };
       })
       .filter((room) => room.categories.length > 0);
   }

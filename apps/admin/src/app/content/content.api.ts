@@ -101,10 +101,11 @@ export class ContentApi {
   }
 
   /** Upload progress events, then the stored content photo (multipart field `file`). */
-  uploadImage(file: File): Observable<HttpEvent<AdminContentImage>> {
+  /** `url`: another upload route of the same pipeline (a category / room header photo, D4). */
+  uploadImage(file: File, url = `${BASE}/images`): Observable<HttpEvent<AdminContentImage>> {
     const body = new FormData();
     body.append('file', file);
-    return this.http.post<AdminContentImage>(`${BASE}/images`, body, { reportProgress: true, observe: 'events' });
+    return this.http.post<AdminContentImage>(url, body, { reportProgress: true, observe: 'events' });
   }
 
   /** Upload progress events, then the stored banner video (multipart field `file`). */

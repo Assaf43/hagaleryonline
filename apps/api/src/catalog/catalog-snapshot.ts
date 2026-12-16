@@ -1,4 +1,4 @@
-import type { FulfillmentMode, ImageRef } from '@hg/models';
+import type { FulfillmentMode, ImageRef, ListingHeaderView } from '@hg/models';
 
 /**
  * Read model of the whole active catalog, loaded once and cached (CatalogRepository).
@@ -11,7 +11,16 @@ export interface CatalogSnapshot {
   categories: Map<string, SnapshotCategory>;
   categoriesById: Map<number, SnapshotCategory>;
   attributes: Map<string, SnapshotAttribute>;
-  rooms: Map<string, { id: number; slug: string; nameHe: string; sortOrder: number }>;
+  rooms: Map<string, SnapshotRoom>;
+}
+
+export interface SnapshotRoom {
+  id: number;
+  slug: string;
+  nameHe: string;
+  sortOrder: number;
+  /** Page header set in the admin (D4); missing / null = none. */
+  header?: ListingHeaderView | null;
 }
 
 export interface SnapshotCategory {
@@ -26,6 +35,8 @@ export interface SnapshotCategory {
   pathIds: number[];
   /** Attribute codes linked to this category (not inherited). */
   attributeCodes: string[];
+  /** Page header set in the admin (D4, never inherited); missing / null = none. */
+  header?: ListingHeaderView | null;
 }
 
 export interface SnapshotAttribute {

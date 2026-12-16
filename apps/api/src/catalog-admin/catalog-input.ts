@@ -9,6 +9,7 @@ import type {
   FulfillmentMode,
   ImageKindCode,
 } from '@hg/models';
+import { LISTING_INTRO_MAX } from '@hg/models';
 import { invalid, memberPriceNotLower } from './catalog-errors.js';
 import { sanitizeDescription } from '../catalog/description-html.js';
 
@@ -221,6 +222,16 @@ function parseRelations(raw: unknown): AdminProductInput['relations'] {
   return { goesWith: list('goesWith'), similar: list('similar') };
 }
 
+/** Page header intro (D4): plain text, line breaks collapsed, empty = none, at most `LISTING_INTRO_MAX` characters. */
+function introText(body: Body): string | null {
+  const value = body['introHe'];
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') throw invalid('introHe');
+  const text = value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
+  if (text.length > LISTING_INTRO_MAX) throw invalid('introHe');
+  return text || null;
+}
+
 export function parseCategoryInput(raw: unknown): AdminCategoryInput {
   const body = obj(raw, 'body');
   return {
@@ -230,6 +241,8 @@ export function parseCategoryInput(raw: unknown): AdminCategoryInput {
     sortOrder: int(body, 'sortOrder', 'sortOrder', 0, 10_000),
     active: flag(body, 'active'),
     attributeCodes: codes(body['attributeCodes'] ?? [], 'attributeCodes'),
+    introHe: introText(body),
+    headerImageId: optionalInt(body, 'headerImageId', 'headerImageId', 1),
   };
 }
 
@@ -240,6 +253,8 @@ export function parseRoomInput(raw: unknown): AdminRoomInput {
     nameHe: text(body, 'nameHe', 'nameHe', 80),
     sortOrder: int(body, 'sortOrder', 'sortOrder', 0, 10_000),
     active: flag(body, 'active'),
+    introHe: introText(body),
+    headerImageId: optionalInt(body, 'headerImageId', 'headerImageId', 1),
   };
 }
 

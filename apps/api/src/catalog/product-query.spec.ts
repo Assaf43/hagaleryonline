@@ -208,6 +208,50 @@ describe('queryProducts', () => {
     expect(run(snapshot, { sort: 'price_desc' }, scores).items.map((i) => i.modelName)).toEqual(['P1', 'P3']);
   });
 
+  describe('page header and width chips (D4)', () => {
+    const header = { introHe: 'ספות לכל סלון', image: null };
+    const widths = [150, 190, 230, 270].map((w, i) =>
+      product(10 + i, 1, [variant(200_000, w, { color: i % 2 ? 'gray' : 'beige' })]),
+    );
+    const withHeaders = () => {
+      const snap = buildSnapshot([...widths, luna]);
+      snap.categories.get('sofas')!.header = header;
+      snap.rooms.get('living-room')!.header = { introHe: null, image: { url: '/m/room.webp', altHe: '' } };
+      return snap;
+    };
+
+    it("gives the category or room header, never a parent's, and none for search or sale", () => {
+      const snap = withHeaders();
+      expect(run(snap, { category: 'sofas' }).header).toEqual(header);
+      expect(run(snap, { category: 'corner-sofas' }).header).toBeNull();
+      expect(run(snap, { room: 'living-room' }).header?.image?.url).toBe('/m/room.webp');
+      expect(run(snap, { q: 'x' }, new Map([[10, 1]])).header).toBeNull();
+      expect(run(snap, { onSale: true }).header).toBeNull();
+      expect(run(snap, {}).header).toBeNull();
+    });
+
+    it('gives width chips on category and room pages only', () => {
+      const snap = withHeaders();
+      expect(run(snap, { category: 'sofas' }).widthBuckets).toEqual([
+        { minWidth: null, maxWidth: 189, count: 1 },
+        { minWidth: 190, maxWidth: 229, count: 1 },
+        { minWidth: 230, maxWidth: null, count: 2 },
+      ]);
+      expect(run(snap, { room: 'living-room' }).widthBuckets.length).toBeGreaterThan(1);
+      expect(run(snap, {}).widthBuckets).toEqual([]);
+      expect(run(snap, { q: 'x' }, new Map(widths.map((p) => [p.id, 1]))).widthBuckets).toEqual([]);
+    });
+
+    it('keeps the chip edges while other filters change the counts, and ignores its own width filter', () => {
+      const snap = withHeaders();
+      expect(run(snap, { category: 'sofas', attributes: { color: ['gray'] } }).widthBuckets).toEqual([
+        { minWidth: 190, maxWidth: 229, count: 1 },
+        { minWidth: 230, maxWidth: null, count: 1 },
+      ]);
+      expect(run(snap, { category: 'sofas', minWidth: 190, maxWidth: 229 }).widthBuckets).toHaveLength(3);
+    });
+  });
+
   it('pages the results', () => {
     const result = run(snapshot, { sort: 'price_asc', page: 2, pageSize: 2 });
     expect(result.items.map((i) => i.modelName)).toEqual(['P1']);

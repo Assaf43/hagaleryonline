@@ -88,7 +88,7 @@
   }
 }
 
-// ---------- Second row: rooms and furniture types ----------
+// ---------- Second row: one item per room (D4), then sale and new ----------
 
 // Links that do not fit wrap onto a hidden second line, so none is cut in half. The mega-menu
 // is positioned on .nav-desktop, outside this clipping box.
@@ -127,7 +127,7 @@
   }
 }
 
-.has-mega {
+.nav-item {
   block-size: 100%;
 }
 
@@ -147,35 +147,9 @@
 
 .mega-inner {
   display: grid;
-  grid-template-columns: 220px 1fr;
+  grid-template-columns: 1fr auto;
   gap: var(--space-6);
   padding-block: var(--space-5);
-}
-
-.mega-rooms {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-inline-end: var(--border-width) solid var(--color-border);
-  padding-inline-end: var(--space-4);
-
-  a {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-sm);
-    text-decoration: none;
-  }
-
-  a.active {
-    background: var(--color-surface-alt);
-  }
-
-  svg {
-    inline-size: var(--icon-size-sm);
-    block-size: var(--icon-size-sm);
-  }
 }
 
 .mega-types {
@@ -205,9 +179,31 @@
 }
 
 .mega-all {
+  justify-self: start;
   color: var(--color-text);
   text-decoration: underline;
   font-size: var(--font-small);
+}
+
+// The room's header photo (D4): a promo tile at the menu's inline end.
+.mega-promo {
+  display: grid;
+  gap: var(--space-2);
+  inline-size: 320px;
+  text-decoration: none;
+  color: var(--color-text);
+  font-weight: 600;
+
+  &:hover .mega-promo-label {
+    text-decoration: underline;
+  }
+}
+
+.mega-promo-image {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
 }
 
 // ---------- Mobile drawer ----------
@@ -258,6 +254,14 @@
     padding-block: var(--space-3);
     border-block-end: var(--border-width) solid var(--color-border);
     text-decoration: none;
+  }
+}
+
+.drawer-featured {
+  margin-block-start: var(--space-3);
+
+  li a {
+    font-weight: 700;
   }
 }
 

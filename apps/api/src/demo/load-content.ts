@@ -27,9 +27,11 @@ import type {
   DemoPhoto,
   DemoPreviousHomeSection,
   DemoProductSource,
+  DemoHeaderChange,
   DemoPromotion,
   DemoWindow,
 } from './demo-types.js';
+import { loadHeaders } from './headers.js';
 import type { DemoLoadContext } from './load-catalog.js';
 
 type Tx = Prisma.TransactionClient;
@@ -41,6 +43,8 @@ const AGOROT = 100;
 export interface ContentLoadResult {
   created: Pick<DemoCreatedIds, 'contentImages' | 'banners' | 'promotions' | 'landingPages'>;
   previousHome: DemoPreviousHomeSection[];
+  /** Category / room headers written (D4). */
+  headers: DemoHeaderChange[];
   /** Variants that got a member price. */
   memberPriceVariants: number;
 }
@@ -186,6 +190,9 @@ export async function loadContent(
     imageIds.set(id, row.id);
   }
   const imageId = (id: string | undefined) => (id === undefined ? null : imageIds.get(id)!);
+
+  // ---- Category / room page headers (D4): the banner and landing photos stored above ----
+  const headers = await loadHeaders(tx, data, imageIds);
 
   // ---- Banner videos (files stored before the transaction; found again by their `demo/` key on remove) ----
   const videoIds = new Map<string, number>();
@@ -356,7 +363,7 @@ export async function loadContent(
   });
   created.landingPages.push(page.id);
 
-  return { created, previousHome, memberPriceVariants };
+  return { created, previousHome, headers, memberPriceVariants };
 }
 
 const PROMOTION_KIND = {
