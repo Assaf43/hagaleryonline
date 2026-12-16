@@ -55,6 +55,8 @@ export interface DemoLoadContext {
 export interface CatalogLoadResult {
   created: Omit<DemoCreatedIds, 'storageKeys' | 'contentImages' | 'banners' | 'promotions' | 'landingPages'>;
   replacedPlaceholderSlugs: string[];
+  /** Dev-seed products marked bestseller by this load. */
+  markedBestsellerSlugs: string[];
   /** Products created or changed (for the summary). */
   productIds: number[];
   /** Top-level categories whose `sortOrder` changed (the seed accessories behind the demo categories). */
@@ -114,14 +116,29 @@ function photoColor(manifest: Map<string, DemoPhoto>, photoId: string, slug: str
   const color = colors.find((c) => photoId === `${slug}-${c}`) ?? null;
   if ((entry.target.color ?? null) !== color)
     throw new Error(`Demo photo ${photoId}: the manifest colour does not match the photo id`);
+  if (entry.role !== 'clean' && entry.role !== 'room')
+    throw new Error(`Demo photo ${photoId}: the manifest gives it no role (clean or room)`);
   return color;
+}
+
+/** The image kind of a product photo (decision 116): the clean photo is the CUTOUT, room photos are LIFESTYLE. */
+const photoKind = (manifest: Map<string, DemoPhoto>, photoId: string) =>
+  manifest.get(photoId)?.role === 'clean' ? ImageKind.CUTOUT : ImageKind.LIFESTYLE;
+
+/** One product's photo list: every id checked, and the first one (only) is the clean product photo. */
+function checkPhotoList(manifest: Map<string, DemoPhoto>, slug: string, colors: readonly string[], ids: string[]) {
+  ids.forEach((id, index) => {
+    photoColor(manifest, id, slug, colors);
+    if ((index === 0) !== (manifest.get(id)!.role === 'clean'))
+      throw new Error(`Demo product ${slug}: the clean photo must come first, and only once (${id})`);
+  });
 }
 
 /** Checks every catalog photo against the manifest before anything is processed. */
 function checkManifest(ctx: DemoLoadContext, data: DemoData): void {
   const manifest = new Map(ctx.manifest.map((p) => [p.id, p]));
-  for (const p of data.products) for (const id of p.photos) photoColor(manifest, id, p.slug, p.colors);
-  for (const [slug, ids] of Object.entries(data.seedPhotos)) for (const id of ids) photoColor(manifest, id, slug, []);
+  for (const p of data.products) checkPhotoList(manifest, p.slug, p.colors, p.photos);
+  for (const [slug, ids] of Object.entries(data.seedPhotos)) checkPhotoList(manifest, slug, [], ids);
 }
 
 /**
@@ -181,6 +198,7 @@ export async function loadDemo(
         previousHome: content.previousHome,
         movedCategories: catalog.movedCategories,
         replacedPlaceholderSlugs: catalog.replacedPlaceholderSlugs,
+        markedBestsellerSlugs: catalog.markedBestsellerSlugs,
       };
     }, TX_OPTIONS);
   } catch (e) {
@@ -380,7 +398,7 @@ export async function loadCatalog(
         width: photo.width,
         height: photo.height,
         altHe: colorValue ? `${nameHe} – ${colorValue.labelHe}` : nameHe,
-        kind: id.endsWith('-2') ? ImageKind.LIFESTYLE : ImageKind.CUTOUT,
+        kind: photoKind(manifest, id),
         sortOrder,
       };
     });
@@ -431,9 +449,21 @@ export async function loadCatalog(
       images: imageRows(p.nameHe, p.slug, p.colors, p.photos),
       skus: demoVariantSkus(p),
     });
+    if (p.bestseller) await tx.$executeRaw`UPDATE products SET bestseller = true WHERE id = ${id}`;
     created.products.push(id);
     touched.add(id);
   }
+
+  // ---- Bestsellers among the dev-seed products: only those not marked yet, so `remove` clears exactly these. Plain
+  // SQL keeps `updated_at` (an `updatedAt` after the load means "edited by the owner" to `status` / `remove`). ----
+  const markedBestsellerSlugs = (
+    await tx.$queryRaw<{ slug: string }[]>`
+      UPDATE products SET bestseller = true
+      WHERE slug = ANY(${data.seedBestsellers}::text[]) AND bestseller = false
+      RETURNING slug`
+  )
+    .map((r) => r.slug)
+    .sort();
 
   // ---- Dev-seed products shown in the new rooms too (a product has many rooms) ----
   for (const [slug, rooms] of Object.entries(data.crossLinks)) {
@@ -447,7 +477,7 @@ export async function loadCatalog(
 
   // The indexer only uses the client it is given (`tx`); its own is never touched here.
   await new SearchIndexer(ctx.prisma as unknown as PrismaService).reindex([...touched], tx);
-  return { created, replacedPlaceholderSlugs, productIds: [...touched], movedCategories };
+  return { created, replacedPlaceholderSlugs, markedBestsellerSlugs, productIds: [...touched], movedCategories };
 }
 
 /**

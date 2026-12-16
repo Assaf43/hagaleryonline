@@ -14,7 +14,7 @@ export const KIDS_PRODUCTS: DemoProduct[] = [
     rooms: ['kids'],
     attributes: { material: ['pine'], style: ['nordic'] },
     colors: ['white'],
-    sizes: [{ width: 98, depth: 198, height: 160, weight: 30, price: 1890 }],
+    sizes: [{ width: 98, depth: 198, height: 160, weight: 30, price: 1890, compareAt: 2270 }],
     delivery: { mode: 'in_stock', leadDays: 10, stock: 8 },
     createdDaysAgo: 24,
     popularity: 84,
@@ -22,7 +22,8 @@ export const KIDS_PRODUCTS: DemoProduct[] = [
     warrantyMonths: 24,
     requiresAssembly: true,
     careHe: CARE.kids,
-    photos: photoIds('molni-house-bed', ['white']),
+    // The clean photo is a square crop of the first room photo, which is therefore not shown twice.
+    photos: ['molni-house-bed-clean', 'molni-house-bed-2'],
   },
   {
     modelName: 'TIPPA',
@@ -42,6 +43,7 @@ export const KIDS_PRODUCTS: DemoProduct[] = [
     requiresAssembly: true,
     careHe: CARE.kids,
     photos: photoIds('tippa-bunk-bed', ['sand']),
+    bestseller: true,
   },
   {
     modelName: 'KOJA',
@@ -60,7 +62,8 @@ export const KIDS_PRODUCTS: DemoProduct[] = [
     warrantyMonths: 24,
     requiresAssembly: true,
     careHe: CARE.kids,
-    photos: photoIds('koja-storage-kids-bed', ['white']),
+    // The clean photo is a tight crop of the first room photo, which is therefore not shown twice.
+    photos: ['koja-storage-kids-bed-clean', 'koja-storage-kids-bed-2'],
   },
   {
     modelName: 'NIDO',
@@ -92,7 +95,7 @@ export const KIDS_PRODUCTS: DemoProduct[] = [
     rooms: ['kids'],
     attributes: { material: ['mdf', 'pine'], shape: ['rectangular'] },
     colors: ['white'],
-    sizes: [{ width: 70, depth: 50, height: 50, weight: 14, price: 990, memberPrice: 890 }],
+    sizes: [{ width: 70, depth: 50, height: 50, weight: 14, price: 990, compareAt: 1190, memberPrice: 890 }],
     delivery: { mode: 'in_stock', leadDays: 7, stock: 12 },
     createdDaysAgo: 38,
     popularity: 67,
@@ -137,7 +140,7 @@ export const KIDS_PRODUCTS: DemoProduct[] = [
     countryOfOrigin: 'ליטא',
     warrantyMonths: 12,
     careHe: CARE.kids,
-    photos: ['sitta-kids-chair-1'],
+    photos: ['sitta-kids-chair-clean', 'sitta-kids-chair-1'],
   },
 
   // ---- Kids storage ----
@@ -159,6 +162,7 @@ export const KIDS_PRODUCTS: DemoProduct[] = [
     requiresAssembly: true,
     careHe: CARE.kids,
     photos: photoIds('boxa-toy-storage', ['white']),
+    bestseller: true,
   },
   {
     modelName: 'KORGI',
@@ -195,6 +199,7 @@ export const KIDS_PRODUCTS: DemoProduct[] = [
     warrantyMonths: 24,
     requiresAssembly: true,
     careHe: CARE.kids,
-    photos: photoIds('garda-kids-wardrobe', ['white']),
+    // The clean photo is the first room photo padded to a square, which is therefore not shown twice.
+    photos: ['garda-kids-wardrobe-clean', 'garda-kids-wardrobe-2'],
   },
 ];

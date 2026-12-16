@@ -89,10 +89,13 @@ export async function demoPromotionIds(db: Db, state: DemoState | null): Promise
   return rows.map((r) => r.id);
 }
 
-/** Orders that hold a demo promotion (RESTRICT): they stop `remove` unless `--delete-demo-orders` is given. */
+/**
+ * Orders that hold a demo promotion (RESTRICT), or a line bought at a demo sale price (`salePromotionId`, no foreign key,
+ * D2): they stop `remove` unless `--delete-demo-orders` is given.
+ */
 export async function blockingOrders(db: Db, promotionIds: number[]) {
   return db.order.findMany({
-    where: { promotionId: { in: promotionIds } },
+    where: { OR: usesDemoPromotion(promotionIds) },
     select: { id: true, number: true, status: true, createdAt: true },
     orderBy: { number: 'asc' },
   });
@@ -112,6 +115,12 @@ export async function demoProductIds(db: Db, state: DemoState | null): Promise<n
   });
   return rows.map((r) => r.id);
 }
+
+/** An order that used a demo promotion: as its order discount or as a line's sale price. */
+const usesDemoPromotion = (promotionIds: number[]) => [
+  { promotionId: { in: promotionIds } },
+  { items: { some: { salePromotionId: { in: promotionIds } } } },
+];
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -153,7 +162,7 @@ export async function removeDemo(
         const orders = await tx.order.findMany({
           where: {
             OR: [
-              { promotionId: { in: promotionIds } },
+              ...usesDemoPromotion(promotionIds),
               { items: { some: {}, every: { sku: { startsWith: DEMO_SKU_PREFIX } } } },
             ],
           },
@@ -242,6 +251,21 @@ export async function removeDemo(
         await tx.image.createMany({ data: placeholderImages(seed).map((i) => ({ ...i, productId: product.id })) });
         count('placeholder photos restored', 2);
       }
+
+      // Dev-seed bestsellers `load` marked (D2): cleared only from the state, and only while still marked (plain SQL
+      // keeps `updated_at`, as `load` did). Without the state there is no telling them from the owner's own marks.
+      const marked = state?.markedBestsellerSlugs ?? [];
+      if (marked.length > 0)
+        count(
+          'bestseller marks cleared',
+          await tx.$executeRaw`UPDATE products SET bestseller = false WHERE slug = ANY(${marked}::text[]) AND bestseller = true`,
+        );
+      if (!state)
+        for (const p of await tx.product.findMany({
+          where: { slug: { in: data.seedBestsellers }, bestseller: true, id: { notIn: productIds } },
+          select: { slug: true },
+        }))
+          result.kept.push(`bestseller mark on ${p.slug} (no state file: it may be the owner's own)`);
 
       // Rooms to remove: from the state when it matches (exact), else the demo codes.
       const rooms = await tx.room.findMany({

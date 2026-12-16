@@ -26,6 +26,7 @@ import type {
   DemoPhoto,
   DemoPreviousHomeSection,
   DemoProductSource,
+  DemoPromotion,
   DemoWindow,
 } from './demo-types.js';
 import type { DemoLoadContext } from './load-catalog.js';
@@ -131,12 +132,13 @@ export async function loadContent(
         active: true,
         membersOnly: false,
         appliesToMemberPrices: promo.appliesToMemberPrices,
+        appliesToSalePrices: promo.appliesToSalePrices ?? false,
       }),
     );
     const row = await tx.promotion.create({
       data: {
         name: input.name,
-        kind: input.kind === 'coupon' ? PromotionKind.COUPON : PromotionKind.AUTOMATIC,
+        kind: PROMOTION_KIND[input.kind as DemoPromotion['kind']],
         code: input.code,
         discountType: input.discountType === 'fixed' ? DiscountType.FIXED : DiscountType.PERCENT,
         value: input.value,
@@ -149,6 +151,7 @@ export async function loadContent(
         active: true,
         membersOnly: false,
         appliesToMemberPrices: input.appliesToMemberPrices ?? false,
+        appliesToSalePrices: input.appliesToSalePrices ?? false,
       },
     });
     created.promotions.push(row.id);
@@ -321,6 +324,12 @@ export async function loadContent(
 
   return { created, previousHome, memberPriceVariants };
 }
+
+const PROMOTION_KIND = {
+  automatic: PromotionKind.AUTOMATIC,
+  coupon: PromotionKind.COUPON,
+  sale_price: PromotionKind.SALE_PRICE,
+} as const satisfies Record<DemoPromotion['kind'], PromotionKind>;
 
 const TARGET = {
   order: PromotionTarget.ORDER,

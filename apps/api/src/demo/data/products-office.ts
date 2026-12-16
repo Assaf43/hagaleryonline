@@ -25,6 +25,7 @@ export const OFFICE_PRODUCTS: DemoProduct[] = [
     requiresAssembly: true,
     careHe: CARE.wood,
     photos: photoIds('skriva-oak-desk', ['natural-oak', 'white']),
+    bestseller: true,
   },
   {
     modelName: 'ORLO',
@@ -37,8 +38,8 @@ export const OFFICE_PRODUCTS: DemoProduct[] = [
     attributes: { material: ['metal', 'mdf'], style: ['modern'] },
     colors: ['black'],
     sizes: [
-      { width: 120, depth: 70, height: 72, weight: 32, price: 2990 },
-      { width: 160, depth: 80, height: 72, weight: 38, price: 3490 },
+      { width: 120, depth: 70, height: 72, weight: 32, price: 2990, compareAt: 3590 },
+      { width: 160, depth: 80, height: 72, weight: 38, price: 3490, compareAt: 4190 },
     ],
     delivery: { mode: 'in_stock', leadDays: 10, stock: 7 },
     createdDaysAgo: 16,
@@ -114,6 +115,7 @@ export const OFFICE_PRODUCTS: DemoProduct[] = [
     requiresAssembly: true,
     careHe: CARE.upholstery,
     photos: photoIds('dorsa-ergonomic-chair', ['black', 'gray']),
+    bestseller: true,
   },
   {
     modelName: 'SEVO',
@@ -124,7 +126,7 @@ export const OFFICE_PRODUCTS: DemoProduct[] = [
     rooms: ['home-office'],
     attributes: { material: ['upholstery'], features: ['swivel'], style: ['modern', 'nordic'] },
     colors: ['beige'],
-    sizes: [{ width: 60, depth: 60, height: 90, seatHeight: 47, weight: 12, price: 990 }],
+    sizes: [{ width: 60, depth: 60, height: 90, seatHeight: 47, weight: 12, price: 990, compareAt: 1190 }],
     delivery: { mode: 'in_stock', leadDays: 10, stock: 8 },
     createdDaysAgo: 58,
     popularity: 51,

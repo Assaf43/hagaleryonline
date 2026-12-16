@@ -45,13 +45,25 @@ export interface DemoProduct extends Omit<ProductSeed, 'image' | 'sizes'> {
   sizes: DemoSize[];
   careHe?: string;
   /**
-   * Photo ids from the manifest, in display order; the first is the main photo. `<slug>-<colour>` is linked to that
-   * colour, `<slug>-1`, `<slug>-2` are product-level.
+   * Photo ids from the manifest, in display order. The first is the clean product photo (`<slug>-clean`, role `clean`,
+   * kind CUTOUT, decision 116); the rest are room photos (role `room`, kind LIFESTYLE): `<slug>-<colour>` is linked to
+   * that colour, `<slug>-1`, `<slug>-2` are product-level.
    */
   photos: string[];
+  /** Marked "רב מכר" (D2: about ten products across the rooms). */
+  bestseller?: true;
 }
 
 export type DemoPhotoSource = 'unsplash' | 'pexels';
+
+/** What a product photo is for (decision 116): `clean` = the card / slot-1 photo (CUTOUT), `room` = LIFESTYLE. */
+export type DemoPhotoRole = 'clean' | 'room';
+
+/**
+ * How a clean photo was found (D2 fallback order): a real `packshot`, a photo already on a `plain-background` cropped
+ * square, or a room photo cropped tightly on the product (`tight-crop`).
+ */
+export type DemoCleanSource = 'packshot' | 'plain-background' | 'tight-crop';
 
 /** Where a manifest photo goes: a product (optionally one colour), or a banner / the landing page by key. */
 export type DemoPhotoTarget =
@@ -65,6 +77,15 @@ export interface DemoPhoto {
   description?: string;
   id: string;
   target: DemoPhotoTarget;
+  /** Product photos only: decides the image kind. */
+  role?: DemoPhotoRole;
+  /** Clean photos only. */
+  cleanSource?: DemoCleanSource;
+  /**
+   * `pad`: the downloaded photo is not square and must not be cropped; `fetch` pads it to a square with the colour of
+   * its corner. Absent = the download address already gives the final crop.
+   */
+  squareFit?: 'pad';
   /** Page of the photo on the source site. */
   pageUrl: string;
   author: string;
@@ -87,7 +108,8 @@ export interface DemoWindow {
 export interface DemoPromotion extends DemoWindow {
   /** Starts with `הדגמה:`. */
   nameHe: string;
-  kind: 'automatic' | 'coupon';
+  /** `sale_price` (decision 118): a sale price shown on cards and product pages, percent only, no order target. */
+  kind: 'automatic' | 'coupon' | 'sale_price';
   /** Coupons only, upper case. */
   code?: string;
   discountType: 'percent' | 'fixed';
@@ -100,6 +122,8 @@ export interface DemoPromotion extends DemoWindow {
   minSubtotal: number;
   usageLimit?: number;
   appliesToMemberPrices: boolean;
+  /** Decision 122: the discount also applies to lines already at a sale price (a `sale_price` row is always true). */
+  appliesToSalePrices?: boolean;
 }
 
 export interface DemoBanner {
@@ -214,6 +238,11 @@ export interface DemoState {
   movedCategories?: DemoMovedCategory[];
   /** Dev-seed living-room products whose placeholder photos were replaced (slug list). */
   replacedPlaceholderSlugs: string[];
+  /**
+   * Dev-seed products `load` marked bestseller (only those that were not already; `remove` clears exactly these while
+   * they are still marked). Absent in older files.
+   */
+  markedBestsellerSlugs?: string[];
 }
 
 export type { ProductSource };
@@ -239,6 +268,8 @@ export interface DemoData {
   crossLinks: Record<string, string[]>;
   /** Dev-seed product slug → product-level photo ids (replacing the placeholder drawing). */
   seedPhotos: Record<string, string[]>;
+  /** Dev-seed product slugs `load` marks bestseller. */
+  seedBestsellers: string[];
   promotions: DemoPromotion[];
   banners: DemoBanner[];
   home: DemoHome;

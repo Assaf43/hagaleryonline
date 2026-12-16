@@ -65,7 +65,7 @@ export const ACCESSORY_PRODUCTS: DemoProduct[] = [
     rooms: ['bedroom'],
     attributes: { material: ['wool'], style: ['nordic'] },
     colors: ['cream'],
-    sizes: [{ width: 160, depth: 230, height: 2, weight: 9, price: 1490, memberPrice: 1290 }],
+    sizes: [{ width: 160, depth: 230, height: 2, weight: 9, price: 1490, compareAt: 1790, memberPrice: 1290 }],
     delivery: { mode: 'in_stock', leadDays: 7, stock: 7 },
     createdDaysAgo: 33,
     popularity: 47,

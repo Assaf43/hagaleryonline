@@ -1,7 +1,7 @@
 import { CONTENT_LIMITS, HOME_PRODUCT_COUNTS } from '@hg/models';
 import { ATTRIBUTES, CATEGORIES, PRODUCTS, ROOMS, type CategorySeed } from '../../seed/seed-data.js';
 import { loadManifest } from '../manifest.js';
-import { DEMO, DEMO_PROMO_PREFIX, demoVariantSkus } from './index.js';
+import { BEDROOM_SALE_CATEGORIES, BEDROOM_SALE_SLUGS, DEMO, DEMO_PROMO_PREFIX, demoVariantSkus } from './index.js';
 
 /** Spec §4.2 base-price ranges per category, in agorot (₪ × 100). */
 const PRICE_RANGES: Record<string, [number, number]> = {
@@ -54,7 +54,10 @@ const countKey = (category: string) =>
       : category;
 
 /** Products where only one good photo was found (listed in the PR). */
+/** One room photo only. */
 const SINGLE_PHOTO_PRODUCTS = ['fenna-metal-chair', 'glasen-display-cabinet', 'sitta-kids-chair'];
+/** The clean photo is a crop of the first room photo, so only the second room photo is listed. */
+const CLEAN_FROM_FIRST_ROOM_PHOTO = ['molni-house-bed', 'koja-storage-kids-bed', 'garda-kids-wardrobe'];
 const NEW_ROOMS = ['bedroom', 'dining', 'home-office', 'kids'];
 const SIZED = new Set(['beds', 'dining-tables', 'desks', 'wardrobes']);
 const agorot = (shekels: number) => Math.round(shekels * 100);
@@ -215,20 +218,19 @@ describe('demo catalog data (decision 114)', () => {
     for (const p of DEMO.products) expect(p.colors.length, p.slug).toBeLessThanOrEqual(3);
   });
 
-  it('names photos by the convention: one per colour, else two product-level photos', () => {
+  it('names photos by the convention: the clean photo first, then one per colour or two product-level photos', () => {
     const all: string[] = [];
     for (const p of DEMO.products) {
-      if (p.colors.length > 1) for (const color of p.colors) expect(p.photos, p.slug).toContain(`${p.slug}-${color}`);
-      else if (SINGLE_PHOTO_PRODUCTS.includes(p.slug)) expect(p.photos, p.slug).toEqual([`${p.slug}-1`]);
-      else expect(p.photos, p.slug).toEqual([`${p.slug}-1`, `${p.slug}-2`]);
-      for (const id of p.photos)
-        expect(id === `${p.slug}-1` || id === `${p.slug}-2` || p.colors.some((c) => id === `${p.slug}-${c}`), id).toBe(
-          true,
-        );
+      expect(p.photos[0], p.slug).toBe(`${p.slug}-clean`);
+      const room = p.photos.slice(1);
+      if (p.colors.length > 1) expect(room, p.slug).toEqual(p.colors.map((color) => `${p.slug}-${color}`));
+      else if (SINGLE_PHOTO_PRODUCTS.includes(p.slug)) expect(room, p.slug).toEqual([`${p.slug}-1`]);
+      else if (CLEAN_FROM_FIRST_ROOM_PHOTO.includes(p.slug)) expect(room, p.slug).toEqual([`${p.slug}-2`]);
+      else expect(room, p.slug).toEqual([`${p.slug}-1`, `${p.slug}-2`]);
       all.push(...p.photos);
     }
     for (const [slug, ids] of Object.entries(DEMO.seedPhotos)) {
-      expect(ids, slug).toEqual([`${slug}-1`, `${slug}-2`]);
+      expect(ids, slug).toEqual([`${slug}-clean`, `${slug}-1`, `${slug}-2`]);
       all.push(...ids);
     }
     for (const banner of DEMO.banners) all.push(banner.photo, ...(banner.mobilePhoto ? [banner.mobilePhoto] : []));
@@ -299,7 +301,8 @@ describe('demo catalog data (decision 114)', () => {
       expect(promotion.startsInDays).toBe(0);
       expect(promotion.endsInDays).toBe(60);
     }
-    const sale = DEMO.promotions.find((p) => p.kind === 'automatic')!;
+    // D2: a sale price (decision 118), and the coupon works on top of it (decision 122).
+    const sale = DEMO.promotions.find((p) => p.kind === 'sale_price')!;
     expect(sale).toMatchObject({ discountType: 'percent', value: 15, target: 'categories', minSubtotal: 0 });
     expect([...sale.targetSlugs].sort()).toEqual(['beds', 'dressers', 'mirrors', 'nightstands', 'wardrobes']);
     const coupon = DEMO.promotions.find((p) => p.kind === 'coupon')!;
@@ -310,7 +313,26 @@ describe('demo catalog data (decision 114)', () => {
       target: 'order',
       targetSlugs: [],
       minSubtotal: 2000,
+      appliesToSalePrices: true,
     });
+  });
+
+  it('marks about ten bestsellers across the rooms, and some compare-at prices outside the bedroom sale', () => {
+    const best = DEMO.products.filter((p) => p.bestseller);
+    for (const room of NEW_ROOMS) expect(best.filter((p) => p.rooms.includes(room)).length, room).toBe(2);
+    expect(DEMO.seedBestsellers.length).toBe(2);
+    for (const slug of DEMO.seedBestsellers)
+      expect(
+        PRODUCTS.some((p) => p.slug === slug),
+        slug,
+      ).toBe(true);
+    const struck = DEMO.products.filter((p) => p.sizes.some((s) => s.compareAt));
+    expect(struck.length).toBeGreaterThanOrEqual(8);
+    expect(struck.length).toBeLessThanOrEqual(10);
+    for (const p of struck) {
+      expect(BEDROOM_SALE_CATEGORIES, p.slug).not.toContain(p.category);
+      for (const s of p.sizes) expect(s.compareAt ?? 0, p.slug).toBeGreaterThan(s.price);
+    }
   });
 
   it('has five marked banners within the content limits, linking to site paths', () => {
@@ -365,9 +387,11 @@ describe('demo catalog data (decision 114)', () => {
         sources.push(section.source.kind);
         if (section.source.kind === 'promotion')
           expect(DEMO.promotions.map((p) => p.nameHe)).toContain(section.source.promotionName);
+        if (section.source.kind === 'manual')
+          for (const slug of section.source.productSlugs) expect(BEDROOM_SALE_SLUGS, slug).toContain(slug);
       }
     }
-    expect(sources).toEqual(['newest', 'promotion', 'bestsellers']);
+    expect(sources).toEqual(['newest', 'manual', 'bestsellers']);
     const titles = sections.filter((s) => s.kind === 'products').map((s) => s.titleHe);
     expect(titles).toEqual(['חדש באתר', 'מבצע חדר שינה', 'רבי מכר']);
     expect(sections.flatMap((s) => (s.kind === 'banner_pair' ? [s.bannerKeys] : []))).toEqual([
@@ -377,7 +401,8 @@ describe('demo catalog data (decision 114)', () => {
   });
 
   it('has the bedroom-sale landing page on the sale, published, noindex', () => {
-    const sale = DEMO.promotions.find((p) => p.kind === 'automatic')!;
+    const sale = DEMO.promotions.find((p) => p.kind === 'sale_price')!;
+    expect(BEDROOM_SALE_SLUGS).toHaveLength(18);
     expect(DEMO.landing).toMatchObject({
       slug: 'bedroom-sale',
       titleHe: 'מבצע חדר שינה',
@@ -387,7 +412,7 @@ describe('demo catalog data (decision 114)', () => {
       photo: 'landing-bedroom-sale',
       startsInDays: sale.startsInDays,
       endsInDays: sale.endsInDays,
-      source: { kind: 'promotion', promotionName: sale.nameHe },
+      source: { kind: 'manual', productSlugs: BEDROOM_SALE_SLUGS },
     });
     expect((DEMO.landing.sublineHe ?? '').length).toBeLessThanOrEqual(CONTENT_LIMITS.landingSubline);
     expect(DEMO.landing.altHe.length).toBeLessThanOrEqual(CONTENT_LIMITS.landingAlt);
