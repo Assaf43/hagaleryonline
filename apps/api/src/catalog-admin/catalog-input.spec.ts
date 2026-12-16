@@ -1,6 +1,13 @@
 import type { AdminVariant } from '@hg/models';
 import { descriptionText, sanitizeDescription } from '../catalog/description-html.js';
-import { changedFields, parseAttributeValueInput, parseProductInput, parseSynonymTerms } from './catalog-input.js';
+import {
+  changedFields,
+  parseAttributeValueInput,
+  parseCategoryInput,
+  parseProductInput,
+  parseRoomInput,
+  parseSynonymTerms,
+} from './catalog-input.js';
 import { activationProblems } from './products-admin.service.js';
 
 const variant = (extra: Partial<AdminVariant> = {}) => ({
@@ -198,5 +205,53 @@ describe('changedFields', () => {
       after: { price: 3 },
     });
     expect(changedFields({ a: [1] }, { a: [1] })).toBeNull();
+  });
+});
+
+describe('category and room header (D4)', () => {
+  const category = (extra: Record<string, unknown> = {}) => ({
+    slug: 'sofas',
+    nameHe: 'ספות',
+    parentId: null,
+    sortOrder: 1,
+    active: true,
+    attributeCodes: [],
+    ...extra,
+  });
+  const room = (extra: Record<string, unknown> = {}) => ({
+    slug: 'bedroom',
+    nameHe: 'חדר שינה',
+    sortOrder: 1,
+    active: true,
+    ...extra,
+  });
+  const fieldOf = (run: () => unknown) => {
+    try {
+      run();
+    } catch (e) {
+      return (e as { getResponse(): { field: string } }).getResponse().field;
+    }
+    return null;
+  };
+
+  it('trims the intro, turns empty into null and collapses line breaks', () => {
+    expect(parseCategoryInput(category({ introHe: '  ספות נוחות\nלכל סלון  ' })).introHe).toBe('ספות נוחות לכל סלון');
+    expect(parseCategoryInput(category({ introHe: '   ' })).introHe).toBeNull();
+    expect(parseCategoryInput(category()).introHe).toBeNull();
+    expect(parseRoomInput(room({ introHe: 'שקט\r\n\r\nונעים' })).introHe).toBe('שקט ונעים');
+  });
+
+  it('refuses an intro over 300 characters', () => {
+    expect(parseCategoryInput(category({ introHe: 'א'.repeat(300) })).introHe).toHaveLength(300);
+    expect(fieldOf(() => parseCategoryInput(category({ introHe: 'א'.repeat(301) })))).toBe('introHe');
+    expect(fieldOf(() => parseRoomInput(room({ introHe: 5 })))).toBe('introHe');
+  });
+
+  it('takes a positive header image id or null', () => {
+    expect(parseCategoryInput(category({ headerImageId: 7 })).headerImageId).toBe(7);
+    expect(parseRoomInput(room({ headerImageId: null })).headerImageId).toBeNull();
+    expect(parseRoomInput(room()).headerImageId).toBeNull();
+    expect(fieldOf(() => parseCategoryInput(category({ headerImageId: 0 })))).toBe('headerImageId');
+    expect(fieldOf(() => parseRoomInput(room({ headerImageId: '3' })))).toBe('headerImageId');
   });
 });

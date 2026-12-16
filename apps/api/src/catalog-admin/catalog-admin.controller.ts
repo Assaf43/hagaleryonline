@@ -15,7 +15,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { IMAGE_UPLOAD } from '@hg/models';
+import { CONTENT_IMAGE, IMAGE_UPLOAD, type AdminContentImage } from '@hg/models';
 import type {
   AdminImage,
   AdminProduct,
@@ -47,6 +47,7 @@ import {
   parseRoomInput,
   parseSynonymTerms,
 } from './catalog-input.js';
+import { ContentImagesService } from '../content/content-images.service.js';
 import { ExcelService, XLSX } from './excel/excel.service.js';
 import { ImagesAdminService } from './images-admin.service.js';
 import { ProductsAdminService } from './products-admin.service.js';
@@ -180,7 +181,24 @@ export class ImagesAdminController {
 @UseGuards(SameOriginGuard, AdminAuthGuard)
 @RequirePermission('catalog.structure')
 export class StructureAdminController {
-  constructor(private readonly structure: StructureAdminService) {}
+  constructor(
+    private readonly structure: StructureAdminService,
+    private readonly contentImages: ContentImagesService,
+  ) {}
+
+  /**
+   * Page header photo of a category or room (D4): the content-image pipeline (`ContentImagesService.upload`) for
+   * catalog editors, so they need no `content.manage`. Multipart field `file`, the content-photo limits.
+   */
+  @Post('header-images')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: CONTENT_IMAGE.maxBytes, files: 1, fields: 5 } }))
+  uploadHeaderImage(
+    @UploadedFile() file: { buffer: Buffer } | undefined,
+    @Admin() admin: AdminContext,
+    @ClientMeta() client: RequestMeta,
+  ): Promise<AdminContentImage> {
+    return this.contentImages.upload(file?.buffer ?? Buffer.alloc(0), meta(admin, client));
+  }
 
   @Get('structure')
   @RequirePermission('catalog.view')

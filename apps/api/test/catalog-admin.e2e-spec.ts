@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import ExcelJS from 'exceljs';
+import sharp from 'sharp';
 import { Secret, TOTP } from 'otpauth';
 import request from 'supertest';
 import type {
@@ -14,10 +15,12 @@ import type {
   OneTimeLink,
   ProductDetail,
   ProductListResponse,
+  RoomMenuItem,
   TotpSetup,
 } from '@hg/models';
 import { AppModule } from './../src/app.module.js';
 import { AdminUsersService } from './../src/auth/admin-users.service.js';
+import { CacheStore } from './../src/cache/cache-store.js';
 import { configureApp } from './../src/configure-app.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { resetAdminData } from './admin-session.js';
@@ -534,6 +537,110 @@ describe('Catalog admin (e2e)', () => {
     expect(cleared.items.find((i) => i.modelName === 'ZZBREEZE')!).toMatchObject({
       memberPriceFrom: null,
       memberPriceFromRegular: null,
+    });
+  });
+
+  describe('page header (D4)', () => {
+    const created: number[] = [];
+    const photo = () =>
+      sharp({ create: { width: 1600, height: 900, channels: 3, background: { r: 200, g: 190, b: 170 } } })
+        .jpeg()
+        .toBuffer();
+    const upload = async (b: Browser) =>
+      b.agent
+        .post('/api/admin/catalog/header-images')
+        .set('Origin', ORIGIN)
+        .attach('file', await photo(), 'h.jpg');
+    const fresh = async () => (await owner.get('/catalog/structure').expect(200)).body as CatalogStructure;
+    const categoryBody = (c: CatalogStructure['categories'][number], extra: object) => ({
+      slug: c.slug,
+      nameHe: c.nameHe,
+      parentId: c.parentId,
+      sortOrder: c.sortOrder,
+      active: c.active,
+      attributeCodes: c.attributeCodes,
+      introHe: c.introHe,
+      headerImageId: c.headerImage?.id ?? null,
+      ...extra,
+    });
+    const list = async (query: string) =>
+      (await storefront(`/products?${query}`).expect(200)).body as ProductListResponse;
+
+    afterAll(async () => {
+      await prisma.category.updateMany({ where: { slug: 'sofas' }, data: { introHe: null, headerImageId: null } });
+      await prisma.room.updateMany({ data: { introHe: null, headerImageId: null } });
+      await prisma.contentImage.deleteMany({ where: { id: { in: created } } });
+      await app.get(CacheStore).invalidate('catalog:');
+    });
+
+    it('saves an intro and a header photo on a category and shows them on its page only', async () => {
+      const image = (await upload(owner)).body as { id: number; image: { url: string } };
+      expect(image.id).toBeGreaterThan(0);
+      created.push(image.id);
+      const sofas = (await fresh()).categories.find((c) => c.slug === 'sofas')!;
+      await owner
+        .patch(
+          `/catalog/categories/${sofas.id}`,
+          categoryBody(sofas, { introHe: ' ספות לכל סלון\n', headerImageId: image.id }),
+        )
+        .expect(204);
+
+      const saved = (await fresh()).categories.find((c) => c.slug === 'sofas')!;
+      expect(saved).toMatchObject({ introHe: 'ספות לכל סלון', headerImage: { id: image.id } });
+      const page = await list('category=sofas');
+      expect(page.header).toMatchObject({ introHe: 'ספות לכל סלון', image: { altHe: '' } });
+      expect(page.header!.image!.url).toContain('/media/content/');
+      expect((await list('category=three-seater-sofas')).header).toBeNull();
+      expect((await list('q=sofa')).header).toBeNull();
+
+      const audit = (await owner.get(`/audit?entityType=category&entityId=${sofas.id}`).expect(200)).body as AuditPage;
+      expect(audit.items[0]).toMatchObject({
+        action: 'category.update',
+        before: { introHe: null, headerImageId: null },
+        after: { introHe: 'ספות לכל סלון', headerImageId: image.id },
+      });
+    });
+
+    it('gives a room its header and its mega-menu photo', async () => {
+      const image = (await upload(owner)).body as { id: number };
+      created.push(image.id);
+      const room = (await fresh()).rooms.find((r) => r.slug === 'living-room')!;
+      await owner
+        .patch(`/catalog/rooms/${room.id}`, {
+          slug: room.slug,
+          nameHe: room.nameHe,
+          sortOrder: room.sortOrder,
+          active: room.active,
+          introHe: 'סלון מזמין',
+          headerImageId: image.id,
+        })
+        .expect(204);
+      const menu = (await storefront('/rooms').expect(200)).body as RoomMenuItem[];
+      expect(menu.find((r) => r.slug === 'living-room')!.image!.url).toContain('/media/content/');
+      expect((await list('room=living-room')).header?.introHe).toBe('סלון מזמין');
+    });
+
+    it('refuses an unknown photo and keeps the upload away from a content editor', async () => {
+      const sofas = (await fresh()).categories.find((c) => c.slug === 'sofas')!;
+      const res = await owner
+        .patch(`/catalog/categories/${sofas.id}`, categoryBody(sofas, { headerImageId: 999_999 }))
+        .expect(400);
+      expect(res.body).toMatchObject({ code: 'invalid', field: 'headerImageId' });
+      expect((await upload(editor)).status).toBe(403);
+    });
+
+    it('keeps the intro when the photo row is gone', async () => {
+      const sofas = (await fresh()).categories.find((c) => c.slug === 'sofas')!;
+      await prisma.contentImage.delete({ where: { id: sofas.headerImage!.id } });
+      await app.get(CacheStore).invalidate('catalog:');
+      expect((await list('category=sofas')).header).toEqual({ introHe: 'ספות לכל סלון', image: null });
+    });
+
+    it('gives width chips on a category page and none on search', async () => {
+      const page = await list('category=sofas');
+      expect(page.widthBuckets.length).toBeGreaterThanOrEqual(2);
+      expect(page.widthBuckets.reduce((n, b) => n + b.count, 0)).toBeGreaterThanOrEqual(page.total);
+      expect((await list('q=sofa')).widthBuckets).toEqual([]);
     });
   });
 

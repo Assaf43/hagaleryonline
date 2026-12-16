@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
+import { ContentModule } from '../content/content.module.js';
 import { SearchIndexer } from '../catalog/search/search-indexer.js';
 import {
   ExcelController,
@@ -14,7 +15,7 @@ import { StructureAdminService } from './structure-admin.service.js';
 
 /** Catalog management in the admin (Phase 2b), Excel import/export (Phase 2c) and photos (Phase 2d). */
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, ContentModule],
   controllers: [ProductsAdminController, ImagesAdminController, StructureAdminController, ExcelController],
   providers: [ProductsAdminService, ImagesAdminService, StructureAdminService, ExcelService, SearchIndexer],
 })

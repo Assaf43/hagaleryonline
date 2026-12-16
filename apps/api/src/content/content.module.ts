@@ -26,6 +26,6 @@ import { ContentService } from './content.service.js';
     BannersController,
   ],
   providers: [ContentService, ContentAdminService, ContentImagesService, ContentVideosService, BannersService],
-  exports: [ContentService],
+  exports: [ContentService, ContentImagesService],
 })
 export class ContentModule {}

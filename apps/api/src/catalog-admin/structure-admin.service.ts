@@ -8,8 +8,10 @@ import type {
   AdminSynonym,
   CatalogStructure,
 } from '@hg/models';
-import { AttributeScope, Prisma } from '../generated/prisma/client.js';
+import { AttributeScope, Prisma, type ContentImage } from '../generated/prisma/client.js';
 import { AuditService } from '../audit/audit.service.js';
+import { contentImageRef } from '../content/content-image-ref.js';
+import { StorageProvider } from '../media/storage.js';
 import { CacheStore } from '../cache/cache-store.js';
 import { SearchIndexer } from '../catalog/search/search-indexer.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -30,6 +32,7 @@ export class StructureAdminService {
     private readonly audit: AuditService,
     private readonly cache: CacheStore,
     private readonly indexer: SearchIndexer,
+    private readonly storage: StorageProvider,
   ) {}
 
   async structure(): Promise<CatalogStructure> {
@@ -38,12 +41,13 @@ export class StructureAdminService {
         orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
         include: {
           attributes: { orderBy: { sortOrder: 'asc' }, select: { attribute: { select: { code: true } } } },
+          headerImage: true,
           _count: { select: { products: true } },
         },
       }),
       this.prisma.room.findMany({
         orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
-        include: { _count: { select: { products: true } } },
+        include: { headerImage: true, _count: { select: { products: true } } },
       }),
       this.prisma.attribute.findMany({
         orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
@@ -56,13 +60,20 @@ export class StructureAdminService {
       }),
       this.prisma.searchSynonym.findMany({ orderBy: { id: 'asc' } }),
     ]);
+    const header = (image: ContentImage | null) =>
+      image ? { id: image.id, image: contentImageRef(this.storage, image, '') } : null;
     return {
-      categories: categories.map(({ attributes: attrs, _count, ...c }) => ({
+      categories: categories.map(({ attributes: attrs, _count, headerImage, headerImageId: _h, ...c }) => ({
         ...c,
         attributeCodes: attrs.map((a) => a.attribute.code),
+        headerImage: header(headerImage),
         productCount: _count.products,
       })),
-      rooms: rooms.map(({ _count, ...r }) => ({ ...r, productCount: _count.products })),
+      rooms: rooms.map(({ _count, headerImage, headerImageId: _h, ...r }) => ({
+        ...r,
+        headerImage: header(headerImage),
+        productCount: _count.products,
+      })),
       attributes: attributes.map(toAdminAttribute),
       synonyms: synonyms.map(({ id, terms }) => ({ id, terms })),
     };
@@ -83,6 +94,7 @@ export class StructureAdminService {
       if (await tx.category.findFirst({ where: { slug: input.slug, id: { not: id ?? 0 } } }))
         throw duplicate('slug', input.slug);
       if (input.parentId !== null) await checkParent(tx, id, input.parentId);
+      await checkHeaderImage(tx, input.headerImageId);
 
       const attributes = await tx.attribute.findMany({ where: { code: { in: input.attributeCodes } } });
       if (attributes.length !== input.attributeCodes.length) throw invalid('attributeCodes');
@@ -126,6 +138,7 @@ export class StructureAdminService {
       if (id && !existing) throw notFound();
       if (await tx.room.findFirst({ where: { slug: input.slug, id: { not: id ?? 0 } } }))
         throw duplicate('slug', input.slug);
+      await checkHeaderImage(tx, input.headerImageId);
       const room = id ? await tx.room.update({ where: { id }, data: input }) : await tx.room.create({ data: input });
       const change = existing ? changedFields(pick(existing), input) : { after: input };
       if (change)
@@ -277,6 +290,12 @@ export class StructureAdminService {
     if (reindex) await this.indexer.reindex();
     await this.cache.invalidate('catalog:');
   }
+}
+
+/** A page header photo (D4) must be a stored content image. */
+async function checkHeaderImage(tx: Prisma.TransactionClient, id: number | null) {
+  if (id !== null && !(await tx.contentImage.findUnique({ where: { id }, select: { id: true } })))
+    throw invalid('headerImageId');
 }
 
 /** A category may not sit under itself or under one of its own sub-categories. */

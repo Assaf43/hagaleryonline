@@ -1,6 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import type { Dimensions, FulfillmentMode, ImageRef, OptionAxis, ProductDetail } from '@hg/models';
-import { AttributeScope, FulfillmentMode as DbFulfillment, Prisma, RelationKind } from '../generated/prisma/client.js';
+import type { Dimensions, FulfillmentMode, ImageRef, ListingHeaderView, OptionAxis, ProductDetail } from '@hg/models';
+import {
+  AttributeScope,
+  FulfillmentMode as DbFulfillment,
+  Prisma,
+  RelationKind,
+  type ContentImage,
+} from '../generated/prisma/client.js';
+import { contentImageRef } from '../content/content-image-ref.js';
 import { toImageRef as imageRef } from '../media/image-urls.js';
 import { StorageProvider } from '../media/storage.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -42,10 +49,13 @@ export class CatalogRepository {
     const [categories, attributes, rooms, products] = await Promise.all([
       this.prisma.category.findMany({
         where: { active: true },
-        include: { attributes: { orderBy: { sortOrder: 'asc' }, include: { attribute: true } } },
+        include: {
+          attributes: { orderBy: { sortOrder: 'asc' }, include: { attribute: true } },
+          headerImage: true,
+        },
       }),
       this.prisma.attribute.findMany({ include: { values: true } }),
-      this.prisma.room.findMany({ where: { active: true } }),
+      this.prisma.room.findMany({ where: { active: true }, include: { headerImage: true } }),
       this.prisma.product.findMany({
         where: { active: true, category: { active: true } },
         include: {
@@ -63,6 +73,10 @@ export class CatalogRepository {
     ]);
 
     const categoriesById = buildCategoryTree(categories);
+    for (const c of categories) {
+      const category = categoriesById.get(c.id);
+      if (category) category.header = listingHeader(this.storage, c.introHe, c.headerImage);
+    }
     const snapshotAttributes = new Map<string, SnapshotAttribute>(
       attributes.map((a) => [
         a.code,
@@ -135,7 +149,18 @@ export class CatalogRepository {
       categoriesById,
       categories: new Map([...categoriesById.values()].map((c) => [c.slug, c])),
       attributes: snapshotAttributes,
-      rooms: new Map(rooms.map((r) => [r.slug, { id: r.id, slug: r.slug, nameHe: r.nameHe, sortOrder: r.sortOrder }])),
+      rooms: new Map(
+        rooms.map((r) => [
+          r.slug,
+          {
+            id: r.id,
+            slug: r.slug,
+            nameHe: r.nameHe,
+            sortOrder: r.sortOrder,
+            header: listingHeader(this.storage, r.introHe, r.headerImage),
+          },
+        ]),
+      ),
     };
   }
 
@@ -339,6 +364,16 @@ function toDimensions(v: {
 }
 
 /** A product-page photo: clean photos (CUTOUT) are marked so the gallery can lead with one (D3). */
+/** A category / room page header (D4); the photo is decorative (`alt=""`), the h1 and the intro carry the meaning. */
+export function listingHeader(
+  storage: StorageProvider,
+  introHe: string | null,
+  image: ContentImage | null,
+): ListingHeaderView | null {
+  if (!introHe && !image) return null;
+  return { introHe: introHe || null, image: image ? contentImageRef(storage, image, '') : null };
+}
+
 function detailImage(storage: StorageProvider, image: Parameters<typeof imageRef>[1]): ImageRef {
   const ref = imageRef(storage, image);
   return image.kind === 'CUTOUT' ? { ...ref, clean: true } : ref;

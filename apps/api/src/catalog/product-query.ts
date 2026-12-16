@@ -1,6 +1,7 @@
 import type {
   Facet,
   FulfillmentMode,
+  ListingHeaderView,
   NumericRange,
   ProductCard,
   ProductListQuery,
@@ -11,6 +12,7 @@ import type {
 import { salePrice, type SalePrice, type SaleRule } from '../promotions/sale-price.js';
 import { cardBadges, cardImages } from './card-images.js';
 import type { CatalogSnapshot, SnapshotProduct, SnapshotVariant } from './catalog-snapshot.js';
+import { widthBuckets } from './width-buckets.js';
 
 export const DEFAULT_PAGE_SIZE = 24;
 export const MAX_PAGE_SIZE = 60;
@@ -106,7 +108,26 @@ export function queryProducts(
       width: rangeOf(base, filters, WIDTH, (v) => v.widthCm),
       depth: rangeOf(base, filters, DEPTH, (v) => v.depthCm),
     },
+    header: listingHeader(snapshot, query),
+    widthBuckets: isListingScope(query)
+      ? widthBuckets(
+          base.map((p) => p.variants.map((v) => v.widthCm)),
+          base.map((p) => matchingVariants(p, filters, WIDTH).map((v) => v.widthCm)),
+        )
+      : [],
   };
+}
+
+/** A category or room page (D4): the only listings with a header and width chips (not search, `/sale` or `/new`). */
+function isListingScope(query: ProductListQuery): boolean {
+  return !!(query.category || query.room) && !query.q && !query.onSale;
+}
+
+/** The page's own header (D4): the category's when listing one (never a parent's), else the room's. */
+function listingHeader(snapshot: CatalogSnapshot, query: ProductListQuery): ListingHeaderView | null {
+  if (!isListingScope(query)) return null;
+  if (query.category) return snapshot.categories.get(query.category)?.header ?? null;
+  return snapshot.rooms.get(query.room!)?.header ?? null;
 }
 
 // ---------- scope: category, room, search ----------
