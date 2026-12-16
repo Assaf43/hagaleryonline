@@ -226,7 +226,7 @@ describe('Content home page (e2e)', () => {
         nameHe: r.nameHe,
         categories: r.categories.map(({ slug, nameHe }) => ({ slug, nameHe })),
       })),
-    ).toEqual(rooms);
+    ).toEqual(rooms.map(({ image: _image, ...room }) => room)); // the menu's header photo (D4) is not a tile field
     for (const room of tiles) {
       for (const c of room.categories) {
         const first = await site<ProductListResponse>(`/api/products?category=${c.slug}&pageSize=1`);
