@@ -15,6 +15,7 @@ import {
   type Prisma,
 } from '../generated/prisma/client.js';
 import { parseBannerInput, parseHomeInput, parseLandingInput } from '../content/content-admin-input.js';
+import { DB_OVERLAY } from '../content/content-image-ref.js';
 import { checkProductSource } from '../content/product-source-check.js';
 import { configJson, DB_KIND, KIND } from '../content/home/home-config.js';
 import { parsePromotionInput } from '../promotions/promotions-admin-input.js';
@@ -190,6 +191,7 @@ export async function loadContent(
         imageId: imageId(b.photo),
         mobileImageId: imageId(b.mobilePhoto),
         altHe: b.altHe,
+        overlay: b.overlay ?? 'none',
         active: true,
         startsAt: null,
         endsAt: null,
@@ -205,6 +207,7 @@ export async function loadContent(
         imageId: input.imageId,
         mobileImageId: input.mobileImageId,
         altHe: input.altHe,
+        overlay: DB_OVERLAY[input.overlay ?? 'none'],
         active: true,
       },
     });
@@ -216,6 +219,7 @@ export async function loadContent(
     switch (s.kind) {
       case 'bestsellers':
       case 'newest':
+      case 'sale':
         return { kind: s.kind };
       case 'category':
         return { kind: s.kind, id: (await idBySlug(tx, 'category', [s.slug]))[0] };
@@ -259,13 +263,23 @@ export async function loadContent(
         break;
       case 'trust':
       case 'rooms':
+      case 'room_cards':
+      case 'newsletter':
         raw.push(base);
+        break;
+      case 'category_strip':
+        raw.push({
+          ...base,
+          categoryIds: await idBySlug(tx, 'category', s.categorySlugs),
+          newTile: s.newTile,
+          saleTile: s.saleTile,
+        });
         break;
       case 'categories':
         raw.push({ ...base, categoryIds: await idBySlug(tx, 'category', s.categorySlugs) });
         break;
       case 'products':
-        raw.push({ ...base, count: s.count, source: await source(s.source) });
+        raw.push({ ...base, count: s.count, layout: s.layout ?? 'grid', source: await source(s.source) });
         break;
     }
   }

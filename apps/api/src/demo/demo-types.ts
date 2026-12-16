@@ -140,23 +140,27 @@ export interface DemoBanner {
   photo: string;
   /** Manifest photo id of the mobile image; none = the desktop image on every screen. */
   mobilePhoto?: string;
+  /** Text on the photo (D3); none = under / beside the photo. */
+  overlay?: 'none' | 'light' | 'dark';
 }
 
 /** One home section: its kind, optional title, and settings with demo references by key / slug, not by id. */
 export type DemoHomeSection =
   | { kind: 'hero' | 'banner_pair'; titleHe?: string; bannerKeys: string[] }
-  | { kind: 'trust' | 'rooms'; titleHe?: string }
+  | { kind: 'trust' | 'rooms' | 'room_cards' | 'newsletter'; titleHe?: string }
   | { kind: 'categories'; titleHe?: string; categorySlugs: string[] }
+  | { kind: 'category_strip'; titleHe?: string; categorySlugs: string[]; newTile: boolean; saleTile: boolean }
   | {
       kind: 'products';
       titleHe?: string;
       count: 4 | 8 | 12;
+      layout?: 'grid' | 'row';
       source: DemoProductSource;
     };
 
 /** `ProductSource` with the references as slugs / promotion names, resolved to ids at load time. */
 export type DemoProductSource =
-  | { kind: 'bestsellers' | 'newest' }
+  | { kind: 'bestsellers' | 'newest' | 'sale' }
   | { kind: 'category' | 'room'; slug: string }
   | { kind: 'promotion'; promotionName: string }
   | { kind: 'manual'; productSlugs: string[] };

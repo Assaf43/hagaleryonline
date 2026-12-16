@@ -350,32 +350,36 @@ describe('demo catalog data (decision 114)', () => {
     expect(DEMO.banners[0].mobilePhoto).toBe('banner-hero-mobile');
     for (const banner of DEMO.banners.slice(1)) {
       expect(banner.mobilePhoto).toBeUndefined();
-      expect(banner.linkUrl).toBe(`/room/${banner.key === 'office' ? 'home-office' : banner.key}`);
+      expect(banner.linkUrl).toBe(
+        banner.key === 'bedroom'
+          ? '/collection/bedroom-sale'
+          : `/room/${banner.key === 'office' ? 'home-office' : banner.key}`,
+      );
     }
   });
 
   it('lays out the home page in the spec order with valid references', () => {
     const sections = DEMO.home.sections;
     expect(sections.map((s) => s.kind)).toEqual([
+      'category_strip',
       'hero',
-      'trust',
-      'rooms',
       'products',
+      'banner_pair',
+      'products',
+      'room_cards',
       'banner_pair',
       'products',
       'categories',
-      'banner_pair',
-      'products',
+      'newsletter',
     ]);
     expect(sections.length).toBeLessThanOrEqual(CONTENT_LIMITS.homeSections);
     const bannerKeys = new Set(DEMO.banners.map((b) => b.key));
     const sources: string[] = [];
     for (const section of sections) {
-      if (section.kind === 'hero') expect(section.bannerKeys).toEqual(['hero']);
-      if (section.kind === 'banner_pair') {
-        expect(section.bannerKeys).toHaveLength(2);
+      if (section.kind === 'hero') expect(section.bannerKeys).toEqual(['hero', 'bedroom']);
+      if (section.kind === 'banner_pair')
         for (const key of section.bannerKeys) expect(bannerKeys.has(key), key).toBe(true);
-      }
+      if (section.kind === 'category_strip') expect(section).toMatchObject({ newTile: true, saleTile: true });
       if (section.kind === 'categories') {
         expect(section.categorySlugs.length).toBeGreaterThanOrEqual(CONTENT_LIMITS.categoryTilesMin);
         expect(section.categorySlugs.length).toBeLessThanOrEqual(CONTENT_LIMITS.categoryTilesMax);
@@ -387,17 +391,19 @@ describe('demo catalog data (decision 114)', () => {
         sources.push(section.source.kind);
         if (section.source.kind === 'promotion')
           expect(DEMO.promotions.map((p) => p.nameHe)).toContain(section.source.promotionName);
-        if (section.source.kind === 'manual')
-          for (const slug of section.source.productSlugs) expect(BEDROOM_SALE_SLUGS, slug).toContain(slug);
+        expect(section.layout).toBe('row');
       }
     }
-    expect(sources).toEqual(['newest', 'manual', 'bestsellers']);
+    expect(sources).toEqual(['promotion', 'bestsellers', 'newest']);
     const titles = sections.filter((s) => s.kind === 'products').map((s) => s.titleHe);
-    expect(titles).toEqual(['חדש באתר', 'מבצע חדר שינה', 'רבי מכר']);
+    expect(titles).toEqual(['מבצע חדר שינה', 'הנמכרים ביותר', 'חדש באתר']);
     expect(sections.flatMap((s) => (s.kind === 'banner_pair' ? [s.bannerKeys] : []))).toEqual([
-      ['bedroom', 'dining'],
+      ['dining'],
       ['office', 'kids'],
     ]);
+    const bedroom = DEMO.banners.find((b) => b.key === 'bedroom')!;
+    expect(bedroom.linkUrl).toBe('/collection/bedroom-sale');
+    expect(DEMO.banners.find((b) => b.key === 'dining')!.overlay).toBe('light');
   });
 
   it('has the bedroom-sale landing page on the sale, published, noindex', () => {
@@ -412,7 +418,7 @@ describe('demo catalog data (decision 114)', () => {
       photo: 'landing-bedroom-sale',
       startsInDays: sale.startsInDays,
       endsInDays: sale.endsInDays,
-      source: { kind: 'manual', productSlugs: BEDROOM_SALE_SLUGS },
+      source: { kind: 'promotion', promotionName: sale.nameHe },
     });
     expect((DEMO.landing.sublineHe ?? '').length).toBeLessThanOrEqual(CONTENT_LIMITS.landingSubline);
     expect(DEMO.landing.altHe.length).toBeLessThanOrEqual(CONTENT_LIMITS.landingAlt);

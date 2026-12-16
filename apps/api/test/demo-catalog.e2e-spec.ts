@@ -625,32 +625,41 @@ describe('Demo catalog load (e2e)', () => {
       const total = (c: CartView) => c.subtotal - (c.discount?.amount ?? 0);
       expect(total(withBed)).toBeLessThan(total(guestCart));
 
-      // Home page: the spec §4.4 order with the demo banners.
+      // Home page: the D3 order with the demo banners.
       const home = (await site('/api/content/home').expect(200)).body as HomeView;
       expect(home.sections.map((s) => s.kind)).toEqual([
+        'category_strip',
         'hero',
-        'trust',
-        'rooms',
         'products',
+        'banner_pair',
+        'products',
+        'room_cards',
         'banner_pair',
         'products',
         'categories',
-        'banner_pair',
-        'products',
+        'newsletter',
       ]);
-      const [hero, , rooms, , pair1, saleRow, categories, pair2] = home.sections;
+      const [strip, hero, saleRow, pair1, , roomCards, pair2, , categories] = home.sections;
       if (hero!.kind !== 'hero' || pair1!.kind !== 'banner_pair' || pair2!.kind !== 'banner_pair') throw new Error();
-      expect(hero.banner!.headlineHe).toBe(DEMO.banners[0]!.headlineHe);
-      expect(hero.banner!.image.url).toMatch(/^\/media\/demo\/content\/banner-hero-\d+\.webp$/);
-      expect(hero.banner!.mobileImage!.url).toMatch(/^\/media\/demo\/content\/banner-hero-mobile-\d+\.webp$/);
-      await site(hero.banner!.image.url).expect(200);
-      expect(pair1.banners.map((b) => b.linkUrl)).toEqual(['/room/bedroom', '/room/dining']);
+      expect(hero.banners.map((b) => b.headlineHe)).toEqual(['כל הבית, חדר אחר חדר', 'מבצע חדר שינה']);
+      expect(hero.banners[0]!.image.url).toMatch(/^\/media\/demo\/content\/banner-hero-\d+\.webp$/);
+      expect(hero.banners[0]!.mobileImage!.url).toMatch(/^\/media\/demo\/content\/banner-hero-mobile-\d+\.webp$/);
+      await site(hero.banners[0]!.image.url).expect(200);
+      expect(hero.banners[1]!.linkUrl).toBe('/collection/bedroom-sale');
+      expect(pair1.banners.map((b) => [b.linkUrl, b.overlay])).toEqual([['/room/dining', 'light']]);
       expect(pair2.banners.map((b) => b.linkUrl)).toEqual(['/room/home-office', '/room/kids']);
-      if (rooms!.kind !== 'rooms' || saleRow!.kind !== 'products' || categories!.kind !== 'categories')
+      if (
+        strip!.kind !== 'category_strip' ||
+        roomCards!.kind !== 'room_cards' ||
+        saleRow!.kind !== 'products' ||
+        categories!.kind !== 'categories'
+      )
         throw new Error();
-      expect(rooms.rooms.map((r) => r.slug)).toEqual(ROOM_ORDER);
-      expect(saleRow.titleHe).toBe('מבצע חדר שינה');
-      expect(saleRow.items.length).toBeGreaterThan(0);
+      expect(strip.tiles.slice(0, 2).map((t) => t.link)).toEqual(['/sale', '/new']);
+      expect(roomCards.rooms.map((r) => r.slug)).toEqual(ROOM_ORDER);
+      expect(saleRow).toMatchObject({ titleHe: 'מבצע חדר שינה', layout: 'row' });
+      expect(saleRow.items.length).toBe(8);
+      expect(saleRow.items.every((i) => BEDROOM_SALE_SLUGS.includes(i.slug))).toBe(true);
       expect(categories.categories.length).toBe(8);
 
       // The previous home rows are kept in the state, exactly.
@@ -684,15 +693,9 @@ describe('Demo catalog load (e2e)', () => {
       expect(landing.items.every((i) => saleSlugs.includes(i.slug))).toBe(true);
       const page = await prisma.landingPage.findUniqueOrThrow({ where: { slug: 'bedroom-sale' } });
       expect(page).toMatchObject({ endedLinkUrl: '/room/bedroom', startsAt: sale.startsAt, endsAt: sale.endsAt });
-      // The sale products by hand (a sale_price row is not a product source until D3), in the data order.
-      const saleProducts = await prisma.product.findMany({
-        where: { slug: { in: BEDROOM_SALE_SLUGS } },
-        select: { id: true, slug: true },
-      });
-      expect(page.source).toEqual({
-        kind: 'manual',
-        productIds: BEDROOM_SALE_SLUGS.map((slug) => saleProducts.find((p) => p.slug === slug)!.id),
-      });
+      // The sale promotion is the source since D3 (decision 118), so the page follows the sale.
+      expect(page.source).toEqual({ kind: 'promotion', id: sale.id });
+      expect(landing.items).toHaveLength(BEDROOM_SALE_SLUGS.length);
     } finally {
       await prisma.cart.deleteMany({ where: { id: { notIn: cartsBefore } } });
       await prisma.customer.deleteMany({ where: { email: CUSTOMER_EMAIL } });
@@ -764,6 +767,12 @@ describe('Demo catalog load (e2e)', () => {
     // E3: a dev-seed bestseller the owner marked stays one after remove; the one load marked is cleared again.
     const [ownerPick, loadPick] = DEMO.seedBestsellers as [string, string];
     await prisma.product.update({ where: { slug: ownerPick }, data: { bestseller: true } });
+    // The second remove below has no state file and finds the owner's bestseller mark, so it writes the default home
+    // rows: start from them, as a fresh database does (restoreSeed puts this database's own rows back).
+    await prisma.homeSection.deleteMany({});
+    await prisma.homeSection.createMany({
+      data: defaultHomeRows().map((h) => ({ ...h, config: h.config as object })),
+    });
     const before = await snapshot();
     try {
       expect(await load()).toBe(0);

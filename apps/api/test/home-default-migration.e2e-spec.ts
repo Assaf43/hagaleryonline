@@ -52,7 +52,9 @@ describe('D3 default home migration (e2e, B5)', () => {
   });
   afterAll(() => close());
 
-  const setRows = async (rows: typeof OLD_DEFAULT) => {
+  const setRows = async (
+    rows: { id: number; sortOrder: number; kind: HomeSectionKind; titleHe: string | null; config: object }[],
+  ) => {
     await prisma.homeSection.deleteMany();
     await prisma.homeSection.createMany({ data: rows.map((r) => ({ ...r, visible: true })) });
   };
