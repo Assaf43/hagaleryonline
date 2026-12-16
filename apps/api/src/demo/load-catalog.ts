@@ -55,6 +55,8 @@ export interface DemoLoadContext {
 export interface CatalogLoadResult {
   created: Omit<DemoCreatedIds, 'storageKeys' | 'contentImages' | 'banners' | 'promotions' | 'landingPages'>;
   replacedPlaceholderSlugs: string[];
+  /** Dev-seed products marked bestseller by this load. */
+  markedBestsellerSlugs: string[];
   /** Products created or changed (for the summary). */
   productIds: number[];
   /** Top-level categories whose `sortOrder` changed (the seed accessories behind the demo categories). */
@@ -196,6 +198,7 @@ export async function loadDemo(
         previousHome: content.previousHome,
         movedCategories: catalog.movedCategories,
         replacedPlaceholderSlugs: catalog.replacedPlaceholderSlugs,
+        markedBestsellerSlugs: catalog.markedBestsellerSlugs,
       };
     }, TX_OPTIONS);
   } catch (e) {
@@ -446,8 +449,16 @@ export async function loadCatalog(
       images: imageRows(p.nameHe, p.slug, p.colors, p.photos),
       skus: demoVariantSkus(p),
     });
+    if (p.bestseller) await tx.product.update({ where: { id }, data: { bestseller: true } });
     created.products.push(id);
     touched.add(id);
+  }
+
+  // ---- Bestsellers among the dev-seed products: only those not marked yet, so `remove` clears exactly these ----
+  const markedBestsellerSlugs: string[] = [];
+  for (const slug of data.seedBestsellers) {
+    const { count } = await tx.product.updateMany({ where: { slug, bestseller: false }, data: { bestseller: true } });
+    if (count > 0) markedBestsellerSlugs.push(slug);
   }
 
   // ---- Dev-seed products shown in the new rooms too (a product has many rooms) ----
@@ -462,7 +473,7 @@ export async function loadCatalog(
 
   // The indexer only uses the client it is given (`tx`); its own is never touched here.
   await new SearchIndexer(ctx.prisma as unknown as PrismaService).reindex([...touched], tx);
-  return { created, replacedPlaceholderSlugs, productIds: [...touched], movedCategories };
+  return { created, replacedPlaceholderSlugs, markedBestsellerSlugs, productIds: [...touched], movedCategories };
 }
 
 /**

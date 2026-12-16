@@ -1,6 +1,27 @@
 import type { DemoBanner, DemoHome, DemoLanding } from '../demo-types.js';
 import { DEMO_PROMO_PREFIX } from './helpers.js';
-import { BEDROOM_SALE_NAME } from './promotions.js';
+import { BEDROOM_PRODUCTS } from './products-bedroom.js';
+import { BEDROOM_SALE_CATEGORIES } from './promotions.js';
+
+/**
+ * Every product of the bedroom sale. A `sale_price` promotion is not a product source until D3 (only automatic order
+ * discounts are), so the home row and the landing page list the sale products by hand.
+ */
+export const BEDROOM_SALE_SLUGS = BEDROOM_PRODUCTS.filter((p) => BEDROOM_SALE_CATEGORIES.includes(p.category)).map(
+  (p) => p.slug,
+);
+
+/** The home row's eight: one or two of each sale category. */
+const BEDROOM_SALE_HOME_SLUGS = [
+  'solven-upholstered-bed',
+  'pilvi-nightstand',
+  'varda-six-drawer-dresser',
+  'fjella-wardrobe',
+  'breska-oak-bed',
+  'rova-round-nightstand',
+  'merida-fluted-dresser',
+  'ovalia-floor-mirror',
+];
 
 /**
  * Spec §4.4: one hero (desktop + mobile photo) and four room banners. The alt texts are written for the photos Task 3
@@ -72,7 +93,7 @@ export const DEMO_HOME: DemoHome = {
       kind: 'products',
       titleHe: 'מבצע חדר שינה',
       count: 8,
-      source: { kind: 'promotion', promotionName: BEDROOM_SALE_NAME },
+      source: { kind: 'manual', productSlugs: BEDROOM_SALE_HOME_SLUGS },
     },
     {
       kind: 'categories',
@@ -98,12 +119,11 @@ export const DEMO_LANDING: DemoLanding = {
   slug: 'bedroom-sale',
   titleHe: 'מבצע חדר שינה',
   sublineHe: '15% הנחה על מיטות, שידות לילה, קומודות, ארונות ומראות',
-  introHtml: '<p>כל מה שצריך לחדר שינה רגוע, ב־15% הנחה לזמן מוגבל. ההנחה מחושבת אוטומטית בסל הקניות.</p>',
-  outroHtml:
-    '<p>אתר הדגמה: המוצרים, המחירים והמבצע אינם אמיתיים. בכל הזמנה חלה הנחה אחת בלבד — הגבוהה מבין ההנחות שמגיעות לכם.</p>',
+  introHtml: '<p>כל מה שצריך לחדר שינה רגוע, ב־15% הנחה לזמן מוגבל. המחירים בעמוד כבר כוללים את ההנחה.</p>',
+  outroHtml: '<p>אתר הדגמה: המוצרים, המחירים והמבצע אינם אמיתיים. קופון NESTO10 חל גם על מוצרים במחיר מבצע.</p>',
   altHe: 'חדר שינה בגוונים טבעיים עם מיטה זוגית',
   photo: 'landing-bedroom-sale',
-  source: { kind: 'promotion', promotionName: BEDROOM_SALE_NAME },
+  source: { kind: 'manual', productSlugs: BEDROOM_SALE_SLUGS },
   status: 'published',
   startsInDays: 0,
   endsInDays: 60,

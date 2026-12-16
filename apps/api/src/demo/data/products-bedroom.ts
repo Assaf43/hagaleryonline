@@ -28,6 +28,7 @@ export const BEDROOM_PRODUCTS: DemoProduct[] = [
     requiresAssembly: true,
     careHe: CARE.upholstery,
     photos: photoIds('solven-upholstered-bed', ['gray', 'beige']),
+    bestseller: true,
   },
   {
     modelName: 'BRESKA',
@@ -144,6 +145,7 @@ export const BEDROOM_PRODUCTS: DemoProduct[] = [
     requiresAssembly: true,
     careHe: CARE.wood,
     photos: photoIds('pilvi-nightstand', ['natural-oak', 'white']),
+    bestseller: true,
   },
   {
     modelName: 'ROVA',

@@ -15,7 +15,8 @@ import { DEMO_PROMOTIONS } from './promotions.js';
 import { DEMO_ROOMS } from './rooms.js';
 
 export { DEMO_TRAILING_SEED_CATEGORIES } from './category-order.js';
-export { BEDROOM_SALE_NAME } from './promotions.js';
+export { BEDROOM_SALE_SLUGS } from './content.js';
+export { BEDROOM_SALE_CATEGORIES, BEDROOM_SALE_NAME } from './promotions.js';
 export { CARE, DEMO_PROMO_PREFIX, DEMO_SKU_PREFIX, demoVariantSkus, photoIds } from './helpers.js';
 
 const products: DemoProduct[] = [
@@ -34,6 +35,8 @@ export const DEMO: DemoData = {
   crossLinks: DEMO_CROSS_LINKS,
   // The 27 dev-seed living-room products: a clean photo and two room photos in place of the SVG placeholder (spec §4.5).
   seedPhotos: Object.fromEntries(PRODUCTS.map((p) => [p.slug, [`${p.slug}-clean`, `${p.slug}-1`, `${p.slug}-2`]])),
+  // Two living-room favourites next to the eight new bestsellers (D2: about ten across the rooms).
+  seedBestsellers: ['alba-corner-sofa', 'luna-armchair'],
   promotions: DEMO_PROMOTIONS,
   banners: DEMO_BANNERS,
   home: DEMO_HOME,

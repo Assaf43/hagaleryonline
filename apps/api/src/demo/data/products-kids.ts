@@ -14,7 +14,7 @@ export const KIDS_PRODUCTS: DemoProduct[] = [
     rooms: ['kids'],
     attributes: { material: ['pine'], style: ['nordic'] },
     colors: ['white'],
-    sizes: [{ width: 98, depth: 198, height: 160, weight: 30, price: 1890 }],
+    sizes: [{ width: 98, depth: 198, height: 160, weight: 30, price: 1890, compareAt: 2270 }],
     delivery: { mode: 'in_stock', leadDays: 10, stock: 8 },
     createdDaysAgo: 24,
     popularity: 84,
@@ -43,6 +43,7 @@ export const KIDS_PRODUCTS: DemoProduct[] = [
     requiresAssembly: true,
     careHe: CARE.kids,
     photos: photoIds('tippa-bunk-bed', ['sand']),
+    bestseller: true,
   },
   {
     modelName: 'KOJA',
@@ -94,7 +95,7 @@ export const KIDS_PRODUCTS: DemoProduct[] = [
     rooms: ['kids'],
     attributes: { material: ['mdf', 'pine'], shape: ['rectangular'] },
     colors: ['white'],
-    sizes: [{ width: 70, depth: 50, height: 50, weight: 14, price: 990, memberPrice: 890 }],
+    sizes: [{ width: 70, depth: 50, height: 50, weight: 14, price: 990, compareAt: 1190, memberPrice: 890 }],
     delivery: { mode: 'in_stock', leadDays: 7, stock: 12 },
     createdDaysAgo: 38,
     popularity: 67,
@@ -161,6 +162,7 @@ export const KIDS_PRODUCTS: DemoProduct[] = [
     requiresAssembly: true,
     careHe: CARE.kids,
     photos: photoIds('boxa-toy-storage', ['white']),
+    bestseller: true,
   },
   {
     modelName: 'KORGI',

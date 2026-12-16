@@ -50,6 +50,8 @@ export interface DemoProduct extends Omit<ProductSeed, 'image' | 'sizes'> {
    * that colour, `<slug>-1`, `<slug>-2` are product-level.
    */
   photos: string[];
+  /** Marked "רב מכר" (D2: about ten products across the rooms). */
+  bestseller?: true;
 }
 
 export type DemoPhotoSource = 'unsplash' | 'pexels';
@@ -106,7 +108,8 @@ export interface DemoWindow {
 export interface DemoPromotion extends DemoWindow {
   /** Starts with `הדגמה:`. */
   nameHe: string;
-  kind: 'automatic' | 'coupon';
+  /** `sale_price` (decision 118): a sale price shown on cards and product pages, percent only, no order target. */
+  kind: 'automatic' | 'coupon' | 'sale_price';
   /** Coupons only, upper case. */
   code?: string;
   discountType: 'percent' | 'fixed';
@@ -119,6 +122,8 @@ export interface DemoPromotion extends DemoWindow {
   minSubtotal: number;
   usageLimit?: number;
   appliesToMemberPrices: boolean;
+  /** Decision 122: the discount also applies to lines already at a sale price (a `sale_price` row is always true). */
+  appliesToSalePrices?: boolean;
 }
 
 export interface DemoBanner {
@@ -233,6 +238,11 @@ export interface DemoState {
   movedCategories?: DemoMovedCategory[];
   /** Dev-seed living-room products whose placeholder photos were replaced (slug list). */
   replacedPlaceholderSlugs: string[];
+  /**
+   * Dev-seed products `load` marked bestseller (only those that were not already; `remove` clears exactly these while
+   * they are still marked). Absent in older files.
+   */
+  markedBestsellerSlugs?: string[];
 }
 
 export type { ProductSource };
@@ -258,6 +268,8 @@ export interface DemoData {
   crossLinks: Record<string, string[]>;
   /** Dev-seed product slug → product-level photo ids (replacing the placeholder drawing). */
   seedPhotos: Record<string, string[]>;
+  /** Dev-seed product slugs `load` marks bestseller. */
+  seedBestsellers: string[];
   promotions: DemoPromotion[];
   banners: DemoBanner[];
   home: DemoHome;

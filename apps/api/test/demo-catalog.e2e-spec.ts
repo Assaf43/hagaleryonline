@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { Test } from '@nestjs/testing';
@@ -502,9 +502,15 @@ describe('Demo catalog load (e2e)', () => {
       expect(await load()).toBe(0);
       expect(await prisma.promotion.findUnique({ where: { id: owner.id } })).toEqual(owner);
 
-      // Promotions: the bedroom sale on the bedroom categories and NESTO10, both for 60 days from the load.
+      // Promotions: the bedroom sale (a sale price, D2) on the bedroom categories and NESTO10 on top of sale prices,
+      // both for 60 days from the load.
       const sale = await prisma.promotion.findFirstOrThrow({ where: { name: BEDROOM_SALE_NAME } });
-      expect(sale).toMatchObject({ kind: PromotionKind.AUTOMATIC, value: 15, target: PromotionTarget.CATEGORIES });
+      expect(sale).toMatchObject({
+        kind: PromotionKind.SALE_PRICE,
+        value: 15,
+        target: PromotionTarget.CATEGORIES,
+        appliesToSalePrices: true,
+      });
       const bedroomCategories = await prisma.category.findMany({
         where: { slug: { in: ['beds', 'nightstands', 'dressers', 'wardrobes', 'mirrors'] } },
       });
@@ -520,10 +526,26 @@ describe('Demo catalog load (e2e)', () => {
         target: PromotionTarget.ORDER,
         minSubtotal: 200_000,
         membersOnly: false,
+        appliesToSalePrices: true,
       });
       expect(coupon.name.startsWith(DEMO_PROMO_PREFIX)).toBe(true);
 
-      // A guest cart: the bedroom sale on a bed; with NESTO10 the better of the two discounts wins (one per order).
+      // Cards (E4): the bed at 85% (half up to whole shekels) with the regular price struck; a compare-at product
+      // outside the sale struck at its compare-at price.
+      const cards = async (category: string) =>
+        ((await site(`/api/products?category=${category}&pageSize=48`).expect(200)).body as ProductListResponse).items;
+      const solven = (await cards('beds')).find((c) => c.slug === 'solven-upholstered-bed')!;
+      expect(solven).toMatchObject({ priceFrom: 339_100, struckFrom: 399_000, discountPercent: 15 });
+      const levka = (await cards('dining-tables')).find((c) => c.slug === 'levka-farmhouse-dining-table')!;
+      expect(levka.struckFrom).toBeGreaterThan(levka.priceFrom);
+      // Bestsellers: two in each new room plus two dev-seed products.
+      expect(
+        (await prisma.product.findMany({ where: { bestseller: true }, select: { slug: true } }))
+          .map((p) => p.slug)
+          .sort(),
+      ).toEqual([...DEMO.products.filter((p) => p.bestseller).map((p) => p.slug), ...DEMO.seedBestsellers].sort());
+
+      // A guest cart: the bed at its sale price, and NESTO10 on top of it (decision 122).
       const variantId = async (sku: string) => (await prisma.variant.findUniqueOrThrow({ where: { sku } })).id;
       const guest = request.agent(app.getHttpServer() as App);
       const cart = async () => (await guest.get('/api/cart').expect(200)).body as CartView;
@@ -533,14 +555,18 @@ describe('Demo catalog load (e2e)', () => {
           .set('Origin', ORIGIN)
           .send({ variantId: await variantId(sku), quantity: 1 })
           .expect(200);
-      await add('DEMO-SOLVEN-140-GRAY'); // 3,990 ₪
-      expect((await cart()).discount).toMatchObject({ source: 'automatic', amount: 59_900 });
+      await add('DEMO-SOLVEN-140-GRAY'); // 3,990 ₪ → 3,391 ₪ on sale
+      expect((await cart()).lines[0]).toMatchObject({
+        unitPrice: 339_100,
+        struckUnitPrice: 399_000,
+        atSalePrice: true,
+      });
+      expect((await cart()).discount).toBeNull();
       await guest.post('/api/cart/coupon').set('Origin', ORIGIN).send({ code: 'nesto10' }).expect(200);
-      // 10% of 3,990 < 15% of it: the sale still wins, the coupon waits with a notice.
-      expect((await cart()).discount).toMatchObject({ source: 'automatic', amount: 59_900 });
-      expect((await cart()).couponCode).toBe('NESTO10');
-      await add('DEMO-CORVA-180-NATURAL-OAK'); // 4,490 ₪, not in the sale: 10% of 8,480 > 15% of 3,990
-      expect((await cart()).discount).toMatchObject({ source: 'coupon', code: 'NESTO10', amount: 84_800 });
+      // 10% of the sale price 3,391 ₪ (≥ the 2,000 ₪ minimum).
+      expect((await cart()).discount).toMatchObject({ source: 'coupon', code: 'NESTO10', amount: 33_900 });
+      await add('DEMO-CORVA-180-NATURAL-OAK'); // 4,490 ₪, not in the sale: 10% of 7,881 ₪
+      expect((await cart()).discount).toMatchObject({ source: 'coupon', code: 'NESTO10', amount: 78_800 });
 
       // Member prices: on the listed variants (agorot), and a signed-in member's cart is charged at them.
       const memberPriced = DEMO.products.reduce(
@@ -726,9 +752,15 @@ describe('Demo catalog load (e2e)', () => {
   }, 180_000);
 
   it('remove puts back exactly what was there before load; status reports what is loaded', async () => {
+    // E3: a dev-seed bestseller the owner marked stays one after remove; the one load marked is cleared again.
+    const [ownerPick, loadPick] = DEMO.seedBestsellers as [string, string];
+    await prisma.product.update({ where: { slug: ownerPick }, data: { bestseller: true } });
     const before = await snapshot();
     try {
       expect(await load()).toBe(0);
+      expect(JSON.parse(await readFile(statePath(sourceDir), 'utf8'))).toMatchObject({
+        markedBestsellerSlugs: [loadPick],
+      });
 
       const status = await demoStatus(removeCtx());
       for (const slug of ROOM_ORDER)
@@ -756,6 +788,7 @@ describe('Demo catalog load (e2e)', () => {
       expect(await remove()).toBe(0);
       expect(await snapshot()).toEqual(before);
     } finally {
+      await prisma.product.update({ where: { slug: ownerPick }, data: { bestseller: false } });
       await restoreSeed();
     }
   }, 240_000);
@@ -840,6 +873,16 @@ describe('Demo catalog load (e2e)', () => {
       });
       const demoOnly = await order(kids.id);
       expect(demoOnly.promotionId).toBeNull();
+      // A nightstand at the bedroom sale price, no coupon (E5): no order promotion, but its line holds the demo sale.
+      const nightstand = await inStock({
+        sku: { startsWith: DEMO_SKU_PREFIX },
+        product: { category: { slug: 'nightstands' } },
+      });
+      const saleOrder = await order(nightstand.id);
+      expect(saleOrder.promotionId).toBeNull();
+      expect(
+        (await prisma.orderItem.findFirstOrThrow({ where: { orderId: saleOrder.id } })).salePromotionId,
+      ).not.toBeNull();
       // A dev-seed sofa: not a demo order, never touched.
       const sofa = await inStock({ sku: { not: { startsWith: DEMO_SKU_PREFIX } } });
       const other = await pay(await order(sofa.id));
@@ -881,6 +924,7 @@ describe('Demo catalog load (e2e)', () => {
       expect(refused.out).toContain(`#${couponOrder.number} pending_payment ${couponOrder.createdAt.toISOString()}`);
       expect(refused.out).toContain('--delete-demo-orders');
       expect(refused.out).toContain(`#${paidCoupon.number} paid ${paidCoupon.createdAt.toISOString()}`);
+      expect(refused.out).toContain(`#${saleOrder.number} pending_payment`);
       expect(refused.out).not.toContain(`#${other.number}`);
       expect(await demoSkuCount()).toBeGreaterThan(0);
       expect(existsSync(statePath(sourceDir))).toBe(true);
@@ -897,8 +941,9 @@ describe('Demo catalog load (e2e)', () => {
       expect(forced.out).toContain(`#${couponOrder.number}`);
       expect(forced.out).toContain(`#${demoOnly.number}`);
       expect(forced.out).toContain(`#${paidCoupon.number}`);
+      expect(forced.out).toContain(`#${saleOrder.number}`);
       expect(forced.out).not.toContain(`#${other.number}`);
-      const gone = [couponOrder.id, demoOnly.id, paidCoupon.id];
+      const gone = [couponOrder.id, demoOnly.id, paidCoupon.id, saleOrder.id];
       expect(await prisma.order.count({ where: { id: { in: gone } } })).toBe(0);
       expect(await prisma.invoice.count({ where: { orderId: { in: gone } } })).toBe(0);
       expect(await prisma.refund.count({ where: { id: refund.id } })).toBe(0);

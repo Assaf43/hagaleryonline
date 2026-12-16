@@ -1,7 +1,7 @@
 import { CONTENT_LIMITS, HOME_PRODUCT_COUNTS } from '@hg/models';
 import { ATTRIBUTES, CATEGORIES, PRODUCTS, ROOMS, type CategorySeed } from '../../seed/seed-data.js';
 import { loadManifest } from '../manifest.js';
-import { DEMO, DEMO_PROMO_PREFIX, demoVariantSkus } from './index.js';
+import { BEDROOM_SALE_CATEGORIES, BEDROOM_SALE_SLUGS, DEMO, DEMO_PROMO_PREFIX, demoVariantSkus } from './index.js';
 
 /** Spec §4.2 base-price ranges per category, in agorot (₪ × 100). */
 const PRICE_RANGES: Record<string, [number, number]> = {
@@ -301,7 +301,8 @@ describe('demo catalog data (decision 114)', () => {
       expect(promotion.startsInDays).toBe(0);
       expect(promotion.endsInDays).toBe(60);
     }
-    const sale = DEMO.promotions.find((p) => p.kind === 'automatic')!;
+    // D2: a sale price (decision 118), and the coupon works on top of it (decision 122).
+    const sale = DEMO.promotions.find((p) => p.kind === 'sale_price')!;
     expect(sale).toMatchObject({ discountType: 'percent', value: 15, target: 'categories', minSubtotal: 0 });
     expect([...sale.targetSlugs].sort()).toEqual(['beds', 'dressers', 'mirrors', 'nightstands', 'wardrobes']);
     const coupon = DEMO.promotions.find((p) => p.kind === 'coupon')!;
@@ -312,7 +313,26 @@ describe('demo catalog data (decision 114)', () => {
       target: 'order',
       targetSlugs: [],
       minSubtotal: 2000,
+      appliesToSalePrices: true,
     });
+  });
+
+  it('marks about ten bestsellers across the rooms, and some compare-at prices outside the bedroom sale', () => {
+    const best = DEMO.products.filter((p) => p.bestseller);
+    for (const room of NEW_ROOMS) expect(best.filter((p) => p.rooms.includes(room)).length, room).toBe(2);
+    expect(DEMO.seedBestsellers.length).toBe(2);
+    for (const slug of DEMO.seedBestsellers)
+      expect(
+        PRODUCTS.some((p) => p.slug === slug),
+        slug,
+      ).toBe(true);
+    const struck = DEMO.products.filter((p) => p.sizes.some((s) => s.compareAt));
+    expect(struck.length).toBeGreaterThanOrEqual(8);
+    expect(struck.length).toBeLessThanOrEqual(10);
+    for (const p of struck) {
+      expect(BEDROOM_SALE_CATEGORIES, p.slug).not.toContain(p.category);
+      for (const s of p.sizes) expect(s.compareAt ?? 0, p.slug).toBeGreaterThan(s.price);
+    }
   });
 
   it('has five marked banners within the content limits, linking to site paths', () => {
@@ -367,9 +387,11 @@ describe('demo catalog data (decision 114)', () => {
         sources.push(section.source.kind);
         if (section.source.kind === 'promotion')
           expect(DEMO.promotions.map((p) => p.nameHe)).toContain(section.source.promotionName);
+        if (section.source.kind === 'manual')
+          for (const slug of section.source.productSlugs) expect(BEDROOM_SALE_SLUGS, slug).toContain(slug);
       }
     }
-    expect(sources).toEqual(['newest', 'promotion', 'bestsellers']);
+    expect(sources).toEqual(['newest', 'manual', 'bestsellers']);
     const titles = sections.filter((s) => s.kind === 'products').map((s) => s.titleHe);
     expect(titles).toEqual(['חדש באתר', 'מבצע חדר שינה', 'רבי מכר']);
     expect(sections.flatMap((s) => (s.kind === 'banner_pair' ? [s.bannerKeys] : []))).toEqual([
@@ -379,7 +401,8 @@ describe('demo catalog data (decision 114)', () => {
   });
 
   it('has the bedroom-sale landing page on the sale, published, noindex', () => {
-    const sale = DEMO.promotions.find((p) => p.kind === 'automatic')!;
+    const sale = DEMO.promotions.find((p) => p.kind === 'sale_price')!;
+    expect(BEDROOM_SALE_SLUGS).toHaveLength(18);
     expect(DEMO.landing).toMatchObject({
       slug: 'bedroom-sale',
       titleHe: 'מבצע חדר שינה',
@@ -389,7 +412,7 @@ describe('demo catalog data (decision 114)', () => {
       photo: 'landing-bedroom-sale',
       startsInDays: sale.startsInDays,
       endsInDays: sale.endsInDays,
-      source: { kind: 'promotion', promotionName: sale.nameHe },
+      source: { kind: 'manual', productSlugs: BEDROOM_SALE_SLUGS },
     });
     expect((DEMO.landing.sublineHe ?? '').length).toBeLessThanOrEqual(CONTENT_LIMITS.landingSubline);
     expect(DEMO.landing.altHe.length).toBeLessThanOrEqual(CONTENT_LIMITS.landingAlt);
