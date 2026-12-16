@@ -27,6 +27,7 @@ const home: AdminHome = {
       kind: 'products',
       source: { kind: 'bestsellers' },
       count: 4,
+      layout: 'grid',
       titleHe: 'הנמכרים',
       visible: false,
       unavailable: { bannerIds: [], categoryIds: [], productIds: [], source: false },
@@ -55,6 +56,7 @@ describe('home sections', () => {
       kind: 'products',
       source: { kind: 'bestsellers' },
       count: 4,
+      layout: 'grid',
       titleHe: 'הנמכרים',
       visible: false,
     });
@@ -106,6 +108,18 @@ describe('home sections', () => {
     expect(sectionProblems(hero(6))['bannerIds']).toBeTruthy();
     expect(sectionProblems(pair(4))).toEqual({});
     expect(sectionProblems(pair(5))['bannerIds']).toBeTruthy();
+  });
+
+  it('starts the D3 kinds with their defaults and allows up to 12 strip categories', () => {
+    expect(newSection('products')).toMatchObject({ layout: 'grid' });
+    expect(newSection('category_strip')).toMatchObject({ categoryIds: [], newTile: true, saleTile: true });
+    expect(newSection('room_cards')).toMatchObject({ kind: 'room_cards' });
+    const strip = (n: number) =>
+      ({ ...newSection('category_strip'), categoryIds: Array.from({ length: n }, (_, i) => i + 1) }) as HomeDraft;
+    expect(sectionProblems(strip(0))).toEqual({});
+    expect(sectionProblems(strip(12))).toEqual({});
+    expect(sectionProblems(strip(13))['categoryIds']).toBeTruthy();
+    expect(sectionProblems({ ...newSection('products'), source: { kind: 'sale' } } as HomeDraft)).toEqual({});
   });
 
   it('names the first section with a problem, and refuses an empty list', () => {

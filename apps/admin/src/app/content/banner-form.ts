@@ -1,4 +1,10 @@
-import { CONTENT_LIMITS, type AdminBanner, type AdminBannerInput, type AdminContentImage } from '@hg/models';
+import {
+  CONTENT_LIMITS,
+  type AdminBanner,
+  type AdminBannerInput,
+  type AdminContentImage,
+  type BannerOverlay,
+} from '@hg/models';
 import { endFields, israelEndToUtc, israelStartToUtc, startFields } from '../core/israel-time';
 
 export interface BannerForm {
@@ -11,6 +17,8 @@ export interface BannerForm {
   image: AdminContentImage | null;
   mobileImage: AdminContentImage | null;
   altHe: string;
+  /** Text on the photo (D3): none = under the photo / beside it in the hero. */
+  overlay: BannerOverlay;
   active: boolean;
   startDate: string;
   endDate: string;
@@ -44,6 +52,7 @@ export function emptyBannerForm(): BannerForm {
     image: null,
     mobileImage: null,
     altHe: '',
+    overlay: 'none',
     active: true,
     startDate: '',
     endDate: '',
@@ -64,6 +73,7 @@ export function toBannerForm(b: AdminBanner): BannerForm {
     image: { id: b.imageId, image: b.image },
     mobileImage: b.mobileImage && b.mobileImageId !== null ? { id: b.mobileImageId, image: b.mobileImage } : null,
     altHe: b.altHe,
+    overlay: b.overlay,
     active: b.active,
     startDate: start.date,
     endDate: end.date,
@@ -102,6 +112,7 @@ export function bannerInput(f: BannerForm): { input: AdminBannerInput | null; er
       imageId: f.image.id,
       mobileImageId: f.mobileImage?.id ?? null,
       altHe: alt,
+      overlay: f.overlay,
       active: f.active,
       startsAt,
       endsAt,

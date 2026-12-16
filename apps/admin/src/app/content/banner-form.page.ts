@@ -14,8 +14,9 @@ import { Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { CONTENT_LIMITS, type AdminBanner, type AdminContentImage } from '@hg/models';
+import { CONTENT_LIMITS, type AdminBanner, type AdminContentImage, type BannerOverlay } from '@hg/models';
 import { errorMessage } from '../core/errors';
 import { MAX_DATE, MIN_DATE } from '../core/israel-time';
 import { DateField } from '../shared/date-field';
@@ -44,7 +45,16 @@ const SERVER_FIELDS: Record<string, BannerField> = {
  */
 @Component({
   selector: 'hga-banner-form-page',
-  imports: [DateField, FormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, ContentImageField],
+  imports: [
+    DateField,
+    FormsModule,
+    RouterLink,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    ContentImageField,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './content.scss',
   template: `
@@ -167,6 +177,16 @@ const SERVER_FIELDS: Record<string, BannerField> = {
           <mat-error>{{ fe.all()['altHe'] }}</mat-error>
         </mat-form-field>
 
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>טקסט על התמונה</mat-label>
+          <mat-select id="banner-overlay" [value]="form().overlay" (selectionChange)="setOverlay($event.value)">
+            <mat-option value="none">ללא (הטקסט ליד התמונה)</mat-option>
+            <mat-option value="light">טקסט בהיר (לתמונה כהה)</mat-option>
+            <mat-option value="dark">טקסט כהה (לתמונה בהירה)</mat-option>
+          </mat-select>
+          <mat-hint>הטקסט מוצג בתחתית התמונה על רקע מדורג, כך שהוא קריא בכל תמונה.</mat-hint>
+        </mat-form-field>
+
         <fieldset>
           <legend>תאריכים</legend>
           <p class="muted">שעון ישראל. מתחילת יום ההתחלה ועד סוף יום הסיום. ריק = בלי הגבלת תאריך.</p>
@@ -256,6 +276,10 @@ export class BannerFormPage {
     this.form.update((f) => ({ ...f, [field]: value }));
     this.fe.clear(field);
     if (field === 'startDate') this.fe.clear('endDate');
+  }
+
+  protected setOverlay(value: BannerOverlay) {
+    this.form.update((f) => ({ ...f, overlay: value }));
   }
 
   protected setImage(field: 'image' | 'mobileImage', value: AdminContentImage | null) {

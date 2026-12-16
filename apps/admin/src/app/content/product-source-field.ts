@@ -82,7 +82,9 @@ const KINDS = Object.keys(SOURCE_KIND_LABELS) as SourceKind[];
                 <mat-option [value]="o.id">{{ o.label }}</mat-option>
               }
             </mat-select>
-            <mat-hint>מבצע אוטומטי על קטגוריות או מוצרים. לא מבצע על כל ההזמנה ולא לחברי מועדון בלבד.</mat-hint>
+            <mat-hint
+              >מבצע אוטומטי או מחיר מבצע על קטגוריות או מוצרים. לא מבצע על כל ההזמנה ולא לחברי מועדון בלבד.</mat-hint
+            >
           </mat-form-field>
           @if (!promotions().length) {
             <p class="muted">אין כרגע מבצע מתאים. אפשר ליצור אחד במסך "מבצעים וקופונים".</p>
@@ -148,6 +150,7 @@ export class ProductSourceField {
   protected setKind(kind: SourceKind) {
     if (kind === this.source().kind) return;
     switch (kind) {
+      case 'sale':
       case 'bestsellers':
       case 'newest':
         this.source.set({ kind });

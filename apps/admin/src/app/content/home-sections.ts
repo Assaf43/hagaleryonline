@@ -25,6 +25,7 @@ export const NO_UNAVAILABLE: HomeSectionUnavailable = { bannerIds: [], categoryI
 export const SECTION_KINDS = Object.keys(HOME_SECTION_LABELS_HE) as HomeSectionKind[];
 
 export const SOURCE_KIND_LABELS = {
+  sale: 'כל המוצרים במבצע',
   bestsellers: 'הנמכרים ביותר',
   newest: 'חדש באתר',
   category: 'קטגוריה',
@@ -36,6 +37,7 @@ export const SOURCE_KIND_LABELS = {
 export const HOME_MESSAGES = {
   banners: (max: number) => `אפשר לבחור עד ${max} באנרים.`,
   categoriesRange: `יש לבחור בין ${CONTENT_LIMITS.categoryTilesMin} ל־${CONTENT_LIMITS.categoryTilesMax} קטגוריות.`,
+  stripCategories: `אפשר לבחור עד ${CONTENT_LIMITS.stripCategoriesMax} קטגוריות.`,
   sourceCategory: 'יש לבחור קטגוריה.',
   sourceRoom: 'יש לבחור חדר.',
   sourcePromotion: 'יש לבחור מבצע.',
@@ -67,7 +69,9 @@ export function newSection(kind: HomeSectionKind): HomeDraft {
     case 'categories':
       return { ...base, kind, categoryIds: [] };
     case 'products':
-      return { ...base, kind, source: { kind: 'bestsellers' }, count: 4 };
+      return { ...base, kind, source: { kind: 'bestsellers' }, count: 4, layout: 'grid' };
+    case 'category_strip':
+      return { ...base, kind, categoryIds: [], newTile: true, saleTile: true };
     default:
       return { ...base, kind };
   }
@@ -101,6 +105,10 @@ export function sectionProblems(s: HomeDraft): Record<string, string> {
         s.categoryIds.length > CONTENT_LIMITS.categoryTilesMax
       )
         errors['categoryIds'] = HOME_MESSAGES.categoriesRange;
+      break;
+    case 'category_strip':
+      if (s.categoryIds.length > CONTENT_LIMITS.stripCategoriesMax)
+        errors['categoryIds'] = HOME_MESSAGES.stripCategories;
       break;
     case 'products': {
       const message = sourceProblem(s.source);

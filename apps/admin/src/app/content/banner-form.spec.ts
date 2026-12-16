@@ -25,6 +25,7 @@ describe('banner form', () => {
       imageId: 7,
       mobileImageId: null,
       altHe: 'ספה בסלון',
+      overlay: 'none',
       active: true,
       startsAt: null,
       endsAt: null,
@@ -75,6 +76,7 @@ describe('banner form', () => {
       mobileImageId: null,
       mobileImage: null,
       altHe: 'א',
+      overlay: 'light',
       active: false,
       startsAt: null,
       endsAt: null,
@@ -86,5 +88,7 @@ describe('banner form', () => {
     expect(f.mobileImage).toBeNull();
     expect(f.sublineHe).toBe('');
     expect(f.active).toBe(false);
+    expect(f.overlay).toBe('light');
+    expect(bannerInput({ ...f, altHe: 'א' }).input?.overlay).toBe('light');
   });
 });

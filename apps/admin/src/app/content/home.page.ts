@@ -29,7 +29,7 @@ import {
 const EMPTY_LOOKUPS: HomeLookups = { banners: [], categories: [], rooms: [], promotions: [] };
 
 /** Kinds with nothing to set: adding one does not open the dialog. */
-const NO_SETTINGS: HomeSectionKind[] = ['trust', 'rooms'];
+const NO_SETTINGS: HomeSectionKind[] = ['trust', 'rooms', 'room_cards', 'newsletter'];
 
 /**
  * "דף הבית" (spec §5, NAV-05, decision 98, permission content.manage): the sections of the home page in order. Up / down
@@ -256,7 +256,7 @@ export class HomePage {
     switch (s.kind) {
       case 'hero':
         return s.bannerIds.length
-          ? `${s.bannerIds.length} באנרים: ${this.bannerNames(s.bannerIds)}`
+          ? `${s.bannerIds.length} באנרים${s.bannerIds.length > 1 ? ' בהחלפה' : ''}: ${this.bannerNames(s.bannerIds)}`
           : 'בלי באנרים: מוצג הבאנר הקבוע של האתר';
       case 'banner_pair':
         return s.bannerIds.length ? `${s.bannerIds.length} באנרים: ${this.bannerNames(s.bannerIds)}` : 'בלי באנרים';
@@ -274,8 +274,17 @@ export class HomePage {
                 : src.kind === 'manual'
                   ? `${SOURCE_KIND_LABELS.manual}: ${src.productIds.length} מוצרים`
                   : SOURCE_KIND_LABELS[src.kind];
-        return `${label} · ${s.count} מוצרים בשורה`;
+        return `${label} · ${s.count} מוצרים · ${s.layout === 'row' ? 'שורה נגללת' : 'רשת'}`;
       }
+      case 'category_strip': {
+        const tiles = [s.saleTile ? '"מבצעים"' : '', s.newTile ? '"חדש באתר"' : ''].filter(Boolean).join(' ו־');
+        const types = s.categoryIds.length ? `${s.categoryIds.length} קטגוריות` : 'כל סוגי הרהיטים';
+        return tiles ? `${types} · אריחי ${tiles}` : types;
+      }
+      case 'room_cards':
+        return 'כרטיס לכל חדר שיש בו מוצרים';
+      case 'newsletter':
+        return 'טופס ההרשמה לדיוור';
       case 'trust':
         return 'שורת היתרונות הקבועה של האתר';
       case 'rooms':
