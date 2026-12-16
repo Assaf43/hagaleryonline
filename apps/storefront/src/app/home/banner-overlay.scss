@@ -45,18 +45,6 @@
   max-inline-size: 40ch;
 }
 
-// A button drawn as a span (the whole banner is the link) takes the opposite of the text colour. A real link renders
-// inside banner-link.ts, which styles it there.
-.text-light .overlay-cta {
-  background: var(--color-photo-text-light);
-  color: var(--color-photo-text-dark);
-}
-
-.text-dark .overlay-cta {
-  background: var(--color-photo-text-dark);
-  color: var(--color-photo-text-light);
-}
-
 @media (width >= 1024px) {
   .overlay {
     padding: var(--space-8) var(--space-7) var(--space-7);

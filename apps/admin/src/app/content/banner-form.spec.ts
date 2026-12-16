@@ -24,6 +24,7 @@ describe('banner form', () => {
       linkUrl: '/category/sofas',
       imageId: 7,
       mobileImageId: null,
+      videoId: null,
       altHe: 'ספה בסלון',
       overlay: 'none',
       active: true,
@@ -32,9 +33,13 @@ describe('banner form', () => {
     });
   });
 
-  it('sends the phone photo when there is one', () => {
-    const f = { ...valid(), mobileImage: { id: 9, image: IMAGE.image } };
-    expect(bannerInput(f).input?.mobileImageId).toBe(9);
+  it('sends the phone photo and the video when there are', () => {
+    const f = {
+      ...valid(),
+      mobileImage: { id: 9, image: IMAGE.image },
+      video: { id: 4, video: { id: 4, url: '/media/content/videos/v.mp4' } },
+    };
+    expect(bannerInput(f).input).toMatchObject({ mobileImageId: 9, videoId: 4 });
   });
 
   it('requires name, headline, link, desktop photo and alt text', () => {
@@ -47,13 +52,12 @@ describe('banner form', () => {
     const f = {
       ...valid(),
       sublineHe: 'א'.repeat(161),
-      ctaLabelHe: 'ב'.repeat(31),
       startDate: '2026-12-10',
       endDate: '2026-12-01',
     };
     const { input, errors } = bannerInput(f);
     expect(input).toBeNull();
-    expect(Object.keys(errors).sort()).toEqual(['ctaLabelHe', 'endDate', 'sublineHe']);
+    expect(Object.keys(errors).sort()).toEqual(['endDate', 'sublineHe']);
   });
 
   it('sends whole Israel days', () => {
@@ -75,6 +79,8 @@ describe('banner form', () => {
       image: IMAGE.image,
       mobileImageId: null,
       mobileImage: null,
+      videoId: 5,
+      video: { id: 5, url: '/media/content/videos/v.mp4' },
       altHe: 'א',
       overlay: 'light',
       active: false,
@@ -89,6 +95,8 @@ describe('banner form', () => {
     expect(f.sublineHe).toBe('');
     expect(f.active).toBe(false);
     expect(f.overlay).toBe('light');
-    expect(bannerInput({ ...f, altHe: 'א' }).input?.overlay).toBe('light');
+    expect(f.video?.id).toBe(5);
+    // No buttons on banners: a stored button label is cleared on the next save.
+    expect(bannerInput({ ...f, altHe: 'א' }).input).toMatchObject({ overlay: 'light', ctaLabelHe: null, videoId: 5 });
   });
 });

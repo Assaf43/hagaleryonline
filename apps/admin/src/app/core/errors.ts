@@ -3,6 +3,7 @@ import type {
   ActivationProblem,
   AuthErrorCode,
   CatalogErrorCode,
+  ContentVideoProblem,
   ImageUploadProblem,
   ShippingAdminErrorCode,
 } from '@hg/models';
@@ -164,6 +165,7 @@ const BANNER_FIELDS: Record<string, string> = {
   ctaLabelHe: 'טקסט הכפתור',
   imageId: 'תמונה',
   mobileImageId: 'תמונה לנייד',
+  videoId: 'סרטון',
   altHe: 'טקסט חלופי לתמונה',
   introHtml: 'טקסט פתיחה',
   outroHtml: 'טקסט סיום',
@@ -174,6 +176,22 @@ const BANNER_FIELDS: Record<string, string> = {
 };
 
 /** Why a content photo upload was refused (Phase 8b): at least 1200 px on the long side. */
+/** A banner video refused by the API (D3 follow-up). */
+export const CONTENT_VIDEO_PROBLEMS: Partial<Record<ContentVideoProblem, string>> = {
+  type: 'אפשר להעלות רק סרטון MP4.',
+  too_large: 'הסרטון גדול מדי. אפשר עד 15MB.',
+  ratio:
+    'הסרטון חייב להיות לרוחב ביחס 16:9 (למשל 1920×1080), כדי שיוצג במלואו בכל המסכים. סרטון לגובה או ביחס אחר לא נכנס.',
+  too_small: 'הסרטון קטן מדי. צריך לפחות 1280×720 (מומלץ 1920×1080).',
+  unreadable: 'לא הצלחנו לקרוא את מידות הסרטון. נסו לשמור אותו מחדש כ-MP4.',
+};
+
+/** A video banner breaking the 16:9 rule (D3): the server names the rule in `value`. */
+const BANNER_VIDEO_RULES: Record<string, string> = {
+  video_photo_ratio: 'לבאנר עם סרטון צריך תמונה לדסקטופ ביחס 16:9 (למשל 2400×1350), רצוי תמונה מתוך הסרטון.',
+  video_mobile_photo: 'בבאנר עם סרטון אין תמונה לנייד: הסרטון והתמונה מוצגים זהים בכל המסכים. הסירו את התמונה לנייד.',
+};
+
 export const CONTENT_IMAGE_PROBLEMS: Partial<Record<ImageUploadProblem, string>> = {
   type: IMAGE_PROBLEMS.type,
   too_large: IMAGE_PROBLEMS.too_large,
@@ -223,8 +241,12 @@ function contentMessage(
       return 'עמוד מערכת: אי אפשר למחוק אותו.';
     case 'invalid':
       if (onContent && field === 'file') {
-        const reason = body.value ? CONTENT_IMAGE_PROBLEMS[body.value as ImageUploadProblem] : undefined;
+        const problems = url?.includes('/api/admin/content/videos') ? CONTENT_VIDEO_PROBLEMS : CONTENT_IMAGE_PROBLEMS;
+        const reason = body.value ? (problems as Record<string, string | undefined>)[String(body.value)] : undefined;
         if (reason) return reason;
+      }
+      if (onContent && typeof body.value === 'string' && Object.hasOwn(BANNER_VIDEO_RULES, body.value)) {
+        return BANNER_VIDEO_RULES[body.value]!;
       }
       if (onContent && Object.hasOwn(BANNER_FIELDS, field)) return `יש לבדוק את השדה: ${BANNER_FIELDS[field]}.`;
       if (onContent && /^sections\.\d+\./.test(field)) {

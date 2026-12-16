@@ -1,4 +1,4 @@
-import type { DemoBanner, DemoHome, DemoLanding } from '../demo-types.js';
+import type { DemoBanner, DemoHome, DemoLanding, DemoVideo } from '../demo-types.js';
 import { DEMO_PROMO_PREFIX } from './helpers.js';
 import { BEDROOM_PRODUCTS } from './products-bedroom.js';
 import { BEDROOM_SALE_CATEGORIES, BEDROOM_SALE_NAME } from './promotions.js';
@@ -8,17 +8,42 @@ export const BEDROOM_SALE_SLUGS = BEDROOM_PRODUCTS.filter((p) => BEDROOM_SALE_CA
   (p) => p.slug,
 );
 
+/** D3 follow-up: the video of the sale hero (Pexels License; the credit is in `CREDITS.md`). */
+export const DEMO_VIDEOS: DemoVideo[] = [
+  {
+    id: 'sale-living-room',
+    pageUrl: 'https://www.pexels.com/video/minimalist-living-room-7239172/',
+    author: 'Max Vakhtbovych',
+    authorUrl: 'https://www.pexels.com/@artbovich/',
+    licenseName: 'Pexels License',
+    licenseUrl: 'https://www.pexels.com/license/',
+    downloadUrl: 'https://videos.pexels.com/video-files/7239172/7239172-hd_1920_1080_25fps.mp4',
+    description: 'Slow move through a bright minimalist living room with a grey sofa',
+  },
+];
+
 /**
- * Spec §4.4 and D3: the hero (desktop + mobile photo), the bedroom-sale banner that rotates with it, and three room
- * banners (dining with its text on the photo). Photo ids follow `banner-<key>` (+ `banner-hero-mobile`).
+ * Spec §4.4, D3 and its follow-up: the sale hero (one large video with its text on it, the whole banner a link to
+ * `/sale`, no button), the bedroom-sale and dining banners side by side, and three room banners. No banner has a
+ * button. Photo ids follow `banner-<key>` (+ `banner-hero-mobile`); the sale photo is the video's own frame (poster).
  */
 export const DEMO_BANNERS: DemoBanner[] = [
+  {
+    key: 'sale',
+    nameHe: `${DEMO_PROMO_PREFIX} באנר מבצעים`,
+    headlineHe: 'המבצעים החמים',
+    sublineHe: 'ספות, מיטות, שולחנות ועוד, במחירים מיוחדים לזמן מוגבל',
+    linkUrl: '/sale',
+    altHe: 'סלון בהיר ומינימליסטי עם ספה אפורה',
+    photo: 'banner-sale',
+    overlay: 'light',
+    video: 'sale-living-room',
+  },
   {
     key: 'hero',
     nameHe: `${DEMO_PROMO_PREFIX} באנר ראשי`,
     headlineHe: 'כל הבית, חדר אחר חדר',
     sublineHe: 'עכשיו גם חדר שינה, פינת אוכל, חדר עבודה וחדר ילדים.',
-    ctaLabelHe: 'לחדר השינה',
     linkUrl: '/room/bedroom',
     altHe: 'חדר שינה בהיר עם מיטה זוגית ומצעים בגוונים טבעיים',
     photo: 'banner-hero',
@@ -29,17 +54,16 @@ export const DEMO_BANNERS: DemoBanner[] = [
     nameHe: `${DEMO_PROMO_PREFIX} באנר מבצע חדר שינה`,
     headlineHe: 'מבצע חדר שינה',
     sublineHe: '15% הנחה על מיטות, שידות לילה, קומודות, ארונות ומראות',
-    ctaLabelHe: 'למבצע',
     linkUrl: '/collection/bedroom-sale',
     altHe: 'מיטה זוגית ושידת לילה מעץ בחדר שינה',
     photo: 'banner-bedroom',
+    overlay: 'light',
   },
   {
     key: 'dining',
     nameHe: `${DEMO_PROMO_PREFIX} באנר פינת אוכל`,
     headlineHe: 'פינת אוכל',
     sublineHe: 'שולחנות וכיסאות לארוחות ארוכות',
-    ctaLabelHe: 'לפינת האוכל',
     linkUrl: '/room/dining',
     altHe: 'שולחן אוכל מעץ עם כיסאות ומנורת תלייה',
     photo: 'banner-dining',
@@ -50,7 +74,6 @@ export const DEMO_BANNERS: DemoBanner[] = [
     nameHe: `${DEMO_PROMO_PREFIX} באנר חדר עבודה`,
     headlineHe: 'חדר עבודה',
     sublineHe: 'שולחנות, כיסאות וספריות לעבודה מהבית',
-    ctaLabelHe: 'לחדר העבודה',
     linkUrl: '/room/home-office',
     altHe: 'שולחן עבודה עם כיסא ומדפים ליד חלון',
     photo: 'banner-office',
@@ -60,7 +83,6 @@ export const DEMO_BANNERS: DemoBanner[] = [
     nameHe: `${DEMO_PROMO_PREFIX} באנר חדר ילדים`,
     headlineHe: 'חדר ילדים',
     sublineHe: 'מיטות, שולחנות ואחסון שגדלים עם הילדים',
-    ctaLabelHe: 'לחדר הילדים',
     linkUrl: '/room/kids',
     altHe: 'חדר ילדים בהיר עם מיטה וכוננית צעצועים',
     photo: 'banner-kids',
@@ -68,22 +90,17 @@ export const DEMO_BANNERS: DemoBanner[] = [
 ];
 
 /**
- * Spec §4.4 and the D3 order: the category strip, the hero carousel, the sale row, a wide banner, best sellers, the
+ * Spec §4.4 and the D3 order with its follow-up: the category strip, the sale hero (one video banner to `/sale`), the
+ * hot-deals row (every product on sale, linking to `/sale`), the bedroom-sale and dining banners, best sellers, the
  * room cards, two room banners, the newest, furniture types and the newsletter (the previous rows come back on
- * `remove`).
+ * `remove`). The rooms banner `hero` stays in the banner list for the owner to use.
  */
 export const DEMO_HOME: DemoHome = {
   sections: [
     { kind: 'category_strip', categorySlugs: [], newTile: true, saleTile: true },
-    { kind: 'hero', bannerKeys: ['hero', 'bedroom'] },
-    {
-      kind: 'products',
-      titleHe: 'מבצע חדר שינה',
-      count: 8,
-      layout: 'row',
-      source: { kind: 'promotion', promotionName: BEDROOM_SALE_NAME },
-    },
-    { kind: 'banner_pair', bannerKeys: ['dining'] },
+    { kind: 'hero', bannerKeys: ['sale'] },
+    { kind: 'products', titleHe: 'המבצעים החמים', count: 12, layout: 'row', source: { kind: 'sale' } },
+    { kind: 'banner_pair', bannerKeys: ['bedroom', 'dining'] },
     { kind: 'products', titleHe: 'הנמכרים ביותר', count: 8, layout: 'row', source: { kind: 'bestsellers' } },
     { kind: 'room_cards', titleHe: 'קנייה לפי חדר' },
     { kind: 'banner_pair', bannerKeys: ['office', 'kids'] },

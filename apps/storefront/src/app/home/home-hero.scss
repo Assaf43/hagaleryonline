@@ -62,11 +62,21 @@
   }
 }
 
+// A banner with its text beside the photo: the whole section is one link (cover link), the text under it.
+.banner-hero {
+  position: relative;
+
+  .hero-text {
+    pointer-events: none;
+  }
+}
+
 // One banner with its text on the photo.
 .hero-photo {
   aspect-ratio: 4 / 3;
   margin-block: var(--space-5) var(--space-7);
 
+  // A phone photo fills a tall hero on a phone.
   &.has-mobile {
     aspect-ratio: 4 / 5;
   }
@@ -84,6 +94,12 @@
   .hero-photo.has-mobile {
     aspect-ratio: 21 / 9;
   }
+}
+
+// A video banner (D3 rule): the video and its photo are 16:9 (the admin refuses anything else), so the banner is
+// 16:9 on every screen and shows them whole, never cropped or padded.
+.hero-photo.has-video {
+  aspect-ratio: 16 / 9;
 }
 
 // The carousel (decision 120, WCAG 2.2.2): the slides stack in one grid cell and only the current one shows. The

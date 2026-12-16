@@ -141,6 +141,7 @@ Photos for the NESTO demo catalog (decision 114). Generated from `data/photos.js
 - product korgi-storage-baskets: photo by [ZACHARY STAINES](https://unsplash.com/@zaccastravels) on [Unsplash](https://unsplash.com/photos/brown-wicker-basket-lot-0kvS01RVKQI), [Unsplash License](https://unsplash.com/license)
 - product korgi-storage-baskets: photo by [Rafael Peier](https://unsplash.com/@rafaelpeier) on [Unsplash](https://unsplash.com/photos/woven-baskets-on-wooden-surface-8T7uihDtyjI), [Unsplash License](https://unsplash.com/license)
 - product garda-kids-wardrobe: photo by [A65 Design](https://unsplash.com/@huutin23) on [Unsplash](https://unsplash.com/photos/orange-and-yellow-clothes-hanged-on-white-wooden-cabinet-NX_PqipDTRM), [Unsplash License](https://unsplash.com/license)
+- banner sale (desktop): photo by [Max Vakhtbovych](https://www.pexels.com/@artbovich/) on [Pexels](https://www.pexels.com/video/minimalist-living-room-7239172/), [Pexels License](https://www.pexels.com/license/)
 - banner hero (desktop): photo by [Point3D Commercial Imaging Ltd.](https://unsplash.com/@3dottawa) on [Unsplash](https://unsplash.com/photos/white-bed-with-white-bed-linen-AJCs3SvOzRg), [Unsplash License](https://unsplash.com/license)
 - banner bedroom (desktop): photo by [Julia](https://unsplash.com/@beazy) on [Unsplash](https://unsplash.com/photos/white-bed-linen-on-bed-x53OUnxwynQ), [Unsplash License](https://unsplash.com/license)
 - landing bedroom-sale (desktop): photo by [Spacejoy](https://unsplash.com/@spacejoy) on [Unsplash](https://unsplash.com/photos/bedroom-with-bed-and-wall-art-XM-miHibz64), [Unsplash License](https://unsplash.com/license)
@@ -265,3 +266,7 @@ Photos for the NESTO demo catalog (decision 114). Generated from `data/photos.js
 - product eira-wool-throw: photo by [Susan Wilkinson](https://unsplash.com/@susan_wilkinson) on [Unsplash](https://unsplash.com/photos/blue-and-white-knit-textile-XaGPw6cAv78), [Unsplash License](https://unsplash.com/license)
 - product agam-ceramic-vase: photo by [Yana Hurska](https://unsplash.com/@yana_hurska) on [Unsplash](https://unsplash.com/photos/3-brown-clay-vases-on-white-concrete-table-zeGT9j4ltRA), [Unsplash License](https://unsplash.com/license)
 - product agam-ceramic-vase: photo by [Mathilde Langevin](https://unsplash.com/@mathildelangevin) on [Unsplash](https://unsplash.com/photos/white-ceramic-vase-on-brown-wooden-table-WUrXahlyjBo), [Unsplash License](https://unsplash.com/license)
+
+## Banner videos
+
+- video sale-living-room: video by [Max Vakhtbovych](https://www.pexels.com/@artbovich/) on [Pexels](https://www.pexels.com/video/minimalist-living-room-7239172/), [Pexels License](https://www.pexels.com/license/)

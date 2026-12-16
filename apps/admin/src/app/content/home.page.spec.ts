@@ -43,6 +43,8 @@ const BANNER = {
   image: { url: '/media/content/a.webp', altHe: '' },
   mobileImageId: null,
   mobileImage: null,
+  videoId: null,
+  video: null,
   altHe: 'א',
   overlay: 'none',
   active: true,

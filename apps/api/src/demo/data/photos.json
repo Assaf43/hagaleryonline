@@ -2545,6 +2545,24 @@
     "role": "room"
   },
   {
+    "id": "banner-sale",
+    "target": {
+      "kind": "banner",
+      "key": "sale",
+      "variant": "desktop"
+    },
+    "pageUrl": "https://www.pexels.com/video/minimalist-living-room-7239172/",
+    "author": "Max Vakhtbovych",
+    "authorUrl": "https://www.pexels.com/@artbovich/",
+    "source": "pexels",
+    "licenseName": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "downloadUrl": "https://images.pexels.com/videos/7239172/apartment-chair-comfort-contemporary-7239172.jpeg?auto=compress&cs=tinysrgb&fit=max&w=2400",
+    "width": 2560,
+    "height": 1440,
+    "description": "Frame of the sale video: bright minimalist living room with a grey sofa (the video poster)"
+  },
+  {
     "id": "banner-hero",
     "target": {
       "kind": "banner",

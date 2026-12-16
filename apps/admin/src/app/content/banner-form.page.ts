@@ -16,12 +16,19 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { CONTENT_LIMITS, type AdminBanner, type AdminContentImage, type BannerOverlay } from '@hg/models';
+import {
+  CONTENT_LIMITS,
+  type AdminBanner,
+  type AdminContentImage,
+  type AdminContentVideo,
+  type BannerOverlay,
+} from '@hg/models';
 import { errorMessage } from '../core/errors';
 import { MAX_DATE, MIN_DATE } from '../core/israel-time';
 import { DateField } from '../shared/date-field';
 import { bannerInput, emptyBannerForm, toBannerForm, type BannerField, type BannerForm } from './banner-form';
 import { ContentImageField } from './content-image-field';
+import { ContentVideoField } from './content-video-field';
 import { ContentApi } from './content.api';
 import { FieldErrors, LEAVE_PROMPT, refusal } from './form-support';
 
@@ -31,7 +38,6 @@ const SERVER_FIELDS: Record<string, BannerField> = {
   nameHe: 'nameHe',
   headlineHe: 'headlineHe',
   sublineHe: 'sublineHe',
-  ctaLabelHe: 'ctaLabelHe',
   linkUrl: 'linkUrl',
   imageId: 'image',
   altHe: 'altHe',
@@ -54,6 +60,7 @@ const SERVER_FIELDS: Record<string, BannerField> = {
     MatInputModule,
     MatSelectModule,
     ContentImageField,
+    ContentVideoField,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './content.scss',
@@ -130,20 +137,6 @@ const SERVER_FIELDS: Record<string, BannerField> = {
             <mat-hint>https://, mailto:, tel: או כתובת באתר שמתחילה ב-/</mat-hint>
             <mat-error>{{ fe.all()['linkUrl'] }}</mat-error>
           </mat-form-field>
-          <mat-form-field subscriptSizing="dynamic">
-            <mat-label>טקסט הכפתור (לא חובה)</mat-label>
-            <input
-              matInput
-              id="banner-cta"
-              autocomplete="off"
-              [attr.maxlength]="limits.bannerCta"
-              [ngModel]="form().ctaLabelHe"
-              (ngModelChange)="set('ctaLabelHe', $event)"
-              [ngModelOptions]="{ standalone: true }"
-              [errorStateMatcher]="fe.matcher('ctaLabelHe')"
-            />
-            <mat-error>{{ fe.all()['ctaLabelHe'] }}</mat-error>
-          </mat-form-field>
         </div>
 
         <hga-content-image-field
@@ -154,12 +147,20 @@ const SERVER_FIELDS: Record<string, BannerField> = {
           [value]="form().image"
           (valueChange)="setImage('image', $event)"
         />
-        <hga-content-image-field
-          label="תמונה לנייד"
-          hint="בלי תמונה לנייד תוצג תמונת הדסקטופ בכל המסכים. מומלצת תמונה מרובעת או לגובה."
-          [value]="form().mobileImage"
-          (valueChange)="setImage('mobileImage', $event)"
-        />
+        <!-- A video banner has no phone photo (D3 rule); one already set stays visible so it can be removed. -->
+        @if (!form().video || form().mobileImage) {
+          <hga-content-image-field
+            label="תמונה לנייד"
+            [hint]="
+              form().video
+                ? 'בבאנר עם סרטון אין תמונה לנייד. הסירו אותה כדי לשמור.'
+                : 'בלי תמונה לנייד תוצג תמונת הדסקטופ בכל המסכים. מומלצת תמונה ביחס 4:5, למשל 1080×1350.'
+            "
+            [value]="form().mobileImage"
+            (valueChange)="setImage('mobileImage', $event)"
+          />
+        }
+        <hga-content-video-field [value]="form().video" (valueChange)="setVideo($event)" />
 
         <mat-form-field subscriptSizing="dynamic">
           <mat-label>טקסט חלופי לתמונה</mat-label>
@@ -285,6 +286,10 @@ export class BannerFormPage {
   protected setImage(field: 'image' | 'mobileImage', value: AdminContentImage | null) {
     this.form.update((f) => ({ ...f, [field]: value }));
     this.fe.clear('image');
+  }
+
+  protected setVideo(value: AdminContentVideo | null) {
+    this.form.update((f) => ({ ...f, video: value }));
   }
 
   protected setActive(active: boolean) {

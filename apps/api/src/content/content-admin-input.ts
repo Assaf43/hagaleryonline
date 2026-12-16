@@ -191,7 +191,7 @@ export function parseFaqGroupInput(raw: unknown): AdminFaqGroupInput {
   return { titleHe, sortOrder, published, items };
 }
 
-/** The id of a content image (`POST /api/admin/content/images`); whether it exists is checked by the service. */
+/** The id of a content image or video (`POST /api/admin/content/images|videos`); whether it exists is checked by the service. */
 function imageId(b: Body, key: string, required: boolean): number | null {
   const value = b[key];
   if (!required && (value === undefined || value === null)) return null;
@@ -209,6 +209,7 @@ export function parseBannerInput(raw: unknown): AdminBannerInput {
   if (!linkUrl) throw invalidLink('linkUrl');
   const image = imageId(b, 'imageId', true)!;
   const mobileImageId = imageId(b, 'mobileImageId', false);
+  const videoId = imageId(b, 'videoId', false);
   const altHe = line(b, 'altHe', CONTENT_LIMITS.bannerAlt);
   // Missing = text beside the photo, as before D3.
   const overlay = b.overlay ?? 'none';
@@ -225,6 +226,7 @@ export function parseBannerInput(raw: unknown): AdminBannerInput {
     linkUrl,
     imageId: image,
     mobileImageId,
+    videoId,
     altHe,
     overlay: overlay as BannerOverlay,
     active,

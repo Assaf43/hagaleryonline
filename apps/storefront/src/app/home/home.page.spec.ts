@@ -23,6 +23,7 @@ const banner = (over: Partial<BannerView> = {}): BannerView => ({
   linkUrl: '/category/sofas',
   image: img('desk'),
   mobileImage: img('mob'),
+  video: null,
   altHe: 'באנר קיץ',
   overlay: 'none',
   ...over,
@@ -110,13 +111,18 @@ describe('HomePage', () => {
     expect(el.querySelectorAll('hg-product-card')).toHaveLength(3);
   });
 
-  it('shows a live banner as the hero with a mobile source, alt text, priority and the CTA', async () => {
+  it('shows a live banner as the hero with a mobile source, alt text and priority, the whole banner one link', async () => {
     const el = await render([hero(banner())]);
     expect(el.querySelector('h1')?.textContent).toBe('מבצע קיץ');
     expect(el.querySelector('.lead-text')?.textContent).toBe('עד 30 אחוז');
-    const cta = el.querySelector('.ctas a');
-    expect(cta?.textContent?.trim()).toBe('לקולקציה');
-    expect(cta?.getAttribute('href')).toBe('/category/sofas');
+    // A stored button label is no longer shown (D3 follow-up): the banner is one cover link.
+    expect(el.querySelector('.ctas')).toBeNull();
+    expect(el.textContent).not.toContain('לקולקציה');
+    const links = el.querySelectorAll('.hero a');
+    expect(links).toHaveLength(1);
+    expect(links[0].classList.contains('cover-link')).toBe(true);
+    expect(links[0].getAttribute('href')).toBe('/category/sofas');
+    expect(links[0].textContent).toBe('מבצע קיץ');
     const mobile = el.querySelector('picture source[media="(width < 768px)"]');
     expect(mobile?.getAttribute('srcset')).toContain('mob');
     expect(el.querySelector('.banner-art')?.classList.contains('has-mobile')).toBe(true);
@@ -125,13 +131,23 @@ describe('HomePage', () => {
     expect(image?.getAttribute('loading')).toBe('eager');
   });
 
-  it('makes the banner image the link when there is no button label (one link per banner)', async () => {
-    const el = await render([hero(banner({ ctaLabelHe: null }))]);
-    expect(el.querySelector('.ctas')).toBeNull();
-    const links = el.querySelectorAll('.hero a');
-    expect(links).toHaveLength(1);
-    expect(links[0].getAttribute('href')).toBe('/category/sofas');
-    expect(links[0].querySelector('img')?.getAttribute('alt')).toBe('באנר קיץ');
+  it('plays a banner video muted in a loop over the photo, with a pause button outside the link', async () => {
+    const el = await render([hero(banner({ overlay: 'light', video: { id: 3, url: '/media/content/videos/v.mp4' } }))]);
+    const video = el.querySelector('.hero-photo video') as HTMLVideoElement | null;
+    expect(video?.getAttribute('src')).toBe('/media/content/videos/v.mp4');
+    expect(video?.muted).toBe(true);
+    expect(video?.hasAttribute('loop')).toBe(true);
+    expect(video?.getAttribute('aria-hidden')).toBe('true');
+    // A video banner keeps 16:9 on every screen (the has-video class), never the tall phone frame.
+    expect(el.querySelector('.hero-photo')?.classList.contains('has-video')).toBe(true);
+    // The photo stays underneath as the poster (and for reduced motion).
+    expect(el.querySelector('.hero-photo picture img')).not.toBeNull();
+    const toggle = el.querySelector('.hero-photo button.toggle') as HTMLButtonElement;
+    expect(toggle.getAttribute('aria-label')).toBe('עצירת הסרטון');
+    expect(toggle.closest('a')).toBeNull();
+    toggle.click();
+    TestBed.tick();
+    expect(toggle.getAttribute('aria-label')).toBe('הפעלת הסרטון');
   });
 
   it('shows only the first hero section', async () => {
@@ -142,7 +158,7 @@ describe('HomePage', () => {
 
   it('opens an external banner link in the same tab with rel noopener, and omits a missing mobile source', async () => {
     const el = await render([hero(banner({ linkUrl: 'https://example.com/x', mobileImage: null }))]);
-    const cta = el.querySelector('.ctas a');
+    const cta = el.querySelector('.hero a.cover-link');
     expect(cta?.getAttribute('href')).toBe('https://example.com/x');
     expect(cta?.getAttribute('rel')).toBe('noopener');
     expect(cta?.getAttribute('target')).toBeNull();
@@ -172,7 +188,8 @@ describe('HomePage', () => {
     const all = [...el.querySelectorAll('.section-head a')].find((a) => a.textContent === 'לכל המוצרים');
     expect(all?.getAttribute('href')).toBe('/category/sofas');
     expect(el.querySelector('.pair.single')).toBeTruthy();
-    expect(el.querySelector('.pair a.card')?.getAttribute('href')).toBe('/category/sofas');
+    expect(el.querySelector('.pair li.card a.cover-link')?.getAttribute('href')).toBe('/category/sofas');
+    expect(el.querySelector('.pair .btn')).toBeNull();
     expect(el.querySelector('.pair .headline')?.textContent).toBe('מבצע קיץ');
   });
 

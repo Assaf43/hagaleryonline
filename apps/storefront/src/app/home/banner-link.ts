@@ -20,39 +20,12 @@ import { linkTarget } from './link-target';
       display: contents;
     }
 
-    a.card {
-      display: grid;
-      gap: var(--space-3);
-      color: inherit;
-      text-decoration: none;
-    }
-
-    a.fill {
-      display: block;
-      block-size: 100%;
-      color: inherit;
-    }
-
-    /* A banner without a button on its photo (D3): the whole photo is the link. */
+    /* A banner is one link over the whole photo / card (D3 follow-up: no button on banners). */
     a.cover-link {
       position: absolute;
       inset: 0;
       z-index: 0;
-    }
-
-    /* The button on a photo takes the opposite of the text colour. */
-    a.overlay-cta {
-      pointer-events: auto;
-    }
-
-    :host-context(.text-light) a.overlay-cta {
-      background: var(--color-photo-text-light);
-      color: var(--color-photo-text-dark);
-    }
-
-    :host-context(.text-dark) a.overlay-cta {
-      background: var(--color-photo-text-dark);
-      color: var(--color-photo-text-light);
+      border-radius: var(--banner-radius);
     }
 
     a:focus-visible {

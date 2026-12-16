@@ -2,11 +2,12 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import type { BannerView } from '@hg/models';
 import { BannerImage } from './banner-image';
 import { BannerLink } from './banner-link';
+import { BannerVideo } from './banner-video';
 
-/** One or two banners side by side (one: full width). The whole card is the link; the text sits under the photo or on it (overlay, D3). */
+/** One or two banners side by side (one: full width). The whole card is the link (no button); the text sits under the photo or on it (overlay, D3); a banner video plays over its photo. */
 @Component({
   selector: 'hg-home-banner-pair',
-  imports: [BannerImage, BannerLink],
+  imports: [BannerImage, BannerLink, BannerVideo],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['./banner-overlay.scss'],
   template: `
@@ -18,40 +19,43 @@ import { BannerLink } from './banner-link';
       }
       <ul class="pair" [class.single]="banners().length === 1">
         @for (b of banners(); track b.id) {
-          <li>
-            <hg-banner-link [url]="b.linkUrl" cls="card">
-              @if (b.overlay === 'none') {
-                <span class="media">
-                  <hg-banner-image [banner]="b" [sizes]="sizes()" />
-                </span>
-                <span class="text">
-                  <strong class="headline">{{ b.headlineHe }}</strong>
+          <!-- The whole card is one link (a cover link, so a video's pause button is not inside it); no button. -->
+          <li class="card">
+            @if (b.overlay === 'none') {
+              <span class="media" [class.has-video]="!!b.video">
+                <hg-banner-image [banner]="b" [sizes]="sizes()" />
+                @if (b.video; as v) {
+                  <hg-banner-video [video]="v" />
+                }
+              </span>
+              <span class="text">
+                <strong class="headline">{{ b.headlineHe }}</strong>
+                @if (b.sublineHe) {
+                  <span class="subline">{{ b.sublineHe }}</span>
+                }
+              </span>
+            } @else {
+              <span
+                class="media on-photo"
+                [class.has-video]="!!b.video"
+                [class.text-light]="b.overlay === 'light'"
+                [class.text-dark]="b.overlay === 'dark'"
+              >
+                <hg-banner-image [banner]="b" [sizes]="sizes()" />
+                @if (b.video; as v) {
+                  <hg-banner-video [video]="v" />
+                }
+                <span class="overlay">
+                  <strong class="overlay-headline">{{ b.headlineHe }}</strong>
                   @if (b.sublineHe) {
-                    <span class="subline">{{ b.sublineHe }}</span>
-                  }
-                  @if (b.ctaLabelHe) {
-                    <span class="btn btn-secondary">{{ b.ctaLabelHe }}</span>
+                    <span class="overlay-subline">{{ b.sublineHe }}</span>
                   }
                 </span>
-              } @else {
-                <span
-                  class="media on-photo"
-                  [class.text-light]="b.overlay === 'light'"
-                  [class.text-dark]="b.overlay === 'dark'"
-                >
-                  <hg-banner-image [banner]="b" [sizes]="sizes()" />
-                  <span class="overlay">
-                    <strong class="overlay-headline">{{ b.headlineHe }}</strong>
-                    @if (b.sublineHe) {
-                      <span class="overlay-subline">{{ b.sublineHe }}</span>
-                    }
-                    @if (b.ctaLabelHe) {
-                      <span class="btn overlay-cta">{{ b.ctaLabelHe }}</span>
-                    }
-                  </span>
-                </span>
-              }
-            </hg-banner-link>
+              </span>
+            }
+            <hg-banner-link [url]="b.linkUrl" cls="cover-link"
+              ><span class="visually-hidden">{{ b.headlineHe }}</span></hg-banner-link
+            >
           </li>
         }
       </ul>
@@ -68,6 +72,12 @@ import { BannerLink } from './banner-link';
       padding: 0;
       display: grid;
       gap: var(--space-4);
+    }
+
+    .card {
+      position: relative;
+      display: grid;
+      gap: var(--space-3);
     }
 
     .media {
@@ -101,6 +111,11 @@ import { BannerLink } from './banner-link';
       .single .media {
         aspect-ratio: 21 / 9;
       }
+    }
+
+    // A video banner (D3 rule): the video and its photo are 16:9, shown whole on every screen.
+    .pair .media.has-video {
+      aspect-ratio: 16 / 9;
     }
   `,
 })

@@ -8,6 +8,7 @@ import { autoRotate } from '../core/auto-rotate';
 import { SITE_NAME } from '../core/page-meta';
 import { BannerImage } from './banner-image';
 import { BannerLink } from './banner-link';
+import { BannerVideo } from './banner-video';
 import { HERO_COPY } from './home.copy';
 
 /** Seconds between slides while the carousel plays (slow, with a visible pause: WCAG 2.2.2). */
@@ -29,6 +30,7 @@ const SWIPE_PX = 40;
     ResponsiveImage,
     BannerImage,
     BannerLink,
+    BannerVideo,
     LucideChevronLeft,
     LucideChevronRight,
     LucidePause,
@@ -94,13 +96,20 @@ const SWIPE_PX = 40;
               [attr.aria-hidden]="i === index() ? null : 'true'"
               [attr.inert]="i === index() ? null : ''"
             >
-              <ng-container *ngTemplateOutlet="slideTpl; context: { $implicit: b, first: i === 0, heading: 'h2' }" />
+              <ng-container
+                *ngTemplateOutlet="
+                  slideTpl;
+                  context: { $implicit: b, first: i === 0, heading: 'h2', active: i === index() }
+                "
+              />
             </div>
           }
         </div>
       </section>
     } @else if (list.length === 1) {
-      <ng-container *ngTemplateOutlet="slideTpl; context: { $implicit: list[0], first: true, heading: 'h1' }" />
+      <ng-container
+        *ngTemplateOutlet="slideTpl; context: { $implicit: list[0], first: true, heading: 'h1', active: true }"
+      />
     } @else {
       @let f = fallback();
       <section class="hero">
@@ -124,9 +133,10 @@ const SWIPE_PX = 40;
       </section>
     }
 
-    <ng-template #slideTpl let-b let-first="first" let-heading="heading">
+    <ng-template #slideTpl let-b let-first="first" let-heading="heading" let-active="active">
+      <!-- The whole banner is one link (a cover link, so the video's pause button is not inside it); no button. -->
       @if (b.overlay === 'none') {
-        <section class="hero">
+        <section class="hero banner-hero">
           <div class="hero-text">
             @if (heading === 'h1') {
               <h1 class="display">{{ b.headlineHe }}</h1>
@@ -136,30 +146,29 @@ const SWIPE_PX = 40;
             @if (b.sublineHe) {
               <p class="lead-text">{{ b.sublineHe }}</p>
             }
-            @if (b.ctaLabelHe) {
-              <div class="ctas">
-                <hg-banner-link [url]="b.linkUrl" cls="btn btn-primary">{{ b.ctaLabelHe }}</hg-banner-link>
-              </div>
-            }
           </div>
           <div class="hero-art banner-art" [class.has-mobile]="!!b.mobileImage">
-            @if (b.ctaLabelHe) {
-              <hg-banner-image [banner]="b" sizes="(width >= 1024px) 55vw, 100vw" [priority]="first" />
-            } @else {
-              <hg-banner-link [url]="b.linkUrl" cls="fill">
-                <hg-banner-image [banner]="b" sizes="(width >= 1024px) 55vw, 100vw" [priority]="first" />
-              </hg-banner-link>
+            <hg-banner-image [banner]="b" sizes="(width >= 1024px) 55vw, 100vw" [priority]="first" />
+            @if (b.video; as v) {
+              <hg-banner-video [video]="v" [active]="active" />
             }
           </div>
+          <hg-banner-link [url]="b.linkUrl" cls="cover-link"
+            ><span class="visually-hidden">{{ b.headlineHe }}</span></hg-banner-link
+          >
         </section>
       } @else {
         <section
           class="hero-photo on-photo"
           [class.has-mobile]="!!b.mobileImage"
+          [class.has-video]="!!b.video"
           [class.text-light]="b.overlay === 'light'"
           [class.text-dark]="b.overlay === 'dark'"
         >
           <hg-banner-image [banner]="b" sizes="100vw" [priority]="first" />
+          @if (b.video; as v) {
+            <hg-banner-video [video]="v" [active]="active" />
+          }
           <div class="overlay">
             @if (heading === 'h1') {
               <h1 class="overlay-headline">{{ b.headlineHe }}</h1>
@@ -169,15 +178,10 @@ const SWIPE_PX = 40;
             @if (b.sublineHe) {
               <p class="overlay-subline">{{ b.sublineHe }}</p>
             }
-            @if (b.ctaLabelHe) {
-              <hg-banner-link [url]="b.linkUrl" cls="btn overlay-cta">{{ b.ctaLabelHe }}</hg-banner-link>
-            }
           </div>
-          @if (!b.ctaLabelHe) {
-            <hg-banner-link [url]="b.linkUrl" cls="cover-link"
-              ><span class="visually-hidden">{{ b.headlineHe }}</span></hg-banner-link
-            >
-          }
+          <hg-banner-link [url]="b.linkUrl" cls="cover-link"
+            ><span class="visually-hidden">{{ b.headlineHe }}</span></hg-banner-link
+          >
         </section>
       }
     </ng-template>

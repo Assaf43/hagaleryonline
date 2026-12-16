@@ -65,3 +65,21 @@ describe('banner and home page errors', () => {
     expect(text).not.toContain('פנימי');
   });
 });
+
+describe('banner video rule (16:9 only)', () => {
+  const upload = (value: string) =>
+    errorMessage(refused('/api/admin/content/videos', 400, { code: 'invalid', field: 'file', value }));
+
+  it('explains a refused video upload', () => {
+    expect(upload('ratio')).toContain('16:9');
+    expect(upload('too_small')).toContain('1280×720');
+    expect(upload('type')).toContain('MP4');
+  });
+
+  it('explains a video banner with a phone photo or a photo that is not 16:9', () => {
+    const banner = (field: string, value: string) =>
+      errorMessage(refused('/api/admin/content/banners', 400, { code: 'invalid', field, value }));
+    expect(banner('mobileImageId', 'video_mobile_photo')).toContain('אין תמונה לנייד');
+    expect(banner('imageId', 'video_photo_ratio')).toContain('16:9');
+  });
+});

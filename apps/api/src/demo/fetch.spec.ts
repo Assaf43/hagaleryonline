@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { fetchPhotos } from './fetch.js';
-import type { DemoPhoto } from './demo-types.js';
+import { fetchPhotos, fetchVideos } from './fetch.js';
+import type { DemoPhoto, DemoVideo } from './demo-types.js';
+import { testMp4 } from '../content/mp4-fixture.js';
 
 function photo(id: string, downloadUrl: string): DemoPhoto {
   return {
@@ -208,5 +209,51 @@ describe('fetchPhotos', () => {
     expect(called).toBe(0);
     expect(r.failed.sort()).toEqual(['../evil', 'Up']);
     await expect(readdir(join(dir, 'photos'))).resolves.toEqual([]);
+  });
+});
+
+describe('fetchVideos (D3 follow-up)', () => {
+  const video = (over: Partial<DemoVideo> = {}): DemoVideo => ({
+    id: 'sale-loop',
+    pageUrl: 'https://www.pexels.com/video/x-1/',
+    author: 'A',
+    authorUrl: 'https://www.pexels.com/@a/',
+    licenseName: 'Pexels License',
+    licenseUrl: 'https://www.pexels.com/license/',
+    downloadUrl: 'https://videos.pexels.com/video-files/1/1-hd_1920_1080_25fps.mp4',
+    description: 'loop',
+    ...over,
+  });
+  const mp4 = testMp4(1920, 1080);
+
+  it('downloads an MP4 from the allowed host once, and refuses other hosts and other files', async () => {
+    const calls: string[] = [];
+    const fake = (async (url: string) => {
+      calls.push(url);
+      return new Response(
+        url.includes('bad') ? Buffer.from('<html>') : url.includes('tall') ? testMp4(1080, 1920) : mp4,
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+    const first = await fetchVideos(
+      [
+        video(),
+        video({ id: 'elsewhere', downloadUrl: 'https://example.com/v.mp4' }),
+        video({ id: 'not-mp4', downloadUrl: 'https://videos.pexels.com/bad.mp4' }),
+        video({ id: 'portrait', downloadUrl: 'https://videos.pexels.com/tall.mp4' }),
+      ],
+      dir,
+      fake,
+    );
+    expect(first).toMatchObject({ downloaded: 1, failed: ['elsewhere', 'not-mp4', 'portrait'] });
+    expect(first.reasons).toEqual({
+      elsewhere: 'host not allowed',
+      'not-mp4': 'not a banner video (type: an MP4, 16:9, at least 1280 × 720)',
+      portrait: 'not a banner video (ratio: an MP4, 16:9, at least 1280 × 720)',
+    });
+    expect(await readdir(join(dir, 'videos'))).toEqual(['sale-loop.mp4']);
+    const again = await fetchVideos([video()], dir, fake);
+    expect(again).toMatchObject({ downloaded: 0, skipped: 1 });
+    expect(calls.filter((u) => u.includes('1-hd'))).toHaveLength(1);
   });
 });

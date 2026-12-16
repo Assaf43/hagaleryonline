@@ -8,6 +8,12 @@ export const HERO_COPY = {
   slide: (n: number, total: number) => `באנר ${n} מתוך ${total}`,
 } as const;
 
+/** The pause button of a banner video (WCAG 2.2.2). */
+export const VIDEO_COPY = {
+  pause: 'עצירת הסרטון',
+  play: 'הפעלת הסרטון',
+} as const;
+
 export const HOME_COPY = {
   allProducts: 'לכל המוצרים',
   stripLabel: 'סוגי רהיטים',

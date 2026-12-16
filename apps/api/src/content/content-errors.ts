@@ -1,5 +1,5 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
-import type { ContentErrorCode, ImageUploadProblem } from '@hg/models';
+import type { ContentErrorCode, ContentVideoProblem, ImageUploadProblem } from '@hg/models';
 
 /** Content errors carry a machine-readable code and the field at fault; the admin app shows the Hebrew text. */
 export class ContentError extends HttpException {
@@ -18,8 +18,11 @@ export const systemPageDelete = () => new ContentError(HttpStatus.CONFLICT, 'sys
 export const systemPageField = (field: 'slug' | 'published') =>
   new ContentError(HttpStatus.BAD_REQUEST, 'system_page', { field });
 /** An upload that is not a usable photo: 400 `invalid` on `file`, the reason in `value` (as product photos). */
-export const invalidImage = (problem: ImageUploadProblem) =>
+export const invalidImage = (problem: ImageUploadProblem | ContentVideoProblem) =>
   new ContentError(HttpStatus.BAD_REQUEST, 'invalid', { field: 'file', value: problem });
+/** A video banner breaking the 16:9 rule (D3): 400 `invalid` on the field, the rule in `value`. */
+export const videoRule = (field: 'imageId' | 'mobileImageId', value: 'video_photo_ratio' | 'video_mobile_photo') =>
+  new ContentError(HttpStatus.BAD_REQUEST, 'invalid', { field, value });
 /** A banner a home section uses cannot be deleted (409); `sections` names the sections (`homeSectionName`). */
 export const bannerInUse = (sections: string[]) => new ContentError(HttpStatus.CONFLICT, 'banner_in_use', { sections });
 /** A product source naming a promotion that is not automatic, is on the whole order or is members-only (400). */

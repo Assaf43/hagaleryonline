@@ -6,6 +6,8 @@ import { ContentAdminController } from './content-admin.controller.js';
 import { ContentAdminService } from './content-admin.service.js';
 import { ContentImagesController } from './content-images.controller.js';
 import { ContentImagesService } from './content-images.service.js';
+import { ContentVideosController } from './content-videos.controller.js';
+import { ContentVideosService } from './content-videos.service.js';
 import { ContentController } from './content.controller.js';
 import { ContentService } from './content.service.js';
 
@@ -16,8 +18,14 @@ import { ContentService } from './content.service.js';
  */
 @Module({
   imports: [AuthModule],
-  controllers: [ContentController, ContentAdminController, ContentImagesController, BannersController],
-  providers: [ContentService, ContentAdminService, ContentImagesService, BannersService],
+  controllers: [
+    ContentController,
+    ContentAdminController,
+    ContentImagesController,
+    ContentVideosController,
+    BannersController,
+  ],
+  providers: [ContentService, ContentAdminService, ContentImagesService, ContentVideosService, BannersService],
   exports: [ContentService],
 })
 export class ContentModule {}

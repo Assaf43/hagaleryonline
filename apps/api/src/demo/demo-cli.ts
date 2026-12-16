@@ -6,7 +6,8 @@ import { AppModule } from '../app.module.js';
 import { StorageProvider } from '../media/storage.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { assertDemoAllowed, demoSourceDir } from './demo-guard.js';
-import { fetchPhotos } from './fetch.js';
+import { DEMO } from './data/index.js';
+import { fetchPhotos, fetchVideos } from './fetch.js';
 import { runLoad } from './load-catalog.js';
 import { loadManifest } from './manifest.js';
 import { renderPreview } from './credits.js';
@@ -17,7 +18,7 @@ import { DEMO_SUBCOMMANDS, type DemoFlags, type DemoSubcommand } from './demo-ty
 export const DEMO_USAGE =
   'Usage: demo-catalog <preview|fetch|load|status|remove> [--replace] [--delete-demo-orders]\n' +
   '  preview  write a local preview page of the photo manifest (nothing is downloaded)\n' +
-  '  fetch    download the manifest photos into DEMO_SOURCE_DIR\n' +
+  '  fetch    download the manifest photos and the banner videos into DEMO_SOURCE_DIR\n' +
   '  load     add the demo catalog (refuses if present; --replace removes it first, add --delete-demo-orders to\n' +
   '           also delete the orders that used it)\n' +
   '  status   print what is loaded\n' +
@@ -127,8 +128,16 @@ async function runFetch(): Promise<number> {
   console.log(
     `demo-catalog fetch: ${r.downloaded} downloaded (${(r.bytes / 1_048_576).toFixed(1)} MB), ${r.skipped} already there, ${r.failed.length} failed -> ${dir}`,
   );
-  if (r.failed.length > 0) {
-    for (const id of r.failed) console.error(`  ${id}: ${r.reasons[id]}`);
+  const v = await fetchVideos(DEMO.videos, dir);
+  console.log(
+    `demo-catalog fetch: videos ${v.downloaded} downloaded (${(v.bytes / 1_048_576).toFixed(1)} MB), ${v.skipped} already there, ${v.failed.length} failed`,
+  );
+  const failed = [
+    ...r.failed.map((id) => `${id}: ${r.reasons[id]}`),
+    ...v.failed.map((id) => `${id}: ${v.reasons[id]}`),
+  ];
+  if (failed.length > 0) {
+    for (const line of failed) console.error(`  ${line}`);
     return 1;
   }
   return 0;

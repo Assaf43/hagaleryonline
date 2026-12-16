@@ -27,13 +27,17 @@ import {
 } from './data/index.js';
 import {
   locateDemoPhotos,
+  locateDemoVideos,
   removeDemoImages,
+  removeDemoVideos,
   storeDemoImages,
+  storeDemoVideos,
+  type StoredDemoVideo,
   demoImageFiles,
   type StoredDemoImage,
 } from './demo-images.js';
 import type { DemoCreatedIds, DemoData, DemoFlags, DemoMovedCategory, DemoPhoto, DemoState } from './demo-types.js';
-import { checkContentManifest, contentPhotoIds, loadContent } from './load-content.js';
+import { checkContentManifest, contentPhotoIds, contentVideoIds, loadContent } from './load-content.js';
 import { refusalMessage, removeDemo, removeSummary } from './remove.js';
 import { DEMO_LOCK, databaseFingerprint, statePath, writeState } from './state.js';
 
@@ -95,6 +99,7 @@ export async function demoPresent(db: Tx | PrismaClient, data: DemoData = DEMO):
     !!(await db.image.findFirst({ where: { storageKey: { startsWith: 'demo/' } }, ...id })) ||
     !!(await db.promotion.findFirst({ where: { name: { startsWith: DEMO_PROMO_PREFIX } }, ...id })) ||
     !!(await db.contentImage.findFirst({ where: { storageKey: { startsWith: 'demo/' } }, ...id })) ||
+    !!(await db.contentVideo.findFirst({ where: { storageKey: { startsWith: 'demo/' } }, ...id })) ||
     !!(await db.banner.findFirst({ where: { nameHe: { startsWith: DEMO_PROMO_PREFIX } }, ...id })) ||
     !!(await db.landingPage.findFirst({ where: { slug: data.landing.slug }, ...id }))
   );
@@ -158,6 +163,7 @@ export async function loadDemo(
   checkContentManifest(ctx.manifest, data);
   const files = await locateDemoPhotos(ctx.sourceDir, catalogPhotoIds(data));
   const contentFiles = await locateDemoPhotos(ctx.sourceDir, contentPhotoIds(data));
+  const videoFiles = await locateDemoVideos(ctx.sourceDir, contentVideoIds(data));
 
   if (present) {
     // `--replace`: the same `remove` first, with the same refusal when orders used a demo promotion.
@@ -169,6 +175,7 @@ export async function loadDemo(
 
   const photos = await storeDemoImages(ctx.storage, files, 'product');
   let contentPhotos: Map<string, StoredDemoImage>;
+  let videos: Map<string, StoredDemoVideo>;
   try {
     contentPhotos = await storeDemoImages(ctx.storage, contentFiles, 'content');
   } catch (e) {
@@ -176,6 +183,12 @@ export async function loadDemo(
     throw e;
   }
   const stored = [...photos.values(), ...contentPhotos.values()];
+  try {
+    videos = await storeDemoVideos(ctx.storage, videoFiles);
+  } catch (e) {
+    await removeDemoImages(ctx.storage, stored);
+    throw e;
+  }
 
   let state: DemoState;
   try {
@@ -184,7 +197,7 @@ export async function loadDemo(
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DEMO_LOCK[0]}::int, ${DEMO_LOCK[1]}::int)`;
       if (await demoPresent(tx, data)) throw new DemoAlreadyLoaded(ALREADY_LOADED);
       const catalog = await loadCatalog(ctx, tx, photos);
-      const content = await loadContent(ctx, tx, contentPhotos);
+      const content = await loadContent(ctx, tx, contentPhotos, videos);
       return {
         version: 1 as const,
         databaseId: await databaseFingerprint(tx),
@@ -193,7 +206,10 @@ export async function loadDemo(
         created: {
           ...catalog.created,
           ...content.created,
-          storageKeys: stored.flatMap(demoImageFiles).map((f) => f.key),
+          storageKeys: [
+            ...stored.flatMap(demoImageFiles).map((f) => f.key),
+            ...[...videos.values()].map((v) => v.storageKey),
+          ],
         },
         previousHome: content.previousHome,
         movedCategories: catalog.movedCategories,
@@ -203,7 +219,10 @@ export async function loadDemo(
     }, TX_OPTIONS);
   } catch (e) {
     // Refused inside the lock: another run committed the same files (the keys come from the photo ids), so they stay.
-    if (!(e instanceof DemoAlreadyLoaded)) await removeDemoImages(ctx.storage, stored);
+    if (!(e instanceof DemoAlreadyLoaded)) {
+      await removeDemoImages(ctx.storage, stored);
+      await removeDemoVideos(ctx.storage, [...videos.values()]);
+    }
     throw e;
   }
   // After the commit: a demo row with a later `updatedAt` was edited after the load (`status`).

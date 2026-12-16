@@ -99,6 +99,20 @@ export interface DemoPhoto {
   height: number;
 }
 
+/** A banner video (D3 follow-up): one MP4 from Pexels, downloaded by `fetch` into `<DEMO_SOURCE_DIR>/videos/<id>.mp4`. */
+export interface DemoVideo {
+  id: string;
+  /** Page of the video on Pexels. */
+  pageUrl: string;
+  author: string;
+  authorUrl: string;
+  licenseName: string;
+  licenseUrl: string;
+  /** Direct `videos.pexels.com` address of the HD (1920 × 1080) file. */
+  downloadUrl: string;
+  description: string;
+}
+
 /** Relative dates: days after the moment of `load`. */
 export interface DemoWindow {
   startsInDays: number;
@@ -142,6 +156,8 @@ export interface DemoBanner {
   mobilePhoto?: string;
   /** Text on the photo (D3); none = under / beside the photo. */
   overlay?: 'none' | 'light' | 'dark';
+  /** Id of a `DemoVideo` that plays over the photo (the photo is its poster). */
+  video?: string;
 }
 
 /** One home section: its kind, optional title, and settings with demo references by key / slug, not by id. */
@@ -276,6 +292,8 @@ export interface DemoData {
   seedBestsellers: string[];
   promotions: DemoPromotion[];
   banners: DemoBanner[];
+  /** Banner videos (D3 follow-up). */
+  videos: DemoVideo[];
   home: DemoHome;
   landing: DemoLanding;
 }

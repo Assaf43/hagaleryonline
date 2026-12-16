@@ -1510,6 +1510,20 @@ model ContentImage {
 
 /// A banner (Phase 8 §4.5, NAV-05), used by home-page sections. Shown only while active and inside its dates
 /// (`endsAt` inclusive, 23:59:59.999 of the Israel day).
+/// A banner video (D3 follow-up): one MP4 kept as uploaded (checked by its content, at most `CONTENT_VIDEO.maxBytes`),
+/// public at `content/videos/<random>.mp4`. It plays muted in a loop over the banner's photo, which stays the poster.
+model ContentVideo {
+  id         Int      @id @default(autoincrement())
+  /// `content/videos/<random>.mp4`.
+  storageKey String   @unique @map("storage_key")
+  bytes      Int
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  banners Banner[] @relation("BannerVideo")
+
+  @@map("content_videos")
+}
+
 model Banner {
   id            Int           @id @default(autoincrement())
   /// Internal name (admin only).
@@ -1522,6 +1536,8 @@ model Banner {
   imageId       Int           @map("image_id")
   /// Null = the desktop image on every screen.
   mobileImageId Int?          @map("mobile_image_id")
+  /// D3 follow-up: a muted looping video over the photo; null = the photo only.
+  videoId       Int?          @map("video_id")
   altHe         String        @map("alt_he")
   /// D3: large text on the photo (light text on a dark scrim, dark on a light one) or none (text beside / under).
   overlay       BannerOverlay @default(NONE)
@@ -1534,9 +1550,11 @@ model Banner {
 
   image       ContentImage  @relation("BannerImage", fields: [imageId], references: [id], onDelete: Restrict)
   mobileImage ContentImage? @relation("BannerMobileImage", fields: [mobileImageId], references: [id], onDelete: Restrict)
+  video       ContentVideo? @relation("BannerVideo", fields: [videoId], references: [id], onDelete: Restrict)
 
   @@index([imageId])
   @@index([mobileImageId])
+  @@index([videoId])
   @@map("banners")
 }
 

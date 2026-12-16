@@ -61,6 +61,36 @@ export const CONTENT_IMAGE = {
   types: ['image/jpeg', 'image/png', 'image/webp'],
 } as const;
 
+/**
+ * Banner videos (D3 follow-up): one MP4 (H.264 plays in every browser), kept as uploaded and served as is. 15 MB keeps
+ * it under the admin host's body limit; a 10–20 s loop at 1080p is usually 3–8 MB.
+ */
+/**
+ * Banner videos (D3): one landscape 16:9 video shown whole on every screen (computer, tablet, phone), so the banner
+ * holding it is 16:9 everywhere and its photo must be 16:9 too; anything else is refused at upload.
+ */
+export const CONTENT_VIDEO = {
+  maxBytes: 15 * 1024 * 1024,
+  types: ['video/mp4'],
+  minWidth: 1280,
+  minHeight: 720,
+} as const;
+
+/** Why a banner video upload was refused (400 `invalid` on `file`, the problem in `value`); `ratio` = not 16:9. */
+export type ContentVideoProblem = 'type' | 'too_large' | 'too_small' | 'unreadable' | 'ratio';
+
+/** A banner video as the site plays it. */
+export interface VideoRef {
+  id: number;
+  url: string;
+}
+
+/** The answer to a video upload (`POST /api/admin/content/videos`). */
+export interface AdminContentVideo {
+  id: number;
+  video: VideoRef;
+}
+
 /** An info page slug: lower-case English letters and digits, words joined by single dashes. */
 export const CONTENT_SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -292,6 +322,8 @@ export interface BannerView {
   /** `altHe` of both images is the banner's alt text. */
   image: ImageRef;
   mobileImage: ImageRef | null;
+  /** A muted looping video over the photo (the photo is its poster and stays for reduced motion); null = photo only. */
+  video: VideoRef | null;
   altHe: string;
   overlay: BannerOverlay;
 }
@@ -308,6 +340,8 @@ export interface AdminBanner {
   image: ImageRef;
   mobileImageId: number | null;
   mobileImage: ImageRef | null;
+  videoId: number | null;
+  video: VideoRef | null;
   altHe: string;
   overlay: BannerOverlay;
   active: boolean;
@@ -327,6 +361,8 @@ export interface AdminBannerInput {
   /** A content image (`POST /api/admin/content/images`). */
   imageId: number;
   mobileImageId: number | null;
+  /** A content video (`POST /api/admin/content/videos`); missing or null = none. */
+  videoId?: number | null;
   altHe: string;
   /** Missing = `none`. */
   overlay?: BannerOverlay;
