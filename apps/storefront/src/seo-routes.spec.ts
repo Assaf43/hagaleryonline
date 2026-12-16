@@ -24,6 +24,8 @@ describe('buildSitemapXml', () => {
       `${origin}/category/sofas`,
       `${origin}/category/a&amp;b`,
       `${origin}/product/alba-corner-sofa`,
+      `${origin}/sale`,
+      `${origin}/new`,
       `${origin}/sizing-guide`,
       `${origin}/faq`,
       `${origin}/info/shipping`,
