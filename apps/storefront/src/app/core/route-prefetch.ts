@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import type { ActivatedRouteSnapshot, ResolveFn } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { listingHeading, type ListingKind } from '../catalog/listing-heading';
+import { listingDefaultSort, listingHeading, listingScope, type ListingKind } from '../catalog/listing-heading';
 import { parseListing, toApiParams } from '../catalog/listing-state';
 import { ContentApi } from '../content/content.api';
 import { MenuData } from '../layout/menu-data';
@@ -43,8 +43,8 @@ export const listingPrefetch: ResolveFn<true> = (route, state) => {
     const kind = r.data['kind'] as ListingKind;
     const raw = Object.fromEntries(r.queryParamMap.keys.map((k) => [k, r.queryParamMap.get(k) ?? undefined]));
     const q = (r.queryParamMap.get('q') ?? '').trim().slice(0, 100);
-    const scope = kind === 'search' ? { q } : { [kind]: slugOf(r) };
-    const listing = parseListing(raw);
+    const scope = listingScope(kind, slugOf(r), q);
+    const listing = parseListing(raw, listingDefaultSort(kind));
     const pages = Array.from({ length: listing.page }, (_, i) => i + 1);
     await Promise.all([menu.load(), ...pages.map((page) => api.products(toApiParams(listing, scope, page)))]);
     // The furniture-type chips' photos (the page's second round of requests).

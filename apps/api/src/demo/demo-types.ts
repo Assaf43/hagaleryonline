@@ -99,6 +99,20 @@ export interface DemoPhoto {
   height: number;
 }
 
+/** A banner video (D3 follow-up): one MP4 from Pexels, downloaded by `fetch` into `<DEMO_SOURCE_DIR>/videos/<id>.mp4`. */
+export interface DemoVideo {
+  id: string;
+  /** Page of the video on Pexels. */
+  pageUrl: string;
+  author: string;
+  authorUrl: string;
+  licenseName: string;
+  licenseUrl: string;
+  /** Direct `videos.pexels.com` address of the HD (1920 × 1080) file. */
+  downloadUrl: string;
+  description: string;
+}
+
 /** Relative dates: days after the moment of `load`. */
 export interface DemoWindow {
   startsInDays: number;
@@ -140,23 +154,29 @@ export interface DemoBanner {
   photo: string;
   /** Manifest photo id of the mobile image; none = the desktop image on every screen. */
   mobilePhoto?: string;
+  /** Text on the photo (D3); none = under / beside the photo. */
+  overlay?: 'none' | 'light' | 'dark';
+  /** Id of a `DemoVideo` that plays over the photo (the photo is its poster). */
+  video?: string;
 }
 
 /** One home section: its kind, optional title, and settings with demo references by key / slug, not by id. */
 export type DemoHomeSection =
   | { kind: 'hero' | 'banner_pair'; titleHe?: string; bannerKeys: string[] }
-  | { kind: 'trust' | 'rooms'; titleHe?: string }
+  | { kind: 'trust' | 'rooms' | 'room_cards' | 'newsletter'; titleHe?: string }
   | { kind: 'categories'; titleHe?: string; categorySlugs: string[] }
+  | { kind: 'category_strip'; titleHe?: string; categorySlugs: string[]; newTile: boolean; saleTile: boolean }
   | {
       kind: 'products';
       titleHe?: string;
       count: 4 | 8 | 12;
+      layout?: 'grid' | 'row';
       source: DemoProductSource;
     };
 
 /** `ProductSource` with the references as slugs / promotion names, resolved to ids at load time. */
 export type DemoProductSource =
-  | { kind: 'bestsellers' | 'newest' }
+  | { kind: 'bestsellers' | 'newest' | 'sale' }
   | { kind: 'category' | 'room'; slug: string }
   | { kind: 'promotion'; promotionName: string }
   | { kind: 'manual'; productSlugs: string[] };
@@ -272,6 +292,8 @@ export interface DemoData {
   seedBestsellers: string[];
   promotions: DemoPromotion[];
   banners: DemoBanner[];
+  /** Banner videos (D3 follow-up). */
+  videos: DemoVideo[];
   home: DemoHome;
   landing: DemoLanding;
 }

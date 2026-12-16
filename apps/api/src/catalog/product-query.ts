@@ -23,6 +23,7 @@ const PRICE = '#price';
 const WIDTH = '#width';
 const DEPTH = '#depth';
 const FULFILLMENT = '#fulfillment';
+const ON_SALE = '#on-sale';
 
 export interface ProductQueryContext {
   /** Search hits (product id → relevance) when the query has `q`; undefined = no text search. */
@@ -33,6 +34,11 @@ export interface ProductQueryContext {
    * a sale that starts or ends shows without waiting for the snapshot cache (spec §6.1).
    */
   saleRules: readonly SaleRule[];
+}
+
+/** A displayed discount: a struck price above the unit price (compare-at, or a live sale price that takes something off). */
+export function onSale(sale: SalePrice): boolean {
+  return sale.struck !== null && sale.struck > sale.unitPrice;
 }
 
 /** A variant's displayed price under the request's sale rules (decisions 118-119). */
@@ -150,6 +156,9 @@ function buildFilters(snapshot: CatalogSnapshot, query: ProductListQuery, price:
   addRange(variantChecks, PRICE, query.minPrice, query.maxPrice, (v, p) => price(p, v).unitPrice);
   addRange(variantChecks, WIDTH, query.minWidth, query.maxWidth, (v) => v.widthCm);
   addRange(variantChecks, DEPTH, query.minDepth, query.maxDepth, (v) => v.depthCm);
+
+  // `/sale` (D3): only variants with a displayed discount, so cards, facets and price ranges count just those.
+  if (query.onSale) variantChecks.set(ON_SALE, (v, p) => onSale(price(p, v)));
 
   if (query.fulfillment?.length) {
     const accepted = new Set<string>(query.fulfillment);

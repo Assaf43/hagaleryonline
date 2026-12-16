@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Dimensions, FulfillmentMode, OptionAxis, ProductDetail } from '@hg/models';
+import type { Dimensions, FulfillmentMode, ImageRef, OptionAxis, ProductDetail } from '@hg/models';
 import { AttributeScope, FulfillmentMode as DbFulfillment, Prisma, RelationKind } from '../generated/prisma/client.js';
 import { toImageRef as imageRef } from '../media/image-urls.js';
 import { StorageProvider } from '../media/storage.js';
@@ -236,7 +236,7 @@ export class CatalogRepository {
       careHe: p.careHe,
       requiresAssembly: p.requiresAssembly,
       // Photos for every color here; each variant gets the photos of its color (decision 62).
-      images: p.images.filter((i) => i.colorValueId === null).map((i) => imageRef(this.storage, i)),
+      images: p.images.filter((i) => i.colorValueId === null).map((i) => detailImage(this.storage, i)),
       optionAxes,
       variants: p.variants.map((v, index) => ({
         id: v.id,
@@ -263,7 +263,7 @@ export class CatalogRepository {
           .filter(
             (i) => i.colorValueId !== null && v.attributeValues.some((a) => a.attributeValueId === i.colorValueId),
           )
-          .map((i) => imageRef(this.storage, i)),
+          .map((i) => detailImage(this.storage, i)),
       })),
     };
   }
@@ -336,4 +336,10 @@ function toDimensions(v: {
     chaiseWidthCm: n(v.chaiseWidthCm),
     chaiseDepthCm: n(v.chaiseDepthCm),
   };
+}
+
+/** A product-page photo: clean photos (CUTOUT) are marked so the gallery can lead with one (D3). */
+function detailImage(storage: StorageProvider, image: Parameters<typeof imageRef>[1]): ImageRef {
+  const ref = imageRef(storage, image);
+  return image.kind === 'CUTOUT' ? { ...ref, clean: true } : ref;
 }

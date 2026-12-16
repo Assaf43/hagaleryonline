@@ -174,6 +174,12 @@ export class AuditService implements OnModuleInit, OnModuleDestroy {
           .then((l) => l.map((i) => ({ id: i.id, label: `תמונה ${i.width}×${i.height}` }))),
       ],
       [
+        'content_video',
+        this.prisma.contentVideo
+          .findMany({ where: { id: { in: idsOf('content_video') } } })
+          .then((l) => l.map((v) => ({ id: v.id, label: `סרטון #${v.id}` }))),
+      ],
+      [
         'landing_page',
         this.prisma.landingPage
           .findMany({ where: { id: { in: idsOf('landing_page') } } })

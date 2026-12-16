@@ -1,7 +1,9 @@
 import { mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import type { DemoPhoto } from './demo-types.js';
+import { CONTENT_VIDEO } from '@hg/models';
+import { bannerVideoProblem } from '../content/video-check.js';
+import type { DemoPhoto, DemoVideo } from './demo-types.js';
 
 /** Hosts the manifest may download from (decision 114). `plus.unsplash.com` (paid Unsplash+) is not among them. */
 export const ALLOWED_PHOTO_HOSTS: readonly string[] = [
@@ -136,5 +138,82 @@ export async function fetchPhotos(
     for (let photo = queue.shift(); photo; photo = queue.shift()) await one(photo);
   }
   await Promise.all(Array.from({ length: Math.min(PARALLEL, queue.length) }, worker));
+  return result;
+}
+
+/** The host banner videos come from (D3 follow-up): Pexels' file server, nothing else. */
+export const ALLOWED_VIDEO_HOSTS: readonly string[] = ['videos.pexels.com'];
+
+export function isAllowedVideoUrl(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'https:' && ALLOWED_VIDEO_HOSTS.includes(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Downloads the demo banner videos into `<dir>/videos/<id>.mp4`, skipping files already there. Only the allow-listed
+ * host is contacted (redirects included); each file must be an MP4 (`isMp4`) within `CONTENT_VIDEO.maxBytes`, and is
+ * written under a temp name, then renamed.
+ */
+export async function fetchVideos(
+  videos: readonly DemoVideo[],
+  dir: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<FetchResult> {
+  const videosDir = join(dir, 'videos');
+  await mkdir(videosDir, { recursive: true });
+  const result: FetchResult = { downloaded: 0, skipped: 0, failed: [], reasons: {}, bytes: 0 };
+  for (const video of videos) {
+    const target = join(videosDir, `${video.id}.mp4`);
+    const fail = (reason: string): void => {
+      result.failed.push(video.id);
+      result.reasons[video.id] = reason;
+    };
+    if (!ID_PATTERN.test(video.id)) {
+      fail('invalid video id');
+      continue;
+    }
+    if (
+      await stat(target).then(
+        (s) => s.size > 0,
+        () => false,
+      )
+    ) {
+      result.skipped++;
+      continue;
+    }
+    if (!isAllowedVideoUrl(video.downloadUrl)) {
+      fail('host not allowed');
+      continue;
+    }
+    const tmp = `${target}.part`;
+    try {
+      let current = video.downloadUrl;
+      let res: Response;
+      for (let hop = 0; ; hop++) {
+        res = await fetchImpl(current, { signal: AbortSignal.timeout(4 * REQUEST_TIMEOUT_MS), redirect: 'manual' });
+        if (res.status < 300 || res.status >= 400) break;
+        const location = res.headers.get('location');
+        if (hop >= MAX_REDIRECTS || !location) throw new Error('too many redirects or no Location');
+        current = new URL(location, current).toString();
+        if (!isAllowedVideoUrl(current)) throw new Error('redirected to a host that is not allowed');
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const bytes = Buffer.from(await res.arrayBuffer());
+      if (bytes.length > CONTENT_VIDEO.maxBytes) throw new Error('larger than the banner video limit');
+      const problem = bannerVideoProblem(bytes);
+      if (problem) throw new Error(`not a banner video (${problem}: an MP4, 16:9, at least 1280 × 720)`);
+      await writeFile(tmp, bytes);
+      await rename(tmp, target);
+      result.downloaded++;
+      result.bytes += bytes.length;
+    } catch (error) {
+      fail(error instanceof Error ? error.message : 'failed');
+      await rm(tmp, { force: true });
+    }
+  }
   return result;
 }

@@ -218,6 +218,18 @@ export async function removeDemo(
       count('content images', freeImages.length);
       for (const c of freeImages) files.push(...imageFiles(c));
 
+      // Banner videos (D3 follow-up): the demo's own, by their `demo/` key, unless a non-demo banner uses one.
+      const contentVideos = await tx.contentVideo.findMany({
+        where: { storageKey: { startsWith: 'demo/' } },
+        include: { _count: { select: { banners: true } } },
+      });
+      const freeVideos = contentVideos.filter((v) => v._count.banners === 0);
+      for (const v of contentVideos.filter((x) => !freeVideos.includes(x)))
+        result.kept.push(`content video ${v.storageKey} (used by a non-demo banner)`);
+      await tx.contentVideo.deleteMany({ where: { id: { in: freeVideos.map((v) => v.id) } } });
+      count('content videos', freeVideos.length);
+      for (const v of freeVideos) files.push({ key: v.storageKey, visibility: 'public' });
+
       // ---- Promotions ----
       count('promotions', (await tx.promotion.deleteMany({ where: { id: { in: promotionIds } } })).count);
 

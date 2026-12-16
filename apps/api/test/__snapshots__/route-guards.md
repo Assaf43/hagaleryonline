@@ -94,6 +94,7 @@
 | GET | /api/admin/content/promotion-sources | SameOriginGuard, AdminAuthGuard | content.manage |
 | GET | /api/admin/content/site | SameOriginGuard, AdminAuthGuard | content.manage |
 | PUT | /api/admin/content/site | SameOriginGuard, AdminAuthGuard | content.manage |
+| POST | /api/admin/content/videos | SameOriginGuard, AdminAuthGuard | content.manage |
 | GET | /api/admin/customers | SameOriginGuard, AdminAuthGuard | customers.view |
 | GET | /api/admin/customers/:id | SameOriginGuard, AdminAuthGuard | customers.view |
 | POST | /api/admin/customers/:id/codes | SameOriginGuard, AdminAuthGuard | club.manage |

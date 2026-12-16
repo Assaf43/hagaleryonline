@@ -10,8 +10,8 @@ import { sameSource } from './product-source.js';
 type Tx = Prisma.TransactionClient;
 
 /**
- * A promotion a product source may name (Phase 8 §9 "Promotion source"): automatic, on categories or products (never
- * the whole order) and not members-only. Whether it is live now is not checked on save: an ended or inactive one is
+ * A promotion a product source may name (Phase 8 §9 "Promotion source"): automatic or a sale price (D3), on categories
+ * or products (never the whole order) and not members-only. Whether it is live now is not checked on save: an ended or inactive one is
  * accepted and the row or grid just shows nothing (`promotionUsable`).
  */
 export function promotionSourceAllowed(promotion: {
@@ -20,7 +20,7 @@ export function promotionSourceAllowed(promotion: {
   membersOnly: boolean;
 }): boolean {
   return (
-    promotion.kind === DbPromotionKind.AUTOMATIC &&
+    (promotion.kind === DbPromotionKind.AUTOMATIC || promotion.kind === DbPromotionKind.SALE_PRICE) &&
     promotion.target !== DbPromotionTarget.ORDER &&
     !promotion.membersOnly
   );

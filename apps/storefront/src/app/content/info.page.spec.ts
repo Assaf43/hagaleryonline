@@ -85,6 +85,7 @@ describe('InfoPage', () => {
       shippingHtml: '',
       accessibilityCoordinator,
       announcement: null,
+      announcements: [],
       footerPages: [],
     });
 

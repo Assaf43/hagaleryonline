@@ -4,7 +4,7 @@
 import type { DemoData, DemoProduct } from '../demo-types.js';
 import { PRODUCTS } from '../../seed/seed-data.js';
 import { DEMO_ATTRIBUTE_VALUES, DEMO_CATEGORIES } from './categories.js';
-import { DEMO_BANNERS, DEMO_HOME, DEMO_LANDING } from './content.js';
+import { DEMO_BANNERS, DEMO_VIDEOS, DEMO_HOME, DEMO_LANDING } from './content.js';
 import { DEMO_CROSS_LINKS } from './cross-links.js';
 import { ACCESSORY_PRODUCTS } from './products-accessories.js';
 import { BEDROOM_PRODUCTS } from './products-bedroom.js';
@@ -39,6 +39,7 @@ export const DEMO: DemoData = {
   seedBestsellers: ['alba-corner-sofa', 'luna-armchair'],
   promotions: DEMO_PROMOTIONS,
   banners: DEMO_BANNERS,
+  videos: DEMO_VIDEOS,
   home: DEMO_HOME,
   landing: DEMO_LANDING,
 };

@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -8,12 +9,14 @@ import { MatSelectModule } from '@angular/material/select';
 import {
   CONTENT_LIMITS,
   HOME_PRODUCT_COUNTS,
+  HOME_PRODUCT_LAYOUTS,
   HOME_SECTION_LABELS_HE,
   type AdminBanner,
   type AdminCategory,
   type AdminPromotionSource,
   type AdminRoom,
   type HomeProductCount,
+  type HomeProductLayout,
   type ProductSource,
   type RelatedPick,
 } from '@hg/models';
@@ -40,17 +43,32 @@ export function promotionOptions(list: AdminPromotionSource[]): IdOption[] {
   return list.map((p) => ({ id: p.id, label: p.usable ? p.name : `${p.name} (לא פעיל כעת)` }));
 }
 
-/** Every category, sub-categories indented under their parent's depth. */
+/**
+ * Every category as a tree: each parent followed by its own sub-categories (indented), siblings in list order. The
+ * list comes sorted by sort order across levels, so a sub-category would otherwise land under an unrelated parent.
+ */
 export function categoryOptions(list: AdminCategory[]): IdOption[] {
-  const byId = new Map(list.map((c) => [c.id, c]));
-  const depth = (c: AdminCategory): number =>
-    c.parentId !== null && byId.has(c.parentId) ? 1 + depth(byId.get(c.parentId)!) : 0;
-  return list.map((c) => ({ id: c.id, label: `${'– '.repeat(depth(c))}${c.nameHe}${c.active ? '' : ' (מוסתרת)'}` }));
+  const ids = new Set(list.map((c) => c.id));
+  const children = new Map<number | null, AdminCategory[]>();
+  for (const c of list) {
+    const parent = c.parentId !== null && ids.has(c.parentId) ? c.parentId : null;
+    children.set(parent, [...(children.get(parent) ?? []), c]);
+  }
+  const out: IdOption[] = [];
+  const walk = (parent: number | null, depth: number) => {
+    for (const c of children.get(parent) ?? []) {
+      out.push({ id: c.id, label: `${'– '.repeat(depth)}${c.nameHe}${c.active ? '' : ' (מוסתרת)'}` });
+      walk(c.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
 }
 
 /**
- * Edit one home page section (spec §5): title, then the settings of its kind: hero banners (up to 5), category tiles
- * (2 to 8), a product row's source and count, banner pair (up to 4). Works on a copy; closes with the edited section
+ * Edit one home page section (spec §5, D3): title, then the settings of its kind: hero banners (up to 5, rotating),
+ * category tiles (2 to 8), the category strip (up to 12 types and the "חדש" / "מבצעים" tiles), a product row's source,
+ * count and layout, banner pair (up to 4). Works on a copy; closes with the edited section
  * or nothing. Settings are checked here, the API checks again.
  */
 @Component({
@@ -58,6 +76,7 @@ export function categoryOptions(list: AdminCategory[]): IdOption[] {
   imports: [
     FormsModule,
     MatButtonModule,
+    MatCheckboxModule,
     MatDialogModule,
     MatFormFieldModule,
     MatInputModule,
@@ -90,7 +109,7 @@ export function categoryOptions(list: AdminCategory[]): IdOption[] {
               title="באנרים"
               addLabel="הוספת באנר"
               emptyText="אין באנרים. יוצג הבאנר הקבוע של האתר."
-              hint="מוצג הבאנר הראשון ברשימה שפעיל כרגע. אם אין כזה, מוצג הבאנר הקבוע."
+              hint="כל הבאנרים ברשימה שפעילים כרגע מוצגים בזה אחר זה, בסדר הרשימה. אם אין כזה, מוצג הבאנר הקבוע."
               [options]="bannerOptions()"
               [max]="limits.heroBanners"
               [unavailable]="draft().unavailable.bannerIds"
@@ -130,6 +149,25 @@ export function categoryOptions(list: AdminCategory[]): IdOption[] {
               (idsChange)="categoryIds.set($event)"
             />
           }
+          @case ('category_strip') {
+            <hga-id-list-field
+              title="קטגוריות"
+              addLabel="הוספת קטגוריה"
+              emptyText="לא נבחרו קטגוריות: יוצגו כל סוגי הרהיטים שבתפריט."
+              [hint]="'עד ' + limits.stripCategoriesMax + ' קטגוריות, בסדר שבו הן מוצגות.'"
+              unavailableText="לא מוצגת באתר כרגע"
+              [options]="categoryChoices()"
+              [max]="limits.stripCategoriesMax"
+              [unavailable]="draft().unavailable.categoryIds"
+              [error]="errors()['categoryIds'] ?? ''"
+              [ids]="categoryIds()"
+              (idsChange)="categoryIds.set($event)"
+            />
+            <mat-checkbox [checked]="saleTile()" (change)="saleTile.set($event.checked)"
+              >אריח "מבצעים" (מוצג רק כשיש מוצרים במבצע)</mat-checkbox
+            >
+            <mat-checkbox [checked]="newTile()" (change)="newTile.set($event.checked)">אריח "חדש באתר"</mat-checkbox>
+          }
           @case ('products') {
             <hga-product-source-field
               [categories]="categoryChoices()"
@@ -149,6 +187,14 @@ export function categoryOptions(list: AdminCategory[]): IdOption[] {
               <mat-select [value]="count()" (selectionChange)="count.set($event.value)">
                 @for (n of counts; track n) {
                   <mat-option [value]="n">{{ n }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            <mat-form-field subscriptSizing="dynamic">
+              <mat-label>תצוגה</mat-label>
+              <mat-select [value]="layout()" (selectionChange)="layout.set($event.value)">
+                @for (l of layouts; track l) {
+                  <mat-option [value]="l">{{ layoutLabels[l] }}</mat-option>
                 }
               </mat-select>
             </mat-form-field>
@@ -177,6 +223,8 @@ export class HomeSectionDialog {
   protected readonly limits = CONTENT_LIMITS;
   protected readonly titleMax = CONTENT_LIMITS.title;
   protected readonly counts = HOME_PRODUCT_COUNTS;
+  protected readonly layouts = HOME_PRODUCT_LAYOUTS;
+  protected readonly layoutLabels: Record<HomeProductLayout, string> = { grid: 'רשת', row: 'שורה נגללת' };
 
   protected readonly draft = signal<HomeDraft>(this.data.draft);
   protected readonly title = signal(this.data.draft.titleHe ?? '');
@@ -184,12 +232,19 @@ export class HomeSectionDialog {
     this.data.draft.kind === 'hero' || this.data.draft.kind === 'banner_pair' ? [...this.data.draft.bannerIds] : [],
   );
   protected readonly categoryIds = signal<number[]>(
-    this.data.draft.kind === 'categories' ? [...this.data.draft.categoryIds] : [],
+    this.data.draft.kind === 'categories' || this.data.draft.kind === 'category_strip'
+      ? [...this.data.draft.categoryIds]
+      : [],
   );
+  protected readonly newTile = signal(this.data.draft.kind === 'category_strip' ? this.data.draft.newTile : true);
+  protected readonly saleTile = signal(this.data.draft.kind === 'category_strip' ? this.data.draft.saleTile : true);
   protected readonly source = signal<ProductSource>(
     this.data.draft.kind === 'products' ? this.data.draft.source : { kind: 'bestsellers' },
   );
   protected readonly count = signal<HomeProductCount>(this.data.draft.kind === 'products' ? this.data.draft.count : 4);
+  protected readonly layout = signal<HomeProductLayout>(
+    this.data.draft.kind === 'products' ? this.data.draft.layout : 'grid',
+  );
   protected readonly picks = signal<RelatedPick[]>([]);
   protected readonly loadingPicks = signal(false);
   protected readonly errors = signal<Record<string, string>>({});
@@ -199,7 +254,9 @@ export class HomeSectionDialog {
   protected readonly titleHint = computed(() =>
     this.draft().kind === 'rooms'
       ? 'האזור הזה מציג כל חדר בשמו. הכותרת כאן משמשת רק ברשימה.'
-      : 'מוצגת באתר מעל האזור, ובמסך הזה ברשימה.',
+      : this.draft().kind === 'category_strip' || this.draft().kind === 'newsletter'
+        ? 'משמשת רק ברשימה במסך הזה (ולקוראי מסך).'
+        : 'מוצגת באתר מעל האזור, ובמסך הזה ברשימה.',
   );
 
   protected readonly bannerOptions = computed<IdOption[]>(() =>
@@ -238,8 +295,17 @@ export class HomeSectionDialog {
       case 'categories':
         next = { ...base, titleHe, categoryIds: this.categoryIds() };
         break;
+      case 'category_strip':
+        next = {
+          ...base,
+          titleHe,
+          categoryIds: this.categoryIds(),
+          newTile: this.newTile(),
+          saleTile: this.saleTile(),
+        };
+        break;
       case 'products':
-        next = { ...base, titleHe, source: this.source(), count: this.count() };
+        next = { ...base, titleHe, source: this.source(), count: this.count(), layout: this.layout() };
         break;
       default:
         next = { ...base, titleHe };

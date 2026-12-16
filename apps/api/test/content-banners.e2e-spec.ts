@@ -10,11 +10,13 @@ import {
   type AdminBanner,
   type AdminBannerInput,
   type AdminContentImage,
+  type AdminContentVideo,
   type AuditPage,
   type OneTimeLink,
 } from '@hg/models';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/configure-app.js';
+import { testMp4 } from './../src/content/mp4-fixture.js';
 import { PrismaService } from './../src/prisma/prisma.service.js';
 import { acceptAndSignIn, ORIGIN, resetAdminData, signInOwnerAnd, type AdminBrowser } from './admin-session.js';
 
@@ -31,6 +33,9 @@ describe('Content images and banners (e2e)', () => {
   let service: AdminBrowser;
   const media = process.env.MEDIA_DIR!;
   const createdImages: number[] = [];
+  const createdVideos: number[] = [];
+  /** A tiny file with an MP4 header (`ftyp isom`); the API checks the header only. */
+  const mp4 = (width = 1920, height = 1080, opts: { rotate?: boolean } = {}) => testMp4(width, height, opts);
 
   const jpeg = (width: number, height: number) =>
     sharp({ create: { width, height, channels: 3, background: { r: 190, g: 170, b: 140 } } })
@@ -85,6 +90,9 @@ describe('Content images and banners (e2e)', () => {
 
   const cleanup = async () => {
     await prisma.banner.deleteMany({ where: { nameHe: { startsWith: 'ZZ' } } });
+    const videos = await prisma.contentVideo.findMany({ where: { id: { in: createdVideos } } });
+    await prisma.contentVideo.deleteMany({ where: { id: { in: createdVideos } } });
+    for (const v of videos) await rm(join(media, 'public', v.storageKey), { force: true });
     const rows = await prisma.contentImage.findMany({ where: { id: { in: createdImages } } });
     await prisma.contentImage.deleteMany({ where: { id: { in: createdImages } } });
     for (const row of rows) {
@@ -295,5 +303,80 @@ describe('Content images and banners (e2e)', () => {
     // A deleted banner is still named in the log.
     expect(deleted).toMatchObject({ entityLabel: 'ZZ מבצע סלון', after: null });
     expect(JSON.stringify(entries)).not.toMatch(/webp|avif|base64/);
+  });
+  it('stores a 16:9 MP4 banner video as uploaded, refuses other files and sizes, and plays it in the banner', async () => {
+    await service.agent
+      .post('/api/admin/content/videos')
+      .set('Origin', ORIGIN)
+      .attach('file', mp4(), 'loop.mp4')
+      .expect(403);
+    const bad = await editor.agent
+      .post('/api/admin/content/videos')
+      .set('Origin', ORIGIN)
+      .attach('file', await jpeg(1600, 900), 'loop.mp4')
+      .expect(400);
+    expect(bad.body).toMatchObject({ code: 'invalid', field: 'file', value: 'type' });
+    // Only a 16:9 video at least 1280 × 720 gets in: portrait (also a rotated one), square-ish and small are refused.
+    const refused = async (file: Buffer, value: string) => {
+      const r = await editor.agent
+        .post('/api/admin/content/videos')
+        .set('Origin', ORIGIN)
+        .attach('file', file, 'x.mp4');
+      expect(r.status).toBe(400);
+      expect(r.body).toMatchObject({ code: 'invalid', field: 'file', value });
+    };
+    await refused(mp4(2160, 3840), 'ratio');
+    await refused(mp4(1920, 1080, { rotate: true }), 'ratio');
+    await refused(mp4(1600, 1200), 'ratio');
+    await refused(mp4(2560, 1080), 'ratio');
+    await refused(mp4(960, 540), 'too_small');
+    await refused(mp4(0, 0), 'unreadable');
+
+    const res = await editor.agent
+      .post('/api/admin/content/videos')
+      .set('Origin', ORIGIN)
+      .attach('file', mp4(), 'loop.mp4');
+    expect(res.status).toBe(201);
+    const video = res.body as AdminContentVideo;
+    createdVideos.push(video.id);
+    expect(video.video.url).toMatch(/^\/media\/content\/videos\/[A-Za-z0-9_-]+\.mp4$/);
+    const row = await prisma.contentVideo.findUniqueOrThrow({ where: { id: video.id } });
+    expect(existsSync(join(media, 'public', row.storageKey))).toBe(true);
+    expect((await audit('content_video'))[0]).toMatchObject({
+      action: 'content.video.create',
+      entityId: String(video.id),
+    });
+
+    // A video banner is 16:9 everywhere: no phone photo, and a 16:9 photo.
+    const noMobile = await editor
+      .post('/content/banners', input({ nameHe: 'ZZ וידאו', videoId: video.id }))
+      .expect(400);
+    expect(noMobile.body).toMatchObject({ field: 'mobileImageId', value: 'video_mobile_photo' });
+    const wrongPhoto = await editor
+      .post('/content/banners', input({ nameHe: 'ZZ וידאו', videoId: video.id, mobileImageId: null }))
+      .expect(400);
+    expect(wrongPhoto.body).toMatchObject({ field: 'imageId', value: 'video_photo_ratio' });
+    const frame = await uploaded(2400, 1350);
+    const created = (
+      await editor
+        .post(
+          '/content/banners',
+          input({ nameHe: 'ZZ וידאו', videoId: video.id, mobileImageId: null, imageId: frame.id }),
+        )
+        .expect(201)
+    ).body as AdminBanner;
+    expect(created).toMatchObject({ videoId: video.id, video: { id: video.id, url: video.video.url } });
+    await editor
+      .post(
+        '/content/banners',
+        input({ nameHe: 'ZZ וידאו חסר', videoId: 999999, mobileImageId: null, imageId: frame.id }),
+      )
+      .expect(400);
+    // In use: the video row cannot go away.
+    await expect(prisma.contentVideo.delete({ where: { id: video.id } })).rejects.toThrow();
+    const cleared = (
+      await editor.put(`/content/banners/${created.id}`, { ...bodyOf(created), videoId: null }).expect(200)
+    ).body as AdminBanner;
+    expect(cleared).toMatchObject({ videoId: null, video: null });
   });
 });

@@ -1,9 +1,12 @@
 import type { ImageRef, ProductSource } from '@hg/models';
 import type { CatalogSnapshot, SnapshotCategory, SnapshotProduct } from '../catalog/catalog-snapshot.js';
 import { queryProducts } from '../catalog/product-query.js';
+import type { SaleRule } from '../promotions/sale-price.js';
 import {
   categoryTile,
+  hasSaleProducts,
   productSourceLink,
+  promotionLive,
   promotionUsable,
   resolveProductSource,
   sameSource,
@@ -247,6 +250,78 @@ describe('resolveProductSource', () => {
   });
 });
 
+describe('sale sources (D3)', () => {
+  const rule = (over: Partial<SaleRule> = {}): SaleRule => ({
+    id: 40,
+    percent: 20,
+    target: 'categories',
+    targetIds: [3],
+    startsAt: null,
+    endsAt: null,
+    ...over,
+  });
+  const v = (id: number, price: number, compareAtPrice: number | null) => ({
+    ...product(1, 1).variants[0]!,
+    id,
+    sku: `S-${id}`,
+    price,
+    compareAtPrice,
+  });
+  // 6: one compare-at variant (2,000 → 1,500) and one regular 1,200 (B4); 7: a sale that rounds to 0 ₪ off.
+  const withSale: CatalogSnapshot = {
+    ...snapshot,
+    products: [
+      ...snapshot.products,
+      product(6, 1, { variants: [v(60, 150_000, 200_000), v(61, 120_000, null)] }),
+      product(7, 2, { variants: [v(70, 400, null)] }),
+    ],
+  };
+  const sale = (rules: SaleRule[], limit = 12) =>
+    resolveProductSource(withSale, { kind: 'sale' }, { limit, now: NOW, promotions: [], saleRules: rules });
+
+  it('`sale` lists products with a displayed discount, the biggest percent first, priced from discounted variants', () => {
+    // Product 6: 25% (compare-at); products 3 and 5 (armchairs): 20% sale.
+    const cards = sale([rule()]);
+    expect(cards.map((c) => c.id)).toEqual([6, 3, 5]);
+    expect(cards[0]).toMatchObject({ priceFrom: 150_000, struckFrom: 200_000, discountPercent: 25 });
+    expect(sale([rule()], 1).map((c) => c.id)).toEqual([6]);
+    expect(sale([]).map((c) => c.id)).toEqual([6]);
+  });
+
+  it('a sale that takes nothing off (rounds to 0 ₪) is not a sale', () => {
+    expect(sale([rule({ target: 'products', targetIds: [7], percent: 1 })]).map((c) => c.id)).toEqual([6]);
+  });
+
+  it('a sale-price promotion source gives its targets while the rule is live, nothing once it is gone', () => {
+    const live = resolveProductSource(
+      withSale,
+      { kind: 'promotion', id: 40 },
+      { limit: 12, now: NOW, promotions: [], saleRules: [rule()] },
+    );
+    expect(live.map((c) => c.id)).toEqual([3, 5]);
+    expect(live[0]).toMatchObject({ discountPercent: 20 });
+    const ended = resolveProductSource(
+      withSale,
+      { kind: 'promotion', id: 40 },
+      { limit: 12, now: NOW, promotions: [], saleRules: [] },
+    );
+    expect(ended).toEqual([]);
+  });
+
+  it('promotionLive: a live sale rule or a usable automatic promotion', () => {
+    expect(promotionLive(40, [], [rule()], NOW)).toBe(true);
+    expect(promotionLive(40, [], [], NOW)).toBe(false);
+    expect(promotionLive(7, [promotion()], [], NOW)).toBe(true);
+    expect(promotionLive(7, [promotion({ endsAt: daysAgo(1) })], [], NOW)).toBe(false);
+  });
+
+  it('hasSaleProducts', () => {
+    expect(hasSaleProducts(snapshot, [])).toBe(false);
+    expect(hasSaleProducts(snapshot, [rule()])).toBe(true);
+    expect(hasSaleProducts(withSale, [])).toBe(true);
+  });
+});
+
 describe('productSourceLink', () => {
   it('links categories and rooms that are shown, nothing else', () => {
     expect(productSourceLink(snapshot, { kind: 'category', id: 2 })).toBe('/category/corner-sofas');
@@ -254,6 +329,8 @@ describe('productSourceLink', () => {
     expect(productSourceLink(snapshot, { kind: 'category', id: 4 })).toBeNull();
     expect(productSourceLink(snapshot, { kind: 'category', id: 99 })).toBeNull();
     expect(productSourceLink(snapshot, { kind: 'bestsellers' })).toBeNull();
+    expect(productSourceLink(snapshot, { kind: 'sale' })).toBe('/sale');
+    expect(productSourceLink(snapshot, { kind: 'newest' })).toBe('/new');
     expect(productSourceLink(snapshot, { kind: 'promotion', id: 7 })).toBeNull();
     expect(productSourceLink(snapshot, { kind: 'manual', productIds: [1] })).toBeNull();
   });

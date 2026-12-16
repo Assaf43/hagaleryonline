@@ -56,6 +56,11 @@
   --black-a45: rgb(0 0 0 / 45%);
   --black-a50: rgb(0 0 0 / 50%);
   --black-a65: rgb(0 0 0 / 65%);
+  --black-a0: rgb(0 0 0 / 0%);
+
+  // Alpha white (light scrim on photos, D3)
+  --white-a0: rgb(255 255 255 / 0%);
+  --white-a85: rgb(255 255 255 / 85%);
 
   // Type sizes
   --text-12: 12px;
@@ -71,6 +76,7 @@
   --text-36: 36px;
   --text-40: 40px;
   --text-48: 48px;
+  --text-56: 56px;
 
   // Spacing
   --size-4: 4px;
@@ -94,5 +100,6 @@
   --ms-200: 200ms;
   --ms-320: 320ms;
   --ms-350: 350ms;
+  --ms-800: 800ms;
   --curve-standard: cubic-bezier(0.2, 0, 0, 1);
 }

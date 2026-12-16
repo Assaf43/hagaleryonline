@@ -45,9 +45,9 @@ export const SORT_LABELS: Record<ProductSort, string> = {
   newest: 'חדש באתר',
 };
 
-export function emptyState(): ListingState {
+export function emptyState(defaultSort: ProductSort = 'recommended'): ListingState {
   return {
-    sort: 'recommended',
+    sort: defaultSort,
     page: 1,
     ranges: { price: none(), width: none(), depth: none() },
     delivery: [],
@@ -55,9 +55,15 @@ export function emptyState(): ListingState {
   };
 }
 
-/** Reads the URL query. Anything malformed is ignored rather than failing the page. */
-export function parseListing(query: Record<string, string | string[] | undefined>): ListingState {
-  const state = emptyState();
+/**
+ * Reads the URL query. Anything malformed is ignored rather than failing the page. `defaultSort` is the page's own
+ * order when the URL names none (`/new` lists the newest first, D3).
+ */
+export function parseListing(
+  query: Record<string, string | string[] | undefined>,
+  defaultSort: ProductSort = 'recommended',
+): ListingState {
+  const state = emptyState(defaultSort);
   const one = (key: string) => {
     const v = query[key];
     return Array.isArray(v) ? v[0] : v;
@@ -85,8 +91,8 @@ export function parseListing(query: Record<string, string | string[] | undefined
   return state;
 }
 
-/** The URL query for a state; defaults are left out so URLs stay short. */
-export function toUrlParams(state: ListingState): Record<string, string> {
+/** The URL query for a state; defaults (the page's own sort too) are left out so URLs stay short. */
+export function toUrlParams(state: ListingState, defaultSort: ProductSort = 'recommended'): Record<string, string> {
   const params: Record<string, string> = {};
   for (const [code, values] of Object.entries(state.attributes)) if (values.length) params[code] = values.join(',');
   for (const [key, [minKey, maxKey]] of Object.entries(RANGE_PARAMS) as [RangeKey, [string, string]][]) {
@@ -95,7 +101,7 @@ export function toUrlParams(state: ListingState): Record<string, string> {
     if (max !== null) params[maxKey] = String(max);
   }
   if (state.delivery.length) params['delivery'] = state.delivery.join(',');
-  if (state.sort !== 'recommended') params['sort'] = state.sort;
+  if (state.sort !== defaultSort) params['sort'] = state.sort;
   if (state.page > 1) params['page'] = String(state.page);
   return params;
 }
@@ -103,10 +109,11 @@ export function toUrlParams(state: ListingState): Record<string, string> {
 /** Query of GET /api/products for one page. Prices go to the API in agorot. */
 export function toApiParams(
   state: ListingState,
-  scope: { category?: string; room?: string; q?: string },
+  scope: { category?: string; room?: string; q?: string; onSale?: boolean },
   page: number,
 ): Record<string, string> {
   const params: Record<string, string> = { pageSize: String(PAGE_SIZE), page: String(page) };
+  if (scope.onSale) params['onSale'] = '1';
   if (scope.category) params['category'] = scope.category;
   if (scope.room) params['room'] = scope.room;
   if (scope.q) params['q'] = scope.q;

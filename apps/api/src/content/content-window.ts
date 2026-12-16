@@ -33,6 +33,17 @@ export function currentAnnouncement<T extends Windowed & { id: number; sortOrder
   return best;
 }
 
+/**
+ * Every live announcement in bar order (D3: they rotate): the order `currentAnnouncement` picks by, so the first is
+ * the one it returns.
+ */
+export function liveAnnouncements<T extends Windowed & { id: number; sortOrder: number }>(
+  rows: readonly T[],
+  now: Date,
+): T[] {
+  return rows.filter((row) => isLive(row, now)).sort((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0));
+}
+
 /** True when `a` wins over `b`. */
 function before(a: Windowed & { id: number; sortOrder: number }, b: Windowed & { id: number; sortOrder: number }) {
   if (a.sortOrder !== b.sortOrder) return a.sortOrder < b.sortOrder;

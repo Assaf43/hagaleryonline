@@ -1,4 +1,5 @@
 import type { Facet } from '@hg/models';
+import type { MenuData } from '../layout/menu-data';
 import { deliveryBadge, deliveryText, formatPrice, productCount } from '../core/format';
 import {
   activeChips,
@@ -12,6 +13,7 @@ import {
   toggleDelivery,
   toggleValue,
 } from './listing-state';
+import { listingDefaultSort, listingHeading, listingPath, listingScope } from './listing-heading';
 
 const colorFacet: Facet = {
   code: 'color',
@@ -93,6 +95,28 @@ describe('listing state in the URL (CAT-08)', () => {
     const chips = activeChips(state, [colorFacet]);
     expect(chips.map((c) => c.label)).toEqual(['מחיר עד 5000 ₪', 'רוחב 220–300 ס״מ', 'בז׳', 'במלאי']);
     expect(filterCount(chips[2].without)).toBe(filterCount(state) - 1);
+  });
+});
+
+describe('/sale and /new listings (D3)', () => {
+  const menu = { rooms: () => [], pathTo: () => [] } as unknown as Pick<MenuData, 'rooms' | 'pathTo'>;
+
+  it('/sale asks the API for products on sale and has its own heading', () => {
+    const scope = listingScope('sale', '', '');
+    expect(toApiParams(parseListing({}), scope, 1)).toEqual({ pageSize: '24', page: '1', onSale: '1' });
+    expect(listingPath('sale', scope)).toBe('/sale');
+    expect(listingHeading('sale', scope, '', menu)?.title).toBe('מבצעים');
+  });
+
+  it('/new lists the newest first without putting the sort in the URL', () => {
+    const sort = listingDefaultSort('new');
+    const state = parseListing({}, sort);
+    expect(state.sort).toBe('newest');
+    expect(toApiParams(state, listingScope('new', '', ''), 1)['sort']).toBe('newest');
+    expect(toUrlParams(state, sort)).toEqual({});
+    expect(toUrlParams(setSort(state, 'recommended'), sort)).toEqual({ sort: 'recommended' });
+    expect(listingHeading('new', {}, '', menu)?.title).toBe('חדש באתר');
+    expect(listingDefaultSort('category')).toBe('recommended');
   });
 });
 

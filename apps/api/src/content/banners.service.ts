@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { AdminBanner, AdminBannerInput } from '@hg/models';
+import type { AdminBanner, AdminBannerInput, BannerOverlay } from '@hg/models';
 import { AuditService } from '../audit/audit.service.js';
 import { CacheStore } from '../cache/cache-store.js';
 import { HomeSectionKind, type Banner, type Prisma } from '../generated/prisma/client.js';
@@ -7,10 +7,12 @@ import { StorageProvider } from '../media/storage.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuditView } from '../shipping/shipping-audit.js';
 import { recordContentChange, type ContentMeta } from './content-audit.js';
-import { bannerImages, contentImageRef, type BannerWithImages } from './content-image-ref.js';
-import { bannerInUse, conflict, invalid, notFound } from './content-errors.js';
+import { videoRef } from './content-videos.service.js';
+import { bannerImages, contentImageRef, DB_OVERLAY, OVERLAY, type BannerWithImages } from './content-image-ref.js';
+import { bannerInUse, conflict, invalid, notFound, videoRule } from './content-errors.js';
 import { CONTENT_CACHE_PREFIX } from './content.service.js';
 import { bannerIdsOf, homeSectionName, KIND, storedConfig } from './home/home-config.js';
+import { isSixteenNine } from './video-check.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -132,7 +134,10 @@ export class BannersService {
       image: contentImageRef(this.storage, row.image, row.altHe),
       mobileImageId: row.mobileImageId,
       mobileImage: row.mobileImage ? contentImageRef(this.storage, row.mobileImage, row.altHe) : null,
+      videoId: row.videoId,
+      video: row.video ? videoRef(this.storage, row.video) : null,
       altHe: row.altHe,
+      overlay: OVERLAY[row.overlay],
       active: row.active,
       startsAt: iso(row.startsAt),
       endsAt: iso(row.endsAt),
@@ -142,16 +147,30 @@ export class BannersService {
   }
 }
 
-/** Both photos must be content photos that exist (400 `invalid` on the field otherwise). */
+/** Both photos (and the video, when given) must be content files that exist (400 `invalid` on the field otherwise). */
 async function checkImages(tx: Tx, input: AdminBannerInput): Promise<void> {
   const ids = input.mobileImageId === null ? [input.imageId] : [input.imageId, input.mobileImageId];
-  const rows = await tx.contentImage.findMany({ where: { id: { in: ids } }, select: { id: true } });
-  const found = new Set(rows.map((i) => i.id));
-  if (!found.has(input.imageId)) throw invalid('imageId');
+  const rows = await tx.contentImage.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, width: true, height: true },
+  });
+  const found = new Map(rows.map((i) => [i.id, i]));
+  const image = found.get(input.imageId);
+  if (!image) throw invalid('imageId');
   if (input.mobileImageId !== null && !found.has(input.mobileImageId)) throw invalid('mobileImageId');
+  if (input.videoId == null) return;
+  if (!(await tx.contentVideo.findUnique({ where: { id: input.videoId }, select: { id: true } }))) {
+    throw invalid('videoId');
+  }
+  // A video banner is 16:9 on every screen: its photo (shown until the video plays) is 16:9 too, and there is no
+  // separate phone photo.
+  if (input.mobileImageId !== null) throw videoRule('mobileImageId', 'video_mobile_photo');
+  if (!isSixteenNine(image.width, image.height)) throw videoRule('imageId', 'video_photo_ratio');
 }
 
 const iso = (d: Date | null) => d?.toISOString() ?? null;
+const OVERLAY_HE: Record<BannerOverlay, string> = { none: 'ללא', light: 'טקסט בהיר', dark: 'טקסט כהה' };
+
 const yesNo = (b: boolean) => (b ? 'כן' : 'לא');
 
 function bannerData(input: AdminBannerInput) {
@@ -163,7 +182,9 @@ function bannerData(input: AdminBannerInput) {
     linkUrl: input.linkUrl,
     imageId: input.imageId,
     mobileImageId: input.mobileImageId,
+    videoId: input.videoId ?? null,
     altHe: input.altHe,
+    overlay: DB_OVERLAY[input.overlay ?? 'none'],
     active: input.active,
     startsAt: input.startsAt === null ? null : new Date(input.startsAt),
     endsAt: input.endsAt === null ? null : new Date(input.endsAt),
@@ -180,7 +201,9 @@ function bannerAudit(row: Banner): AuditView {
     קישור: row.linkUrl,
     תמונה: `#${row.imageId}`,
     'תמונה לנייד': row.mobileImageId === null ? '' : `#${row.mobileImageId}`,
+    סרטון: row.videoId === null ? '' : `#${row.videoId}`,
     'טקסט חלופי': row.altHe,
+    'טקסט על התמונה': OVERLAY_HE[OVERLAY[row.overlay]],
     פעיל: yesNo(row.active),
     התחלה: iso(row.startsAt) ?? '',
     סיום: iso(row.endsAt) ?? '',

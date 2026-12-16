@@ -1,7 +1,12 @@
 @if (products().length) {
-  <section class="row" [attr.aria-label]="title()">
+  <section class="row" [attr.aria-labelledby]="title() ? headingId() : null">
     <div class="head">
-      <h2 class="title">{{ title() }}</h2>
+      @if (title()) {
+        <h2 class="title" [id]="headingId()">{{ title() }}</h2>
+      }
+      @if (link(); as l) {
+        <a class="all" [routerLink]="l">לכל המוצרים</a>
+      }
       <div class="nav">
         <button type="button" class="icon-btn" [disabled]="atStart()" (click)="scroll(-1)" aria-label="הקודם">
           <svg lucideChevronLeft class="flip-rtl" aria-hidden="true"></svg>

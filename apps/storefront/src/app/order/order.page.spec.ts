@@ -106,6 +106,7 @@ describe('OrderPage', () => {
         shippingHtml: '',
         accessibilityCoordinator: null,
         announcement: null,
+        announcements: [],
         footerPages: [],
       });
     }

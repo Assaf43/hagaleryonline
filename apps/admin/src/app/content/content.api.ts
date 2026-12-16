@@ -7,6 +7,7 @@ import type {
   AdminBanner,
   AdminBannerInput,
   AdminContentImage,
+  AdminContentVideo,
   AdminFaqGroup,
   AdminFaqGroupInput,
   AdminHome,
@@ -104,6 +105,13 @@ export class ContentApi {
     const body = new FormData();
     body.append('file', file);
     return this.http.post<AdminContentImage>(`${BASE}/images`, body, { reportProgress: true, observe: 'events' });
+  }
+
+  /** Upload progress events, then the stored banner video (multipart field `file`). */
+  uploadVideo(file: File): Observable<HttpEvent<AdminContentVideo>> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<AdminContentVideo>(`${BASE}/videos`, body, { reportProgress: true, observe: 'events' });
   }
 
   home() {

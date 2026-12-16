@@ -4,6 +4,7 @@ import { CONTENT_IMAGE } from '@hg/models';
 import { copyKey, defaultWidth, ImageRejected, processImage } from '../media/image-processor.js';
 import { imageFiles, originalKey } from '../media/image-urls.js';
 import type { StorageProvider } from '../media/storage.js';
+import { bannerVideoProblem } from '../content/video-check.js';
 
 export type DemoImageKind = 'product' | 'content';
 
@@ -138,4 +139,62 @@ export async function storeDemoImages(
 /** Deletes the files of stored demo photos; a failure is ignored (it leaves only orphan files under `demo/`). */
 export async function removeDemoImages(storage: StorageProvider, images: StoredDemoImage[]): Promise<void> {
   await storage.remove(images.flatMap(demoImageFiles)).catch(() => undefined);
+}
+
+/** A demo banner video stored before the `load` transaction (D3 follow-up). */
+export interface StoredDemoVideo {
+  id: string;
+  storageKey: string;
+  bytes: number;
+}
+
+/** Storage key of a demo banner video: under `demo/`, so `remove` finds it by the marker. */
+export const demoVideoKey = (videoId: string) => `demo/videos/${videoId}.mp4`;
+
+/** Where each video id is in `<sourceDir>/videos/` (`<id>.mp4`); missing files refuse with the `fetch` hint. */
+export async function locateDemoVideos(sourceDir: string, ids: readonly string[]): Promise<Map<string, string>> {
+  const videosDir = join(sourceDir, 'videos');
+  let names: string[] = [];
+  try {
+    names = await readdir(videosDir);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  const missing = ids.filter((id) => !names.includes(`${id}.mp4`));
+  if (missing.length > 0)
+    throw new Error(
+      `${missing.length} demo video(s) missing in ${videosDir}: ${missing.join(', ')}. Run \`demo-catalog fetch\` first.`,
+    );
+  return new Map(ids.map((id) => [id, join(videosDir, `${id}.mp4`)]));
+}
+
+/** Stores the videos as they are (public, `video/mp4`); a failure removes the ones this call stored. */
+export async function storeDemoVideos(
+  storage: StorageProvider,
+  files: Map<string, string>,
+): Promise<Map<string, StoredDemoVideo>> {
+  const stored = new Map<string, StoredDemoVideo>();
+  try {
+    for (const [id, path] of files) {
+      const bytes = await readFile(path);
+      const problem = bannerVideoProblem(bytes);
+      if (problem)
+        throw new Error(
+          `Demo video ${id} cannot be a banner video (${problem}: an MP4, 16:9, at least 1280 × 720) (${path})`,
+        );
+      const storageKey = demoVideoKey(id);
+      await storage.put(storageKey, bytes, 'public');
+      stored.set(id, { id, storageKey, bytes: bytes.length });
+    }
+  } catch (e) {
+    await removeDemoVideos(storage, [...stored.values()]);
+    throw e;
+  }
+  return stored;
+}
+
+export async function removeDemoVideos(storage: StorageProvider, videos: readonly StoredDemoVideo[]): Promise<void> {
+  await storage
+    .remove(videos.map((v) => ({ key: v.storageKey, visibility: 'public' as const })))
+    .catch(() => undefined);
 }

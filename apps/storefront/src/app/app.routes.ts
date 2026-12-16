@@ -34,6 +34,18 @@ export const routes: Routes = [
     resolve: { ready: listingPrefetch },
   },
   {
+    path: 'sale',
+    loadComponent: () => import('./catalog/listing.page').then((m) => m.ListingPage),
+    data: { kind: 'sale' },
+    resolve: { ready: listingPrefetch },
+  },
+  {
+    path: 'new',
+    loadComponent: () => import('./catalog/listing.page').then((m) => m.ListingPage),
+    data: { kind: 'new' },
+    resolve: { ready: listingPrefetch },
+  },
+  {
     path: 'product/:slug',
     loadComponent: () => import('./catalog/product.page').then((m) => m.ProductPage),
     resolve: { ready: productPrefetch },

@@ -44,6 +44,9 @@ export const CHOOSE_OPTIONS_HE = 'לבחירת אפשרויות';
             <hg-responsive-image [image]="p.hoverImage" [sizes]="sizes()" fit="cover" [decorative]="true" />
           </div>
         }
+        <!-- The photo's own link (D3): the same page as the title, out of the tab order and hidden from screen readers;
+             it lets the room photo show only while the pointer is over the photo. -->
+        <a class="media-link" [routerLink]="['/product', p.slug]" tabindex="-1" aria-hidden="true"></a>
         <span class="corner corner-start">
           <hg-favorite-button class="on-photo" [productId]="p.id" [productName]="p.modelName" />
           <!-- Measured regular → sale: hidden when the member price wins, which strikes the sale price. -->
@@ -168,7 +171,8 @@ export const CHOOSE_OPTIONS_HE = 'לבחירת אפשרויות';
         transition: opacity var(--duration-media) var(--ease);
       }
 
-      .card:hover .hover-photo {
+      // Only over the photo (or its button), not over the text under it (D3).
+      .card:has(.media:hover, .photo-button:hover) .hover-photo {
         opacity: 1;
       }
 
@@ -176,7 +180,7 @@ export const CHOOSE_OPTIONS_HE = 'לבחירת אפשרויות';
       .photo-button {
         display: inline-flex;
         position: absolute;
-        z-index: 2;
+        z-index: 3;
         inset-block-start: calc(100cqi - var(--space-3) - var(--photo-button-height));
         inset-inline: var(--space-3);
         justify-content: center;
@@ -192,7 +196,7 @@ export const CHOOSE_OPTIONS_HE = 'לבחירת אפשרויות';
         transition: opacity var(--duration-base) var(--ease);
       }
 
-      .card:hover .photo-button,
+      .card:has(.media:hover, .photo-button:hover) .photo-button,
       .card:focus-within .photo-button {
         opacity: 1;
       }
@@ -205,10 +209,17 @@ export const CHOOSE_OPTIONS_HE = 'לבחירת אפשרויות';
       }
     }
 
-    // Tags in the photo corners, above the link that covers the whole card.
+    // Over the photo and above the title link's cover (which comes later in the card), under the corner tags and the heart.
+    .media-link {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+    }
+
+    // Tags in the photo corners, above the links that cover the card and the photo.
     .corner {
       position: absolute;
-      z-index: 1;
+      z-index: 2;
       inset-block-start: var(--space-3);
       display: flex;
       flex-direction: column;

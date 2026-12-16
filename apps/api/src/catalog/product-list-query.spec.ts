@@ -31,6 +31,12 @@ describe('parseProductListQuery', () => {
     });
   });
 
+  it('onSale=1 or true is the /sale filter (D3); anything else is a 400', () => {
+    expect(parseProductListQuery({ onSale: '1' })).toEqual({ onSale: true });
+    expect(parseProductListQuery({ onSale: 'true' })).toEqual({ onSale: true });
+    expect(() => parseProductListQuery({ onSale: 'yes' })).toThrow(BadRequestException);
+  });
+
   it('accepts an empty query', () => {
     expect(parseProductListQuery({})).toEqual({});
   });

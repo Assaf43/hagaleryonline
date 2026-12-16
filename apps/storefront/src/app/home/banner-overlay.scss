@@ -1,0 +1,52 @@
+// Banner text on the photo (D3, decision 120): the photo fills the box and the text sits on a scrim at the bottom
+// start, so it keeps AA contrast on any photo. `.text-light` = light text on a dark scrim, `.text-dark` the reverse.
+
+.on-photo {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: var(--banner-radius);
+  background: var(--color-surface-alt);
+}
+
+.overlay {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: 1;
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  padding: var(--space-8) var(--space-5) var(--space-5);
+  pointer-events: none;
+}
+
+.text-light .overlay {
+  background: var(--banner-scrim-dark);
+  color: var(--color-photo-text-light);
+}
+
+.text-dark .overlay {
+  background: var(--banner-scrim-light);
+  color: var(--color-photo-text-dark);
+}
+
+.overlay-headline {
+  margin: 0;
+  font-size: var(--font-banner);
+  line-height: 1.1;
+  color: inherit;
+  max-inline-size: 18ch;
+}
+
+.overlay-subline {
+  margin: 0;
+  font-size: var(--font-h3);
+  max-inline-size: 40ch;
+}
+
+@media (width >= 1024px) {
+  .overlay {
+    padding: var(--space-8) var(--space-7) var(--space-7);
+  }
+}

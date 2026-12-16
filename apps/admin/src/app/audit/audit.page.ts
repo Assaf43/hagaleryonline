@@ -25,6 +25,7 @@ const READABLE = new Set([
   'faq_group',
   'banner',
   'content_image',
+  'content_video',
   'home_page',
   'landing_page',
 ]);

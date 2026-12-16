@@ -1,11 +1,34 @@
 import { BRAND } from '@hg/models';
 import type { MenuData } from '../layout/menu-data';
 
-export type ListingKind = 'category' | 'room' | 'search';
+import type { ProductSort } from '@hg/models';
+
+export type ListingKind = 'category' | 'room' | 'search' | 'sale' | 'new';
 export interface ListingScope {
   category?: string;
   room?: string;
   q?: string;
+  /** `/sale`: products with a struck price (compare-at or a sale price, D3). */
+  onSale?: boolean;
+}
+
+/** The API scope of a listing page from its route: a slug, the search text, or the whole catalog (`/sale`, `/new`). */
+export function listingScope(kind: ListingKind, slug: string, q: string): ListingScope {
+  if (kind === 'search') return { q };
+  if (kind === 'sale') return { onSale: true };
+  if (kind === 'new') return {};
+  return { [kind]: slug };
+}
+
+/** The page's own order: `/new` lists the newest first; every other listing the recommended order. */
+export function listingDefaultSort(kind: ListingKind): ProductSort {
+  return kind === 'new' ? 'newest' : 'recommended';
+}
+
+/** The page's path without a query (canonical). */
+export function listingPath(kind: ListingKind, scope: ListingScope): string {
+  if (kind === 'search' || kind === 'sale' || kind === 'new') return `/${kind}`;
+  return `/${kind}/${kind === 'room' ? scope.room : scope.category}`;
 }
 
 export interface Heading {
@@ -27,6 +50,22 @@ export function listingHeading(
   menu: Pick<MenuData, 'rooms' | 'pathTo'>,
 ): Heading | null {
   const home = { label: 'דף הבית', link: ['/'] };
+  if (kind === 'sale') {
+    return {
+      title: 'מבצעים',
+      description: `כל המוצרים במבצע ב-${BRAND.name}: מחירים מוזלים, מידות מלאות לכל דגם ומשלוח עד הבית.`,
+      crumbs: [home, { label: 'מבצעים', link: null }],
+      links: [],
+    };
+  }
+  if (kind === 'new') {
+    return {
+      title: 'חדש באתר',
+      description: `הדגמים החדשים ב-${BRAND.name}: מידות מלאות לכל דגם ומשלוח עד הבית.`,
+      crumbs: [home, { label: 'חדש באתר', link: null }],
+      links: [],
+    };
+  }
   if (kind === 'search') {
     const q = query;
     return {

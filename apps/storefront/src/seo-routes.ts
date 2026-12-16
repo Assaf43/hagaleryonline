@@ -20,6 +20,8 @@ export function buildSitemapXml(data: SitemapData, origin: string): string {
     ...data.rooms.map((r) => url(`/room/${r.slug}`)),
     ...data.categories.map((c) => url(`/category/${c.slug}`)),
     ...data.products.map((p) => url(`/product/${p.slug}`, p.updatedAt.slice(0, 10))),
+    url('/sale'),
+    url('/new'),
     url('/sizing-guide'),
     url('/faq'),
     ...data.infoPages.map((p) => url(`/info/${p.slug}`, p.updatedAt.slice(0, 10))),

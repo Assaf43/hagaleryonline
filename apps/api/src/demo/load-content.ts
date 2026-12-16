@@ -15,11 +15,12 @@ import {
   type Prisma,
 } from '../generated/prisma/client.js';
 import { parseBannerInput, parseHomeInput, parseLandingInput } from '../content/content-admin-input.js';
+import { DB_OVERLAY } from '../content/content-image-ref.js';
 import { checkProductSource } from '../content/product-source-check.js';
 import { configJson, DB_KIND, KIND } from '../content/home/home-config.js';
 import { parsePromotionInput } from '../promotions/promotions-admin-input.js';
 import { DEMO, demoVariantSkus } from './data/index.js';
-import type { StoredDemoImage } from './demo-images.js';
+import type { StoredDemoImage, StoredDemoVideo } from './demo-images.js';
 import type {
   DemoCreatedIds,
   DemoData,
@@ -55,6 +56,14 @@ export function contentPhotoIds(data: DemoData = DEMO): string[] {
   ];
 }
 
+/** Video ids the banners use (D3 follow-up), each once; every one must be in `data.videos`. */
+export function contentVideoIds(data: DemoData = DEMO): string[] {
+  const ids = [...new Set(data.banners.flatMap((b) => (b.video ? [b.video] : [])))];
+  for (const id of ids)
+    if (!data.videos.some((v) => v.id === id)) throw new Error(`Demo banner video ${id} is not in the video list`);
+  return ids;
+}
+
 /** Every content photo must be in the manifest, for the banner / landing page and the screen size that uses it. */
 export function checkContentManifest(manifest: readonly DemoPhoto[], data: DemoData = DEMO): void {
   const byId = new Map(manifest.map((p) => [p.id, p]));
@@ -88,6 +97,7 @@ export async function loadContent(
   ctx: DemoLoadContext,
   tx: Tx,
   images: Map<string, StoredDemoImage>,
+  videos: Map<string, StoredDemoVideo> = new Map(),
 ): Promise<ContentLoadResult> {
   const data = ctx.data ?? DEMO;
   const now = ctx.now.getTime();
@@ -177,6 +187,15 @@ export async function loadContent(
   }
   const imageId = (id: string | undefined) => (id === undefined ? null : imageIds.get(id)!);
 
+  // ---- Banner videos (files stored before the transaction; found again by their `demo/` key on remove) ----
+  const videoIds = new Map<string, number>();
+  for (const id of contentVideoIds(data)) {
+    const video = videos.get(id);
+    if (!video) throw new Error(`Demo video ${id} was not stored`);
+    const row = await tx.contentVideo.create({ data: { storageKey: video.storageKey, bytes: video.bytes } });
+    videoIds.set(id, row.id);
+  }
+
   // ---- Banners (spec §4.4): always live while the demo is loaded ----
   const bannerIds = new Map<string, number>();
   for (const b of data.banners) {
@@ -189,7 +208,9 @@ export async function loadContent(
         linkUrl: b.linkUrl,
         imageId: imageId(b.photo),
         mobileImageId: imageId(b.mobilePhoto),
+        videoId: b.video === undefined ? null : videoIds.get(b.video)!,
         altHe: b.altHe,
+        overlay: b.overlay ?? 'none',
         active: true,
         startsAt: null,
         endsAt: null,
@@ -204,7 +225,9 @@ export async function loadContent(
         linkUrl: input.linkUrl,
         imageId: input.imageId,
         mobileImageId: input.mobileImageId,
+        videoId: input.videoId ?? null,
         altHe: input.altHe,
+        overlay: DB_OVERLAY[input.overlay ?? 'none'],
         active: true,
       },
     });
@@ -216,6 +239,7 @@ export async function loadContent(
     switch (s.kind) {
       case 'bestsellers':
       case 'newest':
+      case 'sale':
         return { kind: s.kind };
       case 'category':
         return { kind: s.kind, id: (await idBySlug(tx, 'category', [s.slug]))[0] };
@@ -259,13 +283,23 @@ export async function loadContent(
         break;
       case 'trust':
       case 'rooms':
+      case 'room_cards':
+      case 'newsletter':
         raw.push(base);
+        break;
+      case 'category_strip':
+        raw.push({
+          ...base,
+          categoryIds: await idBySlug(tx, 'category', s.categorySlugs),
+          newTile: s.newTile,
+          saleTile: s.saleTile,
+        });
         break;
       case 'categories':
         raw.push({ ...base, categoryIds: await idBySlug(tx, 'category', s.categorySlugs) });
         break;
       case 'products':
-        raw.push({ ...base, count: s.count, source: await source(s.source) });
+        raw.push({ ...base, count: s.count, layout: s.layout ?? 'grid', source: await source(s.source) });
         break;
     }
   }

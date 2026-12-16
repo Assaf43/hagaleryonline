@@ -1,16 +1,26 @@
-import { CONTENT_LIMITS, type AdminBanner, type AdminBannerInput, type AdminContentImage } from '@hg/models';
+import {
+  CONTENT_LIMITS,
+  type AdminBanner,
+  type AdminBannerInput,
+  type AdminContentImage,
+  type AdminContentVideo,
+  type BannerOverlay,
+} from '@hg/models';
 import { endFields, israelEndToUtc, israelStartToUtc, startFields } from '../core/israel-time';
 
 export interface BannerForm {
   nameHe: string;
   headlineHe: string;
   sublineHe: string;
-  ctaLabelHe: string;
   linkUrl: string;
   /** The desktop photo (required) and the phone photo (optional), as uploaded or as stored. */
   image: AdminContentImage | null;
   mobileImage: AdminContentImage | null;
+  /** A muted looping video over the desktop photo (D3 follow-up), or null. */
+  video: AdminContentVideo | null;
   altHe: string;
+  /** Text on the photo (D3): none = under the photo / beside it in the hero. */
+  overlay: BannerOverlay;
   active: boolean;
   startDate: string;
   endDate: string;
@@ -20,14 +30,13 @@ export interface BannerForm {
 }
 
 export type BannerField =
-  'nameHe' | 'headlineHe' | 'sublineHe' | 'ctaLabelHe' | 'linkUrl' | 'image' | 'altHe' | 'startDate' | 'endDate';
+  'nameHe' | 'headlineHe' | 'sublineHe' | 'linkUrl' | 'image' | 'altHe' | 'startDate' | 'endDate';
 export type BannerErrors = Partial<Record<BannerField, string>>;
 
 export const BANNER_MESSAGES = {
   name: `יש למלא שם פנימי לבאנר (עד ${CONTENT_LIMITS.bannerName} תווים).`,
   headline: `יש למלא כותרת (עד ${CONTENT_LIMITS.bannerHeadline} תווים).`,
   subline: `שורת המשנה יכולה להכיל עד ${CONTENT_LIMITS.bannerSubline} תווים.`,
-  cta: `טקסט הכפתור יכול להכיל עד ${CONTENT_LIMITS.bannerCta} תווים.`,
   link: 'יש למלא קישור: https://, mailto:, tel: או כתובת באתר שמתחילה ב-/.',
   image: 'יש להעלות תמונה לדסקטופ.',
   alt: `יש לתאר את התמונה לקוראי מסך (עד ${CONTENT_LIMITS.bannerAlt} תווים).`,
@@ -39,11 +48,12 @@ export function emptyBannerForm(): BannerForm {
     nameHe: '',
     headlineHe: '',
     sublineHe: '',
-    ctaLabelHe: '',
     linkUrl: '',
     image: null,
     mobileImage: null,
+    video: null,
     altHe: '',
+    overlay: 'none',
     active: true,
     startDate: '',
     endDate: '',
@@ -59,11 +69,12 @@ export function toBannerForm(b: AdminBanner): BannerForm {
     nameHe: b.nameHe,
     headlineHe: b.headlineHe,
     sublineHe: b.sublineHe ?? '',
-    ctaLabelHe: b.ctaLabelHe ?? '',
     linkUrl: b.linkUrl,
     image: { id: b.imageId, image: b.image },
     mobileImage: b.mobileImage && b.mobileImageId !== null ? { id: b.mobileImageId, image: b.mobileImage } : null,
+    video: b.video ? { id: b.video.id, video: b.video } : null,
     altHe: b.altHe,
+    overlay: b.overlay,
     active: b.active,
     startDate: start.date,
     endDate: end.date,
@@ -78,13 +89,11 @@ export function bannerInput(f: BannerForm): { input: AdminBannerInput | null; er
   const name = f.nameHe.trim();
   const headline = f.headlineHe.trim();
   const subline = f.sublineHe.trim();
-  const cta = f.ctaLabelHe.trim();
   const link = f.linkUrl.trim();
   const alt = f.altHe.trim();
   if (!name || name.length > CONTENT_LIMITS.bannerName) errors.nameHe = BANNER_MESSAGES.name;
   if (!headline || headline.length > CONTENT_LIMITS.bannerHeadline) errors.headlineHe = BANNER_MESSAGES.headline;
   if (subline.length > CONTENT_LIMITS.bannerSubline) errors.sublineHe = BANNER_MESSAGES.subline;
-  if (cta.length > CONTENT_LIMITS.bannerCta) errors.ctaLabelHe = BANNER_MESSAGES.cta;
   if (!link) errors.linkUrl = BANNER_MESSAGES.link;
   if (!f.image) errors.image = BANNER_MESSAGES.image;
   if (!alt || alt.length > CONTENT_LIMITS.bannerAlt) errors.altHe = BANNER_MESSAGES.alt;
@@ -97,11 +106,14 @@ export function bannerInput(f: BannerForm): { input: AdminBannerInput | null; er
       nameHe: name,
       headlineHe: headline,
       sublineHe: subline || null,
-      ctaLabelHe: cta || null,
+      // No buttons on banners (D3 follow-up): the whole banner is the link, so a stored label is cleared on save.
+      ctaLabelHe: null,
       linkUrl: link,
       imageId: f.image.id,
       mobileImageId: f.mobileImage?.id ?? null,
+      videoId: f.video?.id ?? null,
       altHe: alt,
+      overlay: f.overlay,
       active: f.active,
       startsAt,
       endsAt,

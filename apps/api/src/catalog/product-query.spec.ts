@@ -385,6 +385,26 @@ describe('queryProducts', () => {
       ).toEqual(['P1']);
     });
 
+    it('onSale keeps only variants with a displayed discount; the card is priced from them (B4)', () => {
+      // A compare-at variant 2,000 → 1,500 ₪ and a regular one at 1,200 ₪ of the same product.
+      const p = product(4, 3, [
+        variant(150_000, 60, { color: 'gray' }, { compareAtPrice: 200_000 }),
+        variant(120_000, 60, { color: 'beige' }),
+      ]);
+      const all = sales({}, [], [alba, nora, luna, p]);
+      expect(all.items.find((i) => i.modelName === 'P4')).toMatchObject({ priceFrom: 120_000 });
+      const onSale = sales({ onSale: true }, [], [alba, nora, luna, p]);
+      expect(onSale.items.map((i) => i.modelName)).toEqual(['P4']);
+      expect(onSale.items[0]).toMatchObject({ priceFrom: 150_000, struckFrom: 200_000, discountPercent: 25 });
+      // With a live sale the sale products join; combined with a price filter.
+      expect(
+        sales({ onSale: true }, [saleOn('products', [2], 20)], [alba, nora, luna, p]).items.map((i) => i.modelName),
+      ).toEqual(['P2', 'P4']);
+      expect(
+        sales({ onSale: true, maxPrice: 200_000 }, [saleOn('products', [2], 20)], [alba, nora, luna, p]).total,
+      ).toBe(1);
+    });
+
     it('the price range bounds are sale prices', () => {
       const result = sales({ category: 'sofas' }, [saleOn('categories', [1], 20)]);
       expect(result.ranges.price).toEqual({ min: 304_000, max: 400_000 });

@@ -11,9 +11,12 @@ import {
   viewChild,
 } from '@angular/core';
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { LucideChevronLeft, LucideChevronRight } from '@lucide/angular';
 import type { ProductCard as Card } from '@hg/models';
 import { ProductCard } from './product-card';
+
+let nextRowId = 0;
 
 /** The share of the visible width one button press scrolls. */
 const STEP = 0.8;
@@ -24,14 +27,17 @@ const STEP = 0.8;
  */
 @Component({
   selector: 'hg-product-row',
-  imports: [ProductCard, LucideChevronLeft, LucideChevronRight],
+  imports: [RouterLink, ProductCard, LucideChevronLeft, LucideChevronRight],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './product-row.html',
   styleUrl: './product-row.scss',
 })
 export class ProductRow {
-  readonly title = input.required<string>();
+  readonly title = input.required<string | null>();
   readonly products = input.required<Card[]>();
+  /** A "לכל המוצרים" link next to the title (home rows, D3). */
+  readonly link = input<string | null>(null);
+  readonly headingId = input(`row-${nextRowId++}`);
 
   private readonly doc = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);

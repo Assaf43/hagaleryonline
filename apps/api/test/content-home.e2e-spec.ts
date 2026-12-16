@@ -211,7 +211,7 @@ describe('Content home page (e2e)', () => {
     expect(best.items.length).toBe(4);
 
     const hero = section(view, 'hero');
-    expect(hero.banner).toBeNull();
+    expect(hero.banners).toEqual([]);
     expect(hero.fallback).toEqual({
       image: best.items[0].image,
       category: { slug: categories[0].slug, nameHe: categories[0].nameHe },
@@ -238,7 +238,7 @@ describe('Content home page (e2e)', () => {
     const [bestRow, newRow] = [section(view, 'products', 0), section(view, 'products', 1)];
     expect(bestRow).toMatchObject({ titleHe: 'הנמכרים ביותר', link: null });
     expect(bestRow.items).toEqual(best.items);
-    expect(newRow).toMatchObject({ titleHe: 'חדש באתר', link: null });
+    expect(newRow).toMatchObject({ titleHe: 'חדש באתר', link: '/new' });
     expect(newRow.items).toEqual(newest.items);
   });
 
@@ -268,7 +268,14 @@ describe('Content home page (e2e)', () => {
       [
         { ...hero, bannerIds: [live.id] } as AdminHomeSectionInput,
         { kind: 'categories', categoryIds: [sofas.id, others[0].id], titleHe: 'לפי סוג', visible: true },
-        { kind: 'products', source: { kind: 'category', id: sofas.id }, count: 8, titleHe: 'ספות', visible: true },
+        {
+          kind: 'products',
+          source: { kind: 'category', id: sofas.id },
+          count: 8,
+          layout: 'grid',
+          titleHe: 'ספות',
+          visible: true,
+        },
         { kind: 'banner_pair', bannerIds: [second.id, live.id], titleHe: null, visible: true },
         { ...trust, visible: false },
         rooms,
@@ -292,12 +299,12 @@ describe('Content home page (e2e)', () => {
 
     const view = await home();
     expect(kinds(view)).toEqual(['hero', 'categories', 'products', 'banner_pair', 'rooms', 'products']);
-    expect(section(view, 'hero').banner).toMatchObject({
+    expect(section(view, 'hero').banners[0]).toMatchObject({
       id: live.id,
       headlineHe: 'ראשון',
       linkUrl: '/category/sofas',
     });
-    expect(section(view, 'hero').banner?.image.url).toMatch(/^\/media\/content\//);
+    expect(section(view, 'hero').banners[0]?.image.url).toMatch(/^\/media\/content\//);
     const cats = section(view, 'categories');
     expect(cats.titleHe).toBe('לפי סוג');
     expect(cats.categories.map((c) => c.slug)).toEqual(['sofas', others[0].slug]);
@@ -425,6 +432,7 @@ describe('Content home page (e2e)', () => {
           kind: 'products',
           source: { kind: 'promotion', id: promotion.id },
           count: 4,
+          layout: 'grid',
           titleHe: 'במבצע',
           visible: true,
         },
@@ -464,7 +472,7 @@ describe('Content home page (e2e)', () => {
     const view = await home();
     expect(kinds(view)).toEqual(['hero', 'banner_pair', 'trust', 'rooms', 'products', 'products']);
     const best = await site<ProductListResponse>('/api/products?sort=bestsellers&pageSize=1');
-    expect(section(view, 'hero')).toMatchObject({ banner: null, fallback: { image: best.items[0].image } });
+    expect(section(view, 'hero')).toMatchObject({ banners: [], fallback: { image: best.items[0].image } });
     expect(section(view, 'banner_pair').banners.map((b) => b.headlineHe)).toEqual(['חי עכשיו']);
 
     const admin = await adminHome();
@@ -507,7 +515,7 @@ describe('Content home page (e2e)', () => {
 
     const view = await home();
     expect(kinds(view)).toEqual(['hero', 'categories', 'products']);
-    expect(section(view, 'hero').banner).toBeNull();
+    expect(section(view, 'hero').banners).toEqual([]);
     expect(section(view, 'categories').categories.map((c) => c.slug)).toEqual(['sofas']);
     expect(section(view, 'products').items.map((c) => c.id)).toEqual([product.id]);
 
@@ -556,5 +564,154 @@ describe('Content home page (e2e)', () => {
       after.updatedAt,
     ).expect(200);
     await editor.delete(`/content/banners/${used.id}`).expect(204);
+  });
+
+  // ---- Design round D3 (decision 120) ----
+
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it('the hero lists every live banner in order; one that starts later joins without a cache clear (B1)', async () => {
+    const first = await banner({ nameHe: 'ZZ ראשון', headlineHe: 'ראשון', overlay: 'light' });
+    const ended = await banner({ nameHe: 'ZZ הסתיים', startsAt: day(-10), endsAt: day(-2) });
+    const soon = await banner({
+      nameHe: 'ZZ בקרוב',
+      headlineHe: 'בקרוב',
+      startsAt: new Date(Date.now() + 2500).toISOString(),
+    });
+    const h = await adminHome();
+    const [hero, ...rest] = asInput(h);
+    await save(
+      [{ ...hero, bannerIds: [first.id, ended.id, soon.id] } as AdminHomeSectionInput, ...rest],
+      h.updatedAt,
+    ).expect(200);
+    const before = section(await home(), 'hero');
+    expect(before.banners.map((b) => b.headlineHe)).toEqual(['ראשון']);
+    expect(before.banners[0]).toMatchObject({ overlay: 'light' });
+    await sleep(3000);
+    expect(section(await home(), 'hero').banners.map((b) => b.headlineHe)).toEqual(['ראשון', 'בקרוב']);
+    // The overlay round-trips in the admin and defaults to none.
+    expect((await editor.get(`/content/banners/${first.id}`).expect(200)).body).toMatchObject({ overlay: 'light' });
+    expect((await editor.get(`/content/banners/${ended.id}`).expect(200)).body).toMatchObject({ overlay: 'none' });
+    await editor
+      .post('/content/banners', {
+        nameHe: 'ZZ רע',
+        headlineHe: 'x',
+        sublineHe: null,
+        ctaLabelHe: null,
+        linkUrl: '/sale',
+        imageId: photo.id,
+        mobileImageId: null,
+        altHe: 'x',
+        overlay: 'neon',
+        active: true,
+        startsAt: null,
+        endsAt: null,
+      })
+      .expect(400)
+      .expect((r) => expect(r.body).toMatchObject({ code: 'invalid', field: 'overlay' }));
+  });
+
+  it('category strip, room cards, newsletter and a sale row (D3)', async () => {
+    const sofas = await prisma.category.findUniqueOrThrow({ where: { slug: 'sofas' } });
+    const product = (await site<ProductListResponse>('/api/products?category=sofas&pageSize=1')).items[0];
+    // A compare-at price makes one variant a sale (the dev seed has none of its own).
+    const variant = await prisma.variant.findFirstOrThrow({ where: { productId: product.id }, orderBy: { id: 'asc' } });
+    await prisma.variant.update({ where: { id: variant.id }, data: { compareAtPrice: variant.price + 50_000 } });
+    try {
+      await cache.invalidate('catalog:');
+      const h = await adminHome();
+      await save(
+        [
+          { kind: 'category_strip', categoryIds: [], newTile: true, saleTile: true, titleHe: null, visible: true },
+          {
+            kind: 'category_strip',
+            categoryIds: [sofas.id],
+            newTile: false,
+            saleTile: false,
+            titleHe: 'x',
+            visible: true,
+          },
+          { kind: 'room_cards', titleHe: 'לפי חדר', visible: true },
+          { kind: 'products', source: { kind: 'sale' }, count: 8, layout: 'row', titleHe: 'במבצע', visible: true },
+          { kind: 'newsletter', titleHe: null, visible: true },
+        ],
+        h.updatedAt,
+      ).expect(200);
+      const view = await home();
+      expect(kinds(view)).toEqual(['category_strip', 'category_strip', 'room_cards', 'products', 'newsletter']);
+      const [auto, picked] = view.sections as Extract<HomeSectionView, { kind: 'category_strip' }>[];
+      const categories = await site<CategoryNode[]>('/api/categories');
+      expect(auto.tiles.map((t) => t.kind)).toEqual(['sale', 'new', ...categories.map(() => 'category')]);
+      expect(auto.tiles[0]).toMatchObject({ link: '/sale', nameHe: 'מבצעים' });
+      expect(auto.tiles[1]).toMatchObject({ link: '/new', nameHe: 'חדש' });
+      expect(auto.tiles.slice(2).map((t) => t.link)).toEqual(categories.map((c) => `/category/${c.slug}`));
+      expect(picked.tiles).toEqual([
+        { kind: 'category', link: '/category/sofas', nameHe: sofas.nameHe, image: expect.any(Object) },
+      ]);
+      const rooms = await site<RoomMenuItem[]>('/api/rooms');
+      const cards = section(view, 'room_cards');
+      expect(cards).toMatchObject({ titleHe: 'לפי חדר' });
+      expect(cards.rooms.map((r) => r.slug)).toEqual(rooms.map((r) => r.slug));
+      expect(cards.rooms.every((r) => r.image !== null)).toBe(true);
+      const row = section(view, 'products');
+      expect(row).toMatchObject({ layout: 'row', link: '/sale' });
+      expect(row.items.find((i) => i.id === product.id)).toMatchObject({ struckFrom: variant.price + 50_000 });
+      expect(row.items.every((i) => i.struckFrom !== null)).toBe(true);
+      const saleList = await site<ProductListResponse>('/api/products?onSale=1');
+      expect(saleList.items.map((i) => i.id)).toContain(product.id);
+      expect(saleList.items.every((i) => i.struckFrom !== null)).toBe(true);
+      // The admin reads the new kinds back as saved.
+      expect((await adminHome()).sections.map((s) => s.kind)).toEqual(kinds(view));
+    } finally {
+      await prisma.variant.update({ where: { id: variant.id }, data: { compareAtPrice: variant.compareAtPrice } });
+      await cache.invalidate('catalog:');
+    }
+  });
+
+  it('a sale-price promotion source shows while the sale is live and drops when it ends, even cached (B2, B3)', async () => {
+    const sofas = await prisma.category.findUniqueOrThrow({ where: { slug: 'sofas' } });
+    const sale = (data: Partial<{ membersOnly: boolean; target: PromotionTarget; endsAt: Date }> = {}) =>
+      prisma.promotion.create({
+        data: {
+          name: `${PROMO} מחיר מבצע`,
+          kind: PromotionKind.SALE_PRICE,
+          discountType: DiscountType.PERCENT,
+          value: 20,
+          target: PromotionTarget.CATEGORIES,
+          targetIds: [sofas.id],
+          ...data,
+        },
+      });
+    const members = await sale({ membersOnly: true });
+    const live = await sale({ endsAt: new Date(Date.now() + 4000) });
+    // Written straight to the database: drop the cached sale rules (an admin save does this).
+    await cache.invalidate('promotions:');
+    const h = await adminHome();
+    const row = (id: number) => ({
+      kind: 'products' as const,
+      source: { kind: 'promotion' as const, id },
+      count: 4 as const,
+      layout: 'row' as const,
+      titleHe: 'מחיר מבצע',
+      visible: true,
+    });
+    const refused = await save([...asInput(h), row(members.id)], h.updatedAt).expect(400);
+    expect(refused.body).toMatchObject({ code: 'invalid_source', field: `sections.${h.sections.length}.source` });
+    await save([...asInput(h), row(live.id)], h.updatedAt).expect(200);
+    const sources = (await editor.get('/content/promotion-sources').expect(200)).body as {
+      id: number;
+      usable: boolean;
+    }[];
+    expect(sources.find((p) => p.id === live.id)).toMatchObject({ usable: true });
+
+    const shown = section(await home(), 'products', 2);
+    expect(shown.titleHe).toBe('מחיר מבצע');
+    expect(shown.items.length).toBeGreaterThan(0);
+    expect(shown.items.every((i) => (i.discountPercent ?? 0) >= 20)).toBe(true);
+    // No cache clear: the sale rules' dates are read per request.
+    await sleep(4500);
+    expect((await home()).sections.filter((s) => s.kind === 'products').length).toBe(2);
+    const admin = await adminHome();
+    expect(admin.sections[h.sections.length].unavailable.source).toBe(true);
   });
 });

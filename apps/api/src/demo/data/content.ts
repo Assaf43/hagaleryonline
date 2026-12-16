@@ -1,39 +1,49 @@
-import type { DemoBanner, DemoHome, DemoLanding } from '../demo-types.js';
+import type { DemoBanner, DemoHome, DemoLanding, DemoVideo } from '../demo-types.js';
 import { DEMO_PROMO_PREFIX } from './helpers.js';
 import { BEDROOM_PRODUCTS } from './products-bedroom.js';
-import { BEDROOM_SALE_CATEGORIES } from './promotions.js';
+import { BEDROOM_SALE_CATEGORIES, BEDROOM_SALE_NAME } from './promotions.js';
 
-/**
- * Every product of the bedroom sale. A `sale_price` promotion is not a product source until D3 (only automatic order
- * discounts are), so the home row and the landing page list the sale products by hand.
- */
+/** Every product of the bedroom sale (the categories of the `sale_price` promotion). */
 export const BEDROOM_SALE_SLUGS = BEDROOM_PRODUCTS.filter((p) => BEDROOM_SALE_CATEGORIES.includes(p.category)).map(
   (p) => p.slug,
 );
 
-/** The home row's eight: one or two of each sale category. */
-const BEDROOM_SALE_HOME_SLUGS = [
-  'solven-upholstered-bed',
-  'pilvi-nightstand',
-  'varda-six-drawer-dresser',
-  'fjella-wardrobe',
-  'breska-oak-bed',
-  'rova-round-nightstand',
-  'merida-fluted-dresser',
-  'ovalia-floor-mirror',
+/** D3 follow-up: the video of the sale hero (Pexels License; the credit is in `CREDITS.md`). */
+export const DEMO_VIDEOS: DemoVideo[] = [
+  {
+    id: 'sale-living-room',
+    pageUrl: 'https://www.pexels.com/video/minimalist-living-room-7239172/',
+    author: 'Max Vakhtbovych',
+    authorUrl: 'https://www.pexels.com/@artbovich/',
+    licenseName: 'Pexels License',
+    licenseUrl: 'https://www.pexels.com/license/',
+    downloadUrl: 'https://videos.pexels.com/video-files/7239172/7239172-hd_1920_1080_25fps.mp4',
+    description: 'Slow move through a bright minimalist living room with a grey sofa',
+  },
 ];
 
 /**
- * Spec §4.4: one hero (desktop + mobile photo) and four room banners. The alt texts are written for the photos Task 3
- * picks and may be adjusted there. Photo ids follow `banner-<key>` (+ `banner-hero-mobile`).
+ * Spec §4.4, D3 and its follow-up: the sale hero (one large video with its text on it, the whole banner a link to
+ * `/sale`, no button), the bedroom-sale and dining banners side by side, and three room banners. No banner has a
+ * button. Photo ids follow `banner-<key>` (+ `banner-hero-mobile`); the sale photo is the video's own frame (poster).
  */
 export const DEMO_BANNERS: DemoBanner[] = [
+  {
+    key: 'sale',
+    nameHe: `${DEMO_PROMO_PREFIX} באנר מבצעים`,
+    headlineHe: 'המבצעים החמים',
+    sublineHe: 'ספות, מיטות, שולחנות ועוד, במחירים מיוחדים לזמן מוגבל',
+    linkUrl: '/sale',
+    altHe: 'סלון בהיר ומינימליסטי עם ספה אפורה',
+    photo: 'banner-sale',
+    overlay: 'light',
+    video: 'sale-living-room',
+  },
   {
     key: 'hero',
     nameHe: `${DEMO_PROMO_PREFIX} באנר ראשי`,
     headlineHe: 'כל הבית, חדר אחר חדר',
     sublineHe: 'עכשיו גם חדר שינה, פינת אוכל, חדר עבודה וחדר ילדים.',
-    ctaLabelHe: 'לחדר השינה',
     linkUrl: '/room/bedroom',
     altHe: 'חדר שינה בהיר עם מיטה זוגית ומצעים בגוונים טבעיים',
     photo: 'banner-hero',
@@ -41,30 +51,29 @@ export const DEMO_BANNERS: DemoBanner[] = [
   },
   {
     key: 'bedroom',
-    nameHe: `${DEMO_PROMO_PREFIX} באנר חדר שינה`,
-    headlineHe: 'חדר שינה',
-    sublineHe: 'מיטות, שידות לילה, ארונות ומראות',
-    ctaLabelHe: 'לחדר השינה',
-    linkUrl: '/room/bedroom',
+    nameHe: `${DEMO_PROMO_PREFIX} באנר מבצע חדר שינה`,
+    headlineHe: 'מבצע חדר שינה',
+    sublineHe: '15% הנחה על מיטות, שידות לילה, קומודות, ארונות ומראות',
+    linkUrl: '/collection/bedroom-sale',
     altHe: 'מיטה זוגית ושידת לילה מעץ בחדר שינה',
     photo: 'banner-bedroom',
+    overlay: 'light',
   },
   {
     key: 'dining',
     nameHe: `${DEMO_PROMO_PREFIX} באנר פינת אוכל`,
     headlineHe: 'פינת אוכל',
     sublineHe: 'שולחנות וכיסאות לארוחות ארוכות',
-    ctaLabelHe: 'לפינת האוכל',
     linkUrl: '/room/dining',
     altHe: 'שולחן אוכל מעץ עם כיסאות ומנורת תלייה',
     photo: 'banner-dining',
+    overlay: 'light',
   },
   {
     key: 'office',
     nameHe: `${DEMO_PROMO_PREFIX} באנר חדר עבודה`,
     headlineHe: 'חדר עבודה',
     sublineHe: 'שולחנות, כיסאות וספריות לעבודה מהבית',
-    ctaLabelHe: 'לחדר העבודה',
     linkUrl: '/room/home-office',
     altHe: 'שולחן עבודה עם כיסא ומדפים ליד חלון',
     photo: 'banner-office',
@@ -74,27 +83,28 @@ export const DEMO_BANNERS: DemoBanner[] = [
     nameHe: `${DEMO_PROMO_PREFIX} באנר חדר ילדים`,
     headlineHe: 'חדר ילדים',
     sublineHe: 'מיטות, שולחנות ואחסון שגדלים עם הילדים',
-    ctaLabelHe: 'לחדר הילדים',
     linkUrl: '/room/kids',
     altHe: 'חדר ילדים בהיר עם מיטה וכוננית צעצועים',
     photo: 'banner-kids',
   },
 ];
 
-/** Spec §4.4: the home page order while the demo is loaded (the previous rows come back on `remove`). */
+/**
+ * Spec §4.4 and the D3 order with its follow-up: the category strip, the sale hero (one video banner to `/sale`), the
+ * hot-deals row (every product on sale, linking to `/sale`), the bedroom-sale and dining banners, best sellers, the
+ * room cards, two room banners, the newest, furniture types and the newsletter (the previous rows come back on
+ * `remove`). The rooms banner `hero` stays in the banner list for the owner to use.
+ */
 export const DEMO_HOME: DemoHome = {
   sections: [
-    { kind: 'hero', bannerKeys: ['hero'] },
-    { kind: 'trust' },
-    { kind: 'rooms' },
-    { kind: 'products', titleHe: 'חדש באתר', count: 8, source: { kind: 'newest' } },
+    { kind: 'category_strip', categorySlugs: [], newTile: true, saleTile: true },
+    { kind: 'hero', bannerKeys: ['sale'] },
+    { kind: 'products', titleHe: 'המבצעים החמים', count: 12, layout: 'row', source: { kind: 'sale' } },
     { kind: 'banner_pair', bannerKeys: ['bedroom', 'dining'] },
-    {
-      kind: 'products',
-      titleHe: 'מבצע חדר שינה',
-      count: 8,
-      source: { kind: 'manual', productSlugs: BEDROOM_SALE_HOME_SLUGS },
-    },
+    { kind: 'products', titleHe: 'הנמכרים ביותר', count: 8, layout: 'row', source: { kind: 'bestsellers' } },
+    { kind: 'room_cards', titleHe: 'קנייה לפי חדר' },
+    { kind: 'banner_pair', bannerKeys: ['office', 'kids'] },
+    { kind: 'products', titleHe: 'חדש באתר', count: 8, layout: 'row', source: { kind: 'newest' } },
     {
       kind: 'categories',
       titleHe: 'לפי סוג רהיט',
@@ -109,8 +119,7 @@ export const DEMO_HOME: DemoHome = {
         'kids-beds',
       ],
     },
-    { kind: 'banner_pair', bannerKeys: ['office', 'kids'] },
-    { kind: 'products', titleHe: 'רבי מכר', count: 8, source: { kind: 'bestsellers' } },
+    { kind: 'newsletter' },
   ],
 };
 
@@ -123,7 +132,7 @@ export const DEMO_LANDING: DemoLanding = {
   outroHtml: '<p>אתר הדגמה: המוצרים, המחירים והמבצע אינם אמיתיים. קופון NESTO10 חל גם על מוצרים במחיר מבצע.</p>',
   altHe: 'חדר שינה בגוונים טבעיים עם מיטה זוגית',
   photo: 'landing-bedroom-sale',
-  source: { kind: 'manual', productSlugs: BEDROOM_SALE_SLUGS },
+  source: { kind: 'promotion', promotionName: BEDROOM_SALE_NAME },
   status: 'published',
   startsInDays: 0,
   endsInDays: 60,

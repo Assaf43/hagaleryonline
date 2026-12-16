@@ -20,17 +20,12 @@ import { linkTarget } from './link-target';
       display: contents;
     }
 
-    a.card {
-      display: grid;
-      gap: var(--space-3);
-      color: inherit;
-      text-decoration: none;
-    }
-
-    a.fill {
-      display: block;
-      block-size: 100%;
-      color: inherit;
+    /* A banner is one link over the whole photo / card (D3 follow-up: no button on banners). */
+    a.cover-link {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      border-radius: var(--banner-radius);
     }
 
     a:focus-visible {

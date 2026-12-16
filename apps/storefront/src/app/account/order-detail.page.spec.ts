@@ -118,6 +118,7 @@ describe('OrderDetailPage (account)', () => {
       shippingHtml: '',
       accessibilityCoordinator: null,
       announcement: null,
+      announcements: [],
       footerPages: [],
     });
     fixture = TestBed.createComponent(OrderDetailPage);

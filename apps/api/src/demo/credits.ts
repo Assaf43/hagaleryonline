@@ -5,7 +5,7 @@
  */
 import { PRODUCTS, ROOMS } from '../seed/seed-data.js';
 import { DEMO } from './data/index.js';
-import type { DemoCleanSource, DemoPhoto, DemoPhotoTarget } from './demo-types.js';
+import type { DemoCleanSource, DemoPhoto, DemoPhotoTarget, DemoVideo } from './demo-types.js';
 
 /** Rough size of one downloaded photo, MB (2000 px JPEG / 2400 px banner JPEG), used for the estimate only. */
 export const ESTIMATED_MB = { product: 0.45, banner: 0.7 } as const;
@@ -16,7 +16,8 @@ export function targetLabel(target: DemoPhotoTarget): string {
   return `${target.kind} ${target.key} (${target.variant})`;
 }
 
-export function renderCredits(manifest: DemoPhoto[]): string {
+/** The photo credits, then the banner video credits (D3 follow-up). */
+export function renderCredits(manifest: DemoPhoto[], videos: readonly DemoVideo[] = DEMO.videos): string {
   const lines = [
     '# Demo catalog photo credits',
     '',
@@ -26,6 +27,11 @@ export function renderCredits(manifest: DemoPhoto[]): string {
   for (const p of manifest)
     lines.push(
       `- ${targetLabel(p.target)}: photo by [${p.author}](${p.authorUrl}) on [${p.source === 'unsplash' ? 'Unsplash' : 'Pexels'}](${p.pageUrl}), [${p.licenseName}](${p.licenseUrl})`,
+    );
+  if (videos.length > 0) lines.push('', '## Banner videos', '');
+  for (const v of videos)
+    lines.push(
+      `- video ${v.id}: video by [${v.author}](${v.authorUrl}) on [Pexels](${v.pageUrl}), [${v.licenseName}](${v.licenseUrl})`,
     );
   return lines.join('\n') + '\n';
 }

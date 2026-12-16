@@ -24,7 +24,15 @@ import { breadcrumbJsonLd, crumbItems } from '../core/structured-data';
 import { productCount } from '../core/format';
 import { MenuData } from '../layout/menu-data';
 import { CatalogApi } from '../core/catalog.api';
-import { type Heading, type ListingKind, listingHeading } from './listing-heading';
+import {
+  type Heading,
+  type ListingKind,
+  type ListingScope,
+  listingDefaultSort,
+  listingHeading,
+  listingPath,
+  listingScope,
+} from './listing-heading';
 
 export type { ListingKind } from './listing-heading';
 import { FiltersPanel } from './filters-panel';
@@ -77,7 +85,8 @@ export class ListingPage {
   private readonly filterButton = viewChild<ElementRef<HTMLButtonElement>>('filterButton');
 
   protected readonly kind = this.route.snapshot.data['kind'] as ListingKind;
-  protected readonly state = signal<ListingState>(parseListing({}));
+  private readonly defaultSort = listingDefaultSort(this.kind);
+  protected readonly state = signal<ListingState>(parseListing({}, this.defaultSort));
   protected readonly response = signal<ProductListResponse | null>(null);
   protected readonly items = signal<Card[]>([]);
   protected readonly heading = signal<Heading | null>(null);
@@ -98,12 +107,14 @@ export class ListingPage {
   protected readonly filters = computed(() => filterCount(this.state()));
   protected readonly total = computed(() => this.response()?.total ?? 0);
   protected readonly hasMore = computed(() => this.items().length < this.total());
-  protected readonly nextPage = computed(() => toUrlParams({ ...this.state(), page: this.state().page + 1 }));
+  protected readonly nextPage = computed(() =>
+    toUrlParams({ ...this.state(), page: this.state().page + 1 }, this.defaultSort),
+  );
   protected readonly count = productCount;
 
   /** Scope + filters + sort (no page): when it changes the list starts over. */
   private listKey = '';
-  private scope: { category?: string; room?: string; q?: string } = {};
+  private scope: ListingScope = {};
   private request = 0;
 
   constructor() {
@@ -113,9 +124,9 @@ export class ListingPage {
         const raw = Object.fromEntries(query.keys.map((k) => [k, query.get(k) ?? undefined]));
         const slug = params.get('slug') ?? '';
         const q = (query.get('q') ?? '').trim().slice(0, 100);
-        this.scope = this.kind === 'search' ? { q } : { [this.kind]: slug };
+        this.scope = listingScope(this.kind, slug, q);
         this.query.set(q);
-        this.state.set(parseListing(raw));
+        this.state.set(parseListing(raw, this.defaultSort));
         void this.tasks.run(() => this.load());
       });
     inject(DestroyRef).onDestroy(() => this.document.body.classList.remove('no-scroll'));
@@ -200,10 +211,7 @@ export class ListingPage {
 
   private setMeta(heading: Heading) {
     const s = this.state();
-    const path =
-      this.kind === 'search'
-        ? '/search'
-        : `/${this.kind}/${this.kind === 'room' ? this.scope.room : this.scope.category}`;
+    const path = listingPath(this.kind, this.scope);
     // Same crumbs as the page shows; the current one (no link) is this page. Search has none.
     const jsonLd = this.kind === 'search' ? undefined : breadcrumbJsonLd(crumbItems(heading.crumbs, path, this.origin));
     this.meta.set({
@@ -213,14 +221,17 @@ export class ListingPage {
       jsonLd,
       image: this.items()[0]?.image?.url,
       // Filtered, sorted, paged and search views point search engines to the plain page.
-      noindex: this.kind === 'search' || filterCount(s) > 0 || s.sort !== 'recommended' || s.page > 1,
+      noindex: this.kind === 'search' || filterCount(s) > 0 || s.sort !== this.defaultSort || s.page > 1,
     });
   }
 
   // ---------- Changes ----------
 
   protected apply(state: ListingState): Promise<boolean> {
-    return this.router.navigate([], { relativeTo: this.route, queryParams: this.withQuery(toUrlParams(state)) });
+    return this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: this.withQuery(toUrlParams(state, this.defaultSort)),
+    });
   }
 
   /** A chip removes its filter; the focus stays on the chips (the one now in its place), or "סינון" (audit F-03). */
