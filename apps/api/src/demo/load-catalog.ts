@@ -449,17 +449,21 @@ export async function loadCatalog(
       images: imageRows(p.nameHe, p.slug, p.colors, p.photos),
       skus: demoVariantSkus(p),
     });
-    if (p.bestseller) await tx.product.update({ where: { id }, data: { bestseller: true } });
+    if (p.bestseller) await tx.$executeRaw`UPDATE products SET bestseller = true WHERE id = ${id}`;
     created.products.push(id);
     touched.add(id);
   }
 
-  // ---- Bestsellers among the dev-seed products: only those not marked yet, so `remove` clears exactly these ----
-  const markedBestsellerSlugs: string[] = [];
-  for (const slug of data.seedBestsellers) {
-    const { count } = await tx.product.updateMany({ where: { slug, bestseller: false }, data: { bestseller: true } });
-    if (count > 0) markedBestsellerSlugs.push(slug);
-  }
+  // ---- Bestsellers among the dev-seed products: only those not marked yet, so `remove` clears exactly these. Plain
+  // SQL keeps `updated_at` (an `updatedAt` after the load means "edited by the owner" to `status` / `remove`). ----
+  const markedBestsellerSlugs = (
+    await tx.$queryRaw<{ slug: string }[]>`
+      UPDATE products SET bestseller = true
+      WHERE slug = ANY(${data.seedBestsellers}::text[]) AND bestseller = false
+      RETURNING slug`
+  )
+    .map((r) => r.slug)
+    .sort();
 
   // ---- Dev-seed products shown in the new rooms too (a product has many rooms) ----
   for (const [slug, rooms] of Object.entries(data.crossLinks)) {

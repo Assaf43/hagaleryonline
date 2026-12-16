@@ -25,6 +25,7 @@ import { CacheStore } from './../src/cache/cache-store.js';
 import { configureApp } from './../src/configure-app.js';
 import {
   BEDROOM_SALE_NAME,
+  BEDROOM_SALE_SLUGS,
   DEMO,
   DEMO_PROMO_PREFIX,
   DEMO_SKU_PREFIX,
@@ -308,6 +309,7 @@ describe('Demo catalog load (e2e)', () => {
       const albaUrls = [...alba.images, ...alba.variants.flatMap((v) => v.images)].map((i) => i.url);
       expect(albaUrls.some((u) => u.includes('/images/placeholder/'))).toBe(false);
       expect(alba.images.map((i) => i.url)).toEqual([
+        '/media/demo/products/alba-corner-sofa-clean-640.webp',
         '/media/demo/products/alba-corner-sofa-1-640.webp',
         '/media/demo/products/alba-corner-sofa-2-640.webp',
       ]);
@@ -607,15 +609,14 @@ describe('Demo catalog load (e2e)', () => {
       const memberCart = (await member.get('/api/cart').expect(200)).body as CartView;
       expect(memberCart).toMatchObject({ pricing: 'member', subtotal: 89_000 });
 
-      // A bedroom item for a member: the sale applies to member prices too, so the 15% comes off the member price
-      // (SOLVEN 160: 4,190 ₪ instead of 4,490 ₪) and the member pays less than a guest with the same cart.
+      // A bedroom item for a member: the sale price (4,490 ₪ − 15% = 3,816 ₪) is below the member price (4,190 ₪), so
+      // the member pays the sale price (decision 123), and still less than a guest for the whole cart.
       const bed = await variantId('DEMO-SOLVEN-160-GRAY');
       const lekaId = await variantId('DEMO-LEKA-70-WHITE');
       await member.post('/api/cart/items').set('Origin', ORIGIN).send({ variantId: bed, quantity: 1 }).expect(200);
       const withBed = (await member.get('/api/cart').expect(200)).body as CartView;
-      expect(withBed).toMatchObject({ pricing: 'member', subtotal: 89_000 + 419_000 });
-      expect(withBed.discount!.source).toBe('automatic');
-      expect(Math.abs(withBed.discount!.amount - 0.15 * 419_000)).toBeLessThanOrEqual(100);
+      expect(withBed).toMatchObject({ pricing: 'member', subtotal: 89_000 + 381_600, discount: null });
+      expect(withBed.lines.find((l) => l.variantId === bed)).toMatchObject({ unitPrice: 381_600, atSalePrice: true });
       const other = request.agent(app.getHttpServer() as App);
       for (const id of [lekaId, bed])
         await other.post('/api/cart/items').set('Origin', ORIGIN).send({ variantId: id, quantity: 1 }).expect(200);
@@ -683,7 +684,15 @@ describe('Demo catalog load (e2e)', () => {
       expect(landing.items.every((i) => saleSlugs.includes(i.slug))).toBe(true);
       const page = await prisma.landingPage.findUniqueOrThrow({ where: { slug: 'bedroom-sale' } });
       expect(page).toMatchObject({ endedLinkUrl: '/room/bedroom', startsAt: sale.startsAt, endsAt: sale.endsAt });
-      expect(page.source).toEqual({ kind: 'promotion', id: sale.id });
+      // The sale products by hand (a sale_price row is not a product source until D3), in the data order.
+      const saleProducts = await prisma.product.findMany({
+        where: { slug: { in: BEDROOM_SALE_SLUGS } },
+        select: { id: true, slug: true },
+      });
+      expect(page.source).toEqual({
+        kind: 'manual',
+        productIds: BEDROOM_SALE_SLUGS.map((slug) => saleProducts.find((p) => p.slug === slug)!.id),
+      });
     } finally {
       await prisma.cart.deleteMany({ where: { id: { notIn: cartsBefore } } });
       await prisma.customer.deleteMany({ where: { email: CUSTOMER_EMAIL } });
@@ -1061,6 +1070,9 @@ describe('Demo catalog load (e2e)', () => {
         const { result, out } = await captured(() => remove());
         expect(result, out).toBe(0);
         expect(out).toContain('default home page');
+        // Without the state, the bestseller marks of the dev-seed products stay (they may be the owner's) and are named.
+        expect(out).toContain('bestseller mark on alba-corner-sofa');
+        await prisma.$executeRaw`UPDATE products SET bestseller = false WHERE slug = ANY(${DEMO.seedBestsellers}::text[])`;
         const after = await snapshot();
         expect({ ...after, home: null }).toEqual({ ...before, home: null });
         expect(after.home).toEqual(defaultHomeRows());
