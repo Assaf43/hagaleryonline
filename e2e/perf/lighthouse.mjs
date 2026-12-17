@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { readHttpCredentials } from '../support/auth-file.mjs';
-import { foreignOrigins, summarize, toMarkdown } from './summary.mjs';
+import { PERF_USER_AGENT, foreignOrigins, summarize, toMarkdown } from './summary.mjs';
 import { runExtras } from './extras.mjs';
 import { leakCheck } from './leak-check.mjs';
 
@@ -41,7 +41,8 @@ const npx =
 
 export async function discoverPages(base, headers) {
   const get = async (path) => {
-    const res = await fetch(base + path, { headers });
+    // Not Node's own user-agent: the local a11y stack answers 502 to `user-agent: node` (an SSR self-call, #42).
+    const res = await fetch(base + path, { headers: { ...headers, 'User-Agent': PERF_USER_AGENT } });
     if (!res.ok) throw new Error(`${path} answered ${res.status}`);
     return res;
   };
