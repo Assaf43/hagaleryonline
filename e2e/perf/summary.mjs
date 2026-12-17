@@ -3,6 +3,9 @@
  * scripts/perf-summary.spec.mjs.
  */
 
+/** The user-agent of the perf scripts' own requests (never Node's default, which the local stack rejects). */
+export const PERF_USER_AGENT = 'nesto-perf';
+
 /**
  * @param {(number | null)[]} values nulls are ignored
  * @returns {number | null} null when there is nothing to take the median of

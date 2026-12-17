@@ -1,5 +1,5 @@
 // Cache headers, font requests and TTFB through the tunnel, as markdown appended to the baseline summary.
-import { authFor, median } from './summary.mjs';
+import { PERF_USER_AGENT, authFor, median } from './summary.mjs';
 
 const CACHE_KEYS = ['cache-control', 'cf-cache-status', 'age', 'etag', 'content-type', 'content-encoding'];
 
@@ -17,7 +17,8 @@ const row = (label, url, r) =>
 /** @returns {Promise<string>} */
 export async function runExtras(base, headers, pages) {
   // the staging credentials go to the staging origin only; page content may point to any other address
-  const get = (ref) => fetch(absolute(base, ref), { headers: authFor(ref, base, headers) });
+  const get = (ref) =>
+    fetch(absolute(base, ref), { headers: { ...authFor(ref, base, headers), 'User-Agent': PERF_USER_AGENT } });
   const html = await (await get('/')).text();
   const script = /<script[^>]+src="([^"]+\.js)"/.exec(html)?.[1];
   const stylesheet = /<link[^>]+href="([^"]+\.css)"/.exec(html)?.[1];

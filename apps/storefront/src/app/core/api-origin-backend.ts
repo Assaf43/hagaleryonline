@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { FetchBackend, type HttpBackend, type HttpEvent, type HttpRequest } from '@angular/common/http';
+import { FetchBackend, type HttpEvent, type HttpRequest } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
 import { API_ORIGIN } from './server-tokens';
@@ -15,16 +15,18 @@ const API_PATH = /^\/(api|media)\//;
  * On the server Angular has already made the URL absolute on the page's own origin (platform-server's relative-URL
  * interceptor runs before the backend), so that form is rewritten too; without it the render requested the storefront
  * itself and never finished (staging, 2026-12-15). Another host is never touched.
+ *
+ * It extends FetchBackend instead of wrapping it: Angular's server warns NG02801 ("HttpClient is not configured to use
+ * fetch") whenever the backend it is handed is not `instanceof FetchBackend` (design round D5).
  */
 @Injectable({ providedIn: 'root' })
-export class ApiOriginBackend implements HttpBackend {
-  private readonly next = inject(FetchBackend);
+export class ApiOriginBackend extends FetchBackend {
   private readonly origin = inject(API_ORIGIN, { optional: true });
   private readonly pageOrigin = inject(DOCUMENT).location?.origin;
 
-  handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>> {
+  override handle(req: HttpRequest<unknown>): Observable<HttpEvent<unknown>> {
     const path = this.origin ? this.apiPath(req.url) : null;
-    return this.next.handle(path === null ? req : req.clone({ url: `${this.origin}${path}` }));
+    return super.handle(path === null ? req : req.clone({ url: `${this.origin}${path}` }));
   }
 
   /** The path and query of an API / media request on this site, else null. */

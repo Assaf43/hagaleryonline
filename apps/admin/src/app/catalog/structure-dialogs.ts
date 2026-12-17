@@ -22,7 +22,6 @@ import { ContentImageField } from '../content/content-image-field';
 import { categoryOptions, headerInput, toSlug } from './catalog-format';
 
 const DIALOG_IMPORTS = [
-  ContentImageField,
   FormsModule,
   MatButtonModule,
   MatCheckboxModule,
@@ -102,7 +101,7 @@ export interface CategoryDialogData {
 /** A furniture type: name, address, place in the tree, and the filters it offers (category_attributes). */
 @Component({
   selector: 'hga-category-dialog',
-  imports: DIALOG_IMPORTS,
+  imports: [...DIALOG_IMPORTS, ContentImageField],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>{{ data.category ? 'עריכת ' + data.category.nameHe : 'קטגוריה חדשה' }}</h2>
@@ -181,7 +180,7 @@ export class CategoryDialog extends SaveDialog {
 /** A room in the main menu (decision 44). It shows on the site once it has active products. */
 @Component({
   selector: 'hga-room-dialog',
-  imports: DIALOG_IMPORTS,
+  imports: [...DIALOG_IMPORTS, ContentImageField],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 mat-dialog-title>{{ room ? 'עריכת ' + room.nameHe : 'חדר חדש' }}</h2>
