@@ -10,16 +10,25 @@ import { API_ORIGIN } from './server-tokens';
 // happens in the backend (after the cache interceptor), never in an interceptor.
 describe('ApiOriginBackend', () => {
   function setup(origin?: string, pageOrigin = 'https://staging.example.test') {
-    const handle = vi.fn((_req: HttpRequest<unknown>): Observable<HttpEvent<unknown>> => of());
+    // The rewrite hands the request to FetchBackend's own handle (super), so that is what is stubbed.
+    const handle = vi
+      .spyOn(FetchBackend.prototype, 'handle')
+      .mockImplementation((_req: HttpRequest<unknown>): Observable<HttpEvent<unknown>> => of());
     TestBed.configureTestingModule({
       providers: [
-        { provide: FetchBackend, useValue: { handle } },
         { provide: DOCUMENT, useValue: { location: { origin: pageOrigin } } },
         ...(origin ? [{ provide: API_ORIGIN, useValue: origin }] : []),
       ],
     });
     return { backend: TestBed.inject(ApiOriginBackend), handle };
   }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  // Angular warns NG02801 on the server unless the backend it is given is a FetchBackend (D5).
+  it('is a FetchBackend, so the server render does not warn that fetch is off', () => {
+    expect(setup('http://localhost:3000').backend).toBeInstanceOf(FetchBackend);
+  });
 
   it('sends /api and /media to the API origin', () => {
     const { backend, handle } = setup('http://localhost:3000');
@@ -38,7 +47,7 @@ describe('ApiOriginBackend', () => {
     TestBed.resetTestingModule();
     const browser = setup();
     browser.backend.handle(new HttpRequest('GET', '/api/rooms')).subscribe();
-    expect(browser.handle.mock.calls[0][0].url).toBe('/api/rooms');
+    expect(browser.handle.mock.calls.at(-1)?.[0].url).toBe('/api/rooms');
   });
 
   // Staging, 2026-12-15: Angular's server turns '/api/x' into an absolute URL on the page's own origin (platform-server
