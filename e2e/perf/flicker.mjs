@@ -1,6 +1,6 @@
 // Flicker between pages (owner note, 9d-1 Task 4): measures, does not fix.
 //   STAGING_AUTH_FILE=<curl config> node e2e/perf/flicker.mjs --base https://staging... --out <dir> [--passes 2]
-// Flow per width (375, 1280) × theme (light, dark) × pass: first load of home → category (header link; the drawer on
+// Flow per width (375, 1280) × theme (light, dark) × pass: first load of home → category (a room mega-menu link; the drawer on
 // mobile) → product (first card) → home (logo) → back → forward. Per step it records: full document load or not, the
 // API requests the browser made (on a full load, matched against the SSR transfer-state entries = transfer-cache
 // misses), data-theme changes, font `loadingdone`, layout shifts with their sources, a <main> text/height timeline,
@@ -321,7 +321,13 @@ async function runFlow(browser, base, credentials, width, theme, pass, out) {
       const link = page.locator('dialog.drawer ul a[href^="/category/"]').last();
       await link.click();
     } else {
-      await page.locator('nav.nav-desktop a.nav-link[href^="/category/"]').first().click();
+      // Since D4 the desktop nav holds one button per room; its mega-menu holds the furniture-type links.
+      await page.locator('nav.nav-desktop button.nav-room').first().click();
+      await page.locator('nav.nav-desktop .mega.open a[href^="/category/"]').first().waitFor();
+      frames = [];
+      clickWall = Date.now();
+      tapNow = await page.evaluate(() => performance.now());
+      await page.locator('nav.nav-desktop .mega.open a[href^="/category/"]').first().click();
     }
   });
   await step('to-product', () => page.locator('main a[href^="/product/"]').first().click());
